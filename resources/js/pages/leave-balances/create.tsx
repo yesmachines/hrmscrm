@@ -1,5 +1,6 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeft, Save } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { index, store } from '@/actions/App/Http/Controllers/Leave/LeaveBalanceController';
 import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
@@ -20,6 +21,59 @@ export default function LeaveBalancesCreate({ employees, leaveTypes }: { employe
         earned: '0',
         balance: '0',
     });
+    const [existingBalanceId, setExistingBalanceId] = useState<number | null>(null);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => {
+            if (!data.employee_id || !data.leave_type_id || !data.year) {
+                setExistingBalanceId(null);
+
+                return;
+            }
+
+            const params = new URLSearchParams({
+                employee_id: data.employee_id,
+                leave_type_id: data.leave_type_id,
+                year: data.year,
+            });
+
+            fetch(`/leave-balances/lookup?${params.toString()}`, {
+                signal: controller.signal,
+                headers: { Accept: 'application/json' },
+            })
+                .then((response) => response.json())
+                .then((result: { balance: Record<string, unknown> | null }) => {
+                    if (controller.signal.aborted) {
+                        return;
+                    }
+
+                    if (result.balance) {
+                        setExistingBalanceId(result.balance.id as number);
+                        setData((current) => ({
+                            ...current,
+                            allocated: String(result.balance?.allocated ?? 0),
+                            carried_forward: String(result.balance?.carried_forward ?? 0),
+                            used: String(result.balance?.used ?? 0),
+                            pending: String(result.balance?.pending ?? 0),
+                            encashed: String(result.balance?.encashed ?? 0),
+                            earned: String(result.balance?.earned ?? 0),
+                            balance: String(result.balance?.balance ?? 0),
+                        }));
+                    } else {
+                        setExistingBalanceId(null);
+                    }
+                })
+                .catch(() => {
+                    // Ignore lookup failures; HR can still fill the form in manually.
+                });
+        }, 300);
+
+        return () => {
+            controller.abort();
+            window.clearTimeout(timer);
+        };
+    }, [data.employee_id, data.leave_type_id, data.year, setData]);
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -45,6 +99,12 @@ export default function LeaveBalancesCreate({ employees, leaveTypes }: { employe
 
                 <div className="rounded-2xl border border-border bg-white p-6 shadow-sm">
                     <form onSubmit={submit} className="space-y-6">
+                        {existingBalanceId && (
+                            <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
+                                A balance already exists for this employee, leave type and year. Current values are
+                                shown below; saving will update that record instead of creating a duplicate.
+                            </div>
+                        )}
                         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                             <div className="space-y-2">
                                 <Label htmlFor="employee_id">Employee</Label>

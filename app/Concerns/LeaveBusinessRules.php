@@ -26,6 +26,8 @@ trait LeaveBusinessRules
             ]);
         }
 
+        $this->requiredDetail('local_contact_no', $data['local_contact_no'] ?? null);
+
         $travelingOutsideCountry = $data['traveling_outside_country'] ?? null;
         if (! array_key_exists('traveling_outside_country', $data)
             || $travelingOutsideCountry === null

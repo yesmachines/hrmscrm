@@ -11,6 +11,10 @@ use Illuminate\Support\Facades\DB;
 
 beforeEach(function () {
     DB::connection('salescrm')->table('personal_access_tokens')->delete();
+    // Stale role assignments linger from earlier test runs (model_has_roles is never
+    // cleared elsewhere); clear them so a freshly-created user id can't inherit a role
+    // it was never assigned in this test.
+    DB::connection('salescrm')->table('model_has_roles')->delete();
     DB::connection('salescrm')->table('employees')->delete();
     DB::connection('salescrm')->table('users')->delete();
     DB::table('leave_balances')->delete();

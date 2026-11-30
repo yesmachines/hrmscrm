@@ -161,8 +161,10 @@ Route::middleware(['auth:sanctum', 'role:hr,admin,finance'])->prefix('v1/hr')->g
         Route::get('leaves/{id}', [LeaveController::class, 'show'])->name('show');
     });
 
-    // Add manual leave balances
-    Route::post('leave-balances', [HrLeaveBalanceController::class, 'store'])->name('api.v1.hr.leave-balances.store');
+    // Add manual leave balances (HR and Admin only, narrower than the group's hr,admin,finance)
+    Route::middleware('role:hr,admin')->group(function () {
+        Route::post('leave-balances', [HrLeaveBalanceController::class, 'store'])->name('api.v1.hr.leave-balances.store');
+    });
 
     // Documents
     Route::get('documents/categories', [DocumentController::class, 'categories'])->name('api.v1.hr.documents.categories');

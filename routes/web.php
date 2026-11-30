@@ -101,6 +101,7 @@ Route::middleware(['auth', EnsureHrmsLoginRole::class])->group(function () {
         Route::patch('wfh-schedules/{schedule}/status', [WorkFromHomeController::class, 'updateStatus'])
             ->name('wfh-schedules.update-status');
     });
+    Route::get('leave-balances/lookup', [LeaveBalanceController::class, 'lookup'])->name('leave-balances.lookup');
     Route::resource('leave-balances', LeaveBalanceController::class);
     Route::resource('leave-histories', LeaveHistoryController::class);
 

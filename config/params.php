@@ -77,8 +77,9 @@ return [
             'local_contact_no' => [
                 'label' => 'Local Contact Number',
                 'type' => 'tel',
-                'required' => false,
+                'required' => true,
                 'rules' => ['nullable', 'string', 'min:7', 'max:20', 'regex:/^\+?[0-9]+$/'],
+                'required_message' => 'A local contact number is required for Annual Leave.',
             ],
             'traveling_outside_country' => [
                 'label' => 'Travelling Outside Country',

@@ -321,9 +321,51 @@ test('Annual Leave fields are persisted by admin and API create flows', function
                 ->where('leaveRequest.travel_contact_no', '+447700900123')
                 ->where('leaveRequest.ticket_status', 'ticket'));
     }
+
+    $updatedData = [...$data, 'local_contact_no' => '+971509876543'];
+    $updatedResponse = $flow === 'admin'
+        ? $this->put(route('leave-requests.update', $leaveRequest), $updatedData)
+        : $this->patchJson('/api/v1/leaves/'.$leaveRequest->id, $updatedData);
+
+    if ($flow === 'admin') {
+        $updatedResponse->assertRedirect()->assertSessionHasNoErrors();
+    } else {
+        $updatedResponse->assertOk();
+    }
+
+    expect($leaveRequest->details()->where('field_key', 'local_contact_no')->value('field_value'))
+        ->toBe('+971509876543');
 })->with(['admin', 'api']);
 
-test('Annual Leave local contact number is optional and follows mobile validation', function (string $flow) {
+test('Annual Leave create and edit reject an empty local contact number', function (string $flow) {
+    $annual = LeaveType::query()->create([
+        'leave_name' => 'Annual Leave',
+        'code' => 'ANNUAL',
+        'requires_approval' => true,
+        'status' => 1,
+    ]);
+    LeavePolicy::query()->create([
+        'leave_type_id' => $annual->id,
+        'organisation_id' => $this->employee->organisation_id,
+        'allow_balance' => false,
+    ]);
+
+    $response = submitPolicyRuleFlow($this, $flow, [
+        ...$this->data,
+        'leave_type_id' => $annual->id,
+        'local_contact_no' => '',
+        'traveling_outside_country' => false,
+        'ticket_status' => 'no_ticket',
+    ]);
+
+    if (str_starts_with($flow, 'admin')) {
+        $response->assertSessionHasErrors('local_contact_no');
+    } else {
+        $response->assertUnprocessable()->assertJsonValidationErrors('local_contact_no');
+    }
+})->with(['admin create', 'admin update', 'api create', 'api update']);
+
+test('Annual Leave local contact number is required and follows mobile validation', function (string $flow) {
     $annual = LeaveType::query()->create([
         'leave_name' => 'Annual Leave',
         'code' => 'ANNUAL',
@@ -347,7 +389,13 @@ test('Annual Leave local contact number is optional and follows mobile validatio
         ? $this->postJson(route('leave-requests.validate'), $payload)
         : $this->postJson('/api/v1/leaves/validate', $payload);
 
-    $validate($data)->assertOk();
+    if ($flow === 'admin') {
+        $validate($data)->assertOk()
+            ->assertJsonPath('valid', false)
+            ->assertJsonPath('errors.local_contact_no.0', 'A local contact number is required for Annual Leave.');
+    } else {
+        $validate($data)->assertUnprocessable()->assertJsonValidationErrors('local_contact_no');
+    }
     $validate([...$data, 'local_contact_no' => '+1234567'])->assertOk();
     $validate([...$data, 'local_contact_no' => '123456'])
         ->assertUnprocessable()

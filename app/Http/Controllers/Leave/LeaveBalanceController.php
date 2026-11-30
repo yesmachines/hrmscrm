@@ -7,6 +7,7 @@ use App\Models\LeaveBalance;
 use App\Models\LeaveType;
 use App\Models\SalesCrm\Employee;
 use App\Services\LeaveBalanceAdjustmentService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -35,6 +36,27 @@ class LeaveBalanceController extends Controller
         ]);
     }
 
+    /**
+     * Looks up the existing balance for an employee, leave type and year (if any) so the
+     * Add Leave Balance form can show current values instead of starting from zero.
+     */
+    public function lookup(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'employee_id' => 'required|exists:salescrm.employees,id',
+            'leave_type_id' => 'required|exists:leave_types,id',
+            'year' => 'required|integer|min:2000',
+        ]);
+
+        $balance = LeaveBalance::query()
+            ->where('employee_id', $validated['employee_id'])
+            ->where('leave_type_id', $validated['leave_type_id'])
+            ->where('year', $validated['year'])
+            ->first();
+
+        return response()->json(['balance' => $balance]);
+    }
+
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -53,7 +75,13 @@ class LeaveBalanceController extends Controller
         $leaveType = LeaveType::query()->findOrFail($validated['leave_type_id']);
         $employee = Employee::query()->findOrFail($validated['employee_id']);
 
-        $balance = new LeaveBalance($validated);
+        $balance = LeaveBalance::query()
+            ->where('employee_id', $validated['employee_id'])
+            ->where('leave_type_id', $validated['leave_type_id'])
+            ->where('year', $validated['year'])
+            ->first() ?? new LeaveBalance;
+
+        $balance->fill($validated);
         $this->leaveBalanceAdjustmentService->applyLeaveValidity($balance, $leaveType, $employee->organisation_id);
         $balance->save();
 
