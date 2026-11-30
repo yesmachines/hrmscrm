@@ -389,6 +389,7 @@ class EmployeeController extends Controller
     private function officeLocations(): array
     {
         return OfficeLocation::query()
+            ->where('status', 1)
             ->orderBy('office_name')
             ->get(['id', 'office_name', 'organisation_id', 'city'])
             ->map(fn (OfficeLocation $location): array => [

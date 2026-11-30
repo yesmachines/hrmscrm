@@ -54,14 +54,30 @@ class EmployeeDocumentController extends Controller
         }
 
         if ($request->filled('search')) {
-            $search = $request->input('search');
-            $query->where(function ($q) use ($search) {
-                $q->where('document_title', 'like', "%{$search}%")
-                    ->orWhere('document_number', 'like', "%{$search}%")
-                    ->orWhereHas('documentType', function ($sub) use ($search) {
-                        $sub->where('document_name', 'like', "%{$search}%");
-                    });
-            });
+            $search = trim((string) $request->input('search'));
+
+            if ($search !== '') {
+                $matchingEmployeeIds = Employee::query()
+                    ->where('emp_num', 'like', "%{$search}%")
+                    ->orWhereHas('user', function ($userQuery) use ($search): void {
+                        $userQuery->where('name', 'like', "%{$search}%")
+                            ->orWhere('email', 'like', "%{$search}%");
+                    })
+                    ->pluck('id')
+                    ->all();
+
+                $query->where(function ($q) use ($search, $matchingEmployeeIds): void {
+                    $q->where('document_title', 'like', "%{$search}%")
+                        ->orWhere('document_number', 'like', "%{$search}%")
+                        ->orWhereHas('documentType', function ($sub) use ($search): void {
+                            $sub->where('document_name', 'like', "%{$search}%");
+                        });
+
+                    if ($matchingEmployeeIds !== []) {
+                        $q->orWhereIn('employee_id', $matchingEmployeeIds);
+                    }
+                });
+            }
         }
 
         $documents = $query->orderByDesc('id')
@@ -426,7 +442,9 @@ class EmployeeDocumentController extends Controller
             $request->user()?->id,
         );
 
-        return back()->with('toast', ['type' => 'success', 'message' => 'Document approved successfully.']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Document approved successfully.']);
+
+        return back();
     }
 
     public function reject(Request $request, EmployeeDocument $employeeDocument, EmployeeDocumentService $employeeDocumentService): RedirectResponse
@@ -442,7 +460,9 @@ class EmployeeDocumentController extends Controller
             $request->user()?->id,
         );
 
-        return back()->with('toast', ['type' => 'success', 'message' => 'Document rejected.']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Document rejected.']);
+
+        return back();
     }
 
     public function file(EmployeeDocument $employeeDocument): BinaryFileResponse

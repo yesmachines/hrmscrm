@@ -20,7 +20,7 @@ class LetterRequestController extends Controller
     public function index(Request $request): Response
     {
         $requests = $this->letterRequestService->listForHr($request)
-            ->through(fn (EmployeeDocument $doc) => $this->payload($doc));
+            ->through(fn (EmployeeDocument $doc) => $this->indexPayload($doc));
 
         return Inertia::render('letter-requests/index', [
             'requests' => $requests,
@@ -77,7 +77,9 @@ class LetterRequestController extends Controller
             (int) $request->user()->id,
         );
 
-        return back()->with('toast', ['type' => 'success', 'message' => 'Letter request approved successfully.']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Letter request approved successfully.']);
+
+        return back();
     }
 
     public function reject(Request $request, EmployeeDocument $letterRequest): RedirectResponse
@@ -92,7 +94,29 @@ class LetterRequestController extends Controller
             (int) $request->user()->id,
         );
 
-        return back()->with('toast', ['type' => 'success', 'message' => 'Letter request rejected.']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Letter request rejected.']);
+
+        return back();
+    }
+
+    protected function indexPayload(EmployeeDocument $doc): array
+    {
+        $employee = $doc->employee;
+        $details = $doc->requestDetails->pluck('field_value', 'field_key');
+
+        return [
+            'id' => $doc->id,
+            'employee_id' => $doc->employee_id,
+            'employee_name' => $employee?->user?->name ?? "Employee #{$doc->employee_id}",
+            'employee_email' => $employee?->user?->email,
+            'emp_num' => $employee?->emp_num,
+            'document_name' => $doc->documentType?->document_name,
+            'document_code' => $doc->documentType?->document_code,
+            'purpose' => $details['purpose'] ?? 'General Request',
+            'status' => $doc->status,
+            'applied_date' => $doc->created_at?->format('d M Y'),
+            'approved_date' => $doc->status === 'approved' ? $doc->updated_at?->format('d M Y') : null,
+        ];
     }
 
     protected function payload(EmployeeDocument $doc): array

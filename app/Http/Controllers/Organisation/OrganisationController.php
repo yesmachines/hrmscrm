@@ -19,9 +19,17 @@ class OrganisationController extends Controller
         private StoreOrganisationLogo $storeOrganisationLogo,
     ) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $search = trim((string) $request->input('search', ''));
+
         $organisations = Organisation::query()
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($q) use ($search): void {
+                    $q->where('org_name', 'like', "%{$search}%")
+                        ->orWhere('short_name', 'like', "%{$search}%");
+                });
+            })
             ->orderByDesc('id')
             ->paginate(10)
             ->withQueryString()
@@ -30,6 +38,7 @@ class OrganisationController extends Controller
         return Inertia::render('organisations/index', [
             'organisations' => $organisations,
             'canDelete' => $this->canDeleteOrganisations(),
+            'filters' => ['search' => $search],
         ]);
     }
 

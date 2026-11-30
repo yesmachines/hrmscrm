@@ -33,6 +33,32 @@ class DocumentReminderController extends Controller
             }
         }
 
+        if ($request->filled('search')) {
+            $search = trim((string) $request->input('search'));
+
+            if ($search !== '') {
+                $matchingEmployeeIds = Employee::query()
+                    ->where('emp_num', 'like', "%{$search}%")
+                    ->orWhereHas('user', function ($userQuery) use ($search): void {
+                        $userQuery->where('name', 'like', "%{$search}%")
+                            ->orWhere('email', 'like', "%{$search}%");
+                    })
+                    ->pluck('id')
+                    ->all();
+
+                $query->where(function ($q) use ($search, $matchingEmployeeIds): void {
+                    $q->where('document_number', 'like', "%{$search}%")
+                        ->orWhereHas('documentType', function ($typeQuery) use ($search): void {
+                            $typeQuery->where('document_name', 'like', "%{$search}%");
+                        });
+
+                    if ($matchingEmployeeIds !== []) {
+                        $q->orWhereIn('employee_id', $matchingEmployeeIds);
+                    }
+                });
+            }
+        }
+
         $reminders = $query->orderBy('expiry_date', 'asc')
             ->paginate(15)
             ->withQueryString()
@@ -66,7 +92,7 @@ class DocumentReminderController extends Controller
 
         return Inertia::render('document-reminders/index', [
             'reminders' => $reminders,
-            'filters' => $request->only(['urgency']),
+            'filters' => $request->only(['urgency', 'search']),
         ]);
     }
 }

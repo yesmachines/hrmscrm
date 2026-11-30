@@ -1,11 +1,11 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus, Search } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import DesignationController from '@/actions/App/Http/Controllers/Designation/DesignationController';
 import RowActionsMenu from '@/components/row-actions-menu';
+import SearchInput from '@/components/search-input';
 import StatusToggle from '@/components/status-toggle';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { dashboard } from '@/routes';
 
 type DesignationRow = {
@@ -43,34 +43,32 @@ export default function DesignationsIndex({
                             Designations
                         </h1>
                         <p className="text-sm text-muted-foreground">
-                            Manage job titles and designation codes across departments
+                            Manage job titles and designation codes across
+                            departments
                         </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3">
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
+                        <SearchInput
+                            value={search}
+                            onChange={setSearch}
+                            onSearch={(value) => {
                                 router.get(
                                     DesignationController.index.url(),
-                                    { search },
-                                    { preserveState: true },
+                                    value ? { search: value } : {},
+                                    { preserveState: true, replace: true },
                                 );
                             }}
+                            placeholder="Search designations..."
                             className="relative w-full sm:w-64"
-                        >
-                            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                            <Input
-                                type="text"
-                                placeholder="Search designations..."
-                                className="bg-background pl-9"
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                            />
-                        </form>
+                            inputClassName="bg-background pl-9"
+                        />
 
                         <Button asChild>
-                            <Link href={DesignationController.create.url()} prefetch>
+                            <Link
+                                href={DesignationController.create.url()}
+                                prefetch
+                            >
                                 <Plus className="size-4" />
                                 Add designation
                             </Link>
@@ -83,11 +81,21 @@ export default function DesignationsIndex({
                         <table className="w-full text-left text-sm">
                             <thead className="border-b border-border/70 bg-muted/40 text-muted-foreground">
                                 <tr>
-                                    <th className="px-5 py-3.5 font-medium">Designation Title</th>
-                                    <th className="px-5 py-3.5 font-medium">Shortcode</th>
-                                    <th className="px-5 py-3.5 font-medium">Department</th>
-                                    <th className="px-5 py-3.5 font-medium">Status</th>
-                                    <th className="px-5 py-3.5 text-right font-medium">Actions</th>
+                                    <th className="px-5 py-3.5 font-medium">
+                                        Designation Title
+                                    </th>
+                                    <th className="px-5 py-3.5 font-medium">
+                                        Shortcode
+                                    </th>
+                                    <th className="px-5 py-3.5 font-medium">
+                                        Department
+                                    </th>
+                                    <th className="px-5 py-3.5 font-medium">
+                                        Status
+                                    </th>
+                                    <th className="px-5 py-3.5 text-right font-medium">
+                                        Actions
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-border/60">
@@ -114,7 +122,9 @@ export default function DesignationsIndex({
                                         >
                                             <td className="px-5 py-3.5 font-medium text-foreground">
                                                 <Link
-                                                    href={DesignationController.show.url(row.id)}
+                                                    href={DesignationController.show.url(
+                                                        row.id,
+                                                    )}
                                                     className="hover:underline"
                                                 >
                                                     {row.title}
@@ -133,15 +143,23 @@ export default function DesignationsIndex({
                                             <td className="px-5 py-3.5">
                                                 <StatusToggle
                                                     status={row.status}
-                                                    url={DesignationController.updateStatus.url(row.id)}
+                                                    url={DesignationController.updateStatus.url(
+                                                        row.id,
+                                                    )}
                                                     label={`${row.title} status`}
                                                 />
                                             </td>
                                             <td className="px-5 py-3.5 text-right">
                                                 <RowActionsMenu
-                                                    viewHref={DesignationController.show.url(row.id)}
-                                                    editHref={DesignationController.edit.url(row.id)}
-                                                    destroyForm={DesignationController.destroy.form(row.id)}
+                                                    viewHref={DesignationController.show.url(
+                                                        row.id,
+                                                    )}
+                                                    editHref={DesignationController.edit.url(
+                                                        row.id,
+                                                    )}
+                                                    destroyForm={DesignationController.destroy.form(
+                                                        row.id,
+                                                    )}
                                                     deleteTitle="Delete designation?"
                                                     deleteDescription={`Are you sure you want to delete ${row.title}?`}
                                                 />

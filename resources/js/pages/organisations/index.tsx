@@ -1,8 +1,10 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
+import { useState } from 'react';
 import OrganisationController from '@/actions/App/Http/Controllers/Organisation/OrganisationController';
 import Heading from '@/components/heading';
 import RowActionsMenu from '@/components/row-actions-menu';
+import SearchInput from '@/components/search-input';
 import StatusToggle from '@/components/status-toggle';
 import { Button } from '@/components/ui/button';
 import { dashboard } from '@/routes';
@@ -23,29 +25,47 @@ type PaginatedOrganisations = {
 export default function OrganisationsIndex({
     organisations,
     canDelete,
+    filters = {},
 }: {
     organisations: PaginatedOrganisations;
     canDelete: boolean;
+    filters?: { search?: string };
 }) {
+    const [search, setSearch] = useState(filters.search ?? '');
+
     return (
         <>
             <Head title="Organisations" />
 
-            <div className="mx-auto flex w-full max-w-full 2xl:max-w-[1600px] flex-1 flex-col gap-6 p-6 md:p-8">
+            <div className="mx-auto flex w-full max-w-full flex-1 flex-col gap-6 p-6 md:p-8 2xl:max-w-[1600px]">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <Heading
                         title="Organisations"
                         description="Manage companies and organisation records"
                     />
-                    <Button asChild>
-                        <Link
-                            href={OrganisationController.create.url()}
-                            prefetch
-                        >
-                            <Plus className="size-4" />
-                            Add organisation
-                        </Link>
-                    </Button>
+                    <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
+                        <SearchInput
+                            value={search}
+                            onChange={setSearch}
+                            onSearch={(value) => {
+                                router.get(
+                                    OrganisationController.index.url(),
+                                    value ? { search: value } : {},
+                                    { preserveState: true, replace: true },
+                                );
+                            }}
+                            placeholder="Search organisations..."
+                        />
+                        <Button asChild>
+                            <Link
+                                href={OrganisationController.create.url()}
+                                prefetch
+                            >
+                                <Plus className="size-4" />
+                                Add organisation
+                            </Link>
+                        </Button>
+                    </div>
                 </div>
 
                 <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
@@ -92,7 +112,7 @@ export default function OrganisationsIndex({
                                                 <img
                                                     src={row.logo}
                                                     alt=""
-                                                    className="h-10 w-10 rounded-md border border-border object-contain bg-muted/30"
+                                                    className="h-10 w-10 rounded-md border border-border bg-muted/30 object-contain"
                                                 />
                                             ) : (
                                                 <span className="text-muted-foreground">
@@ -109,7 +129,9 @@ export default function OrganisationsIndex({
                                         <td className="hidden px-4 py-3 sm:table-cell">
                                             <StatusToggle
                                                 status={row.status}
-                                                url={OrganisationController.updateStatus.url(row.id)}
+                                                url={OrganisationController.updateStatus.url(
+                                                    row.id,
+                                                )}
                                                 label={`${row.org_name} status`}
                                             />
                                         </td>

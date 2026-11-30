@@ -211,10 +211,32 @@ export default function EmployeeProfileFormFields({
     const [selectedDepartmentId, setSelectedDepartmentId] = useState(
         String(defaults.department_id ?? ''),
     );
+    const [selectedOrganisationId, setSelectedOrganisationId] = useState(
+        String(defaults.organisation_id ?? ''),
+    );
+    const [officeLocationError, setOfficeLocationError] = useState('');
     const [photoError, setPhotoError] = useState('');
     const [signatureError, setSignatureError] = useState('');
     const today = new Date();
     const maxBirthDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+    const filteredOfficeLocations = selectedOrganisationId
+        ? officeLocations.filter(
+              (location) =>
+                  String(location.organisation_id) === selectedOrganisationId,
+          )
+        : [];
+    const matchedOfficeLocationId =
+        defaults.office_location_id &&
+        filteredOfficeLocations.some(
+            (location) =>
+                String(location.id) === String(defaults.office_location_id),
+        )
+            ? String(defaults.office_location_id)
+            : '';
+    const [selectedOfficeLocationId, setSelectedOfficeLocationId] = useState(
+        matchedOfficeLocationId,
+    );
 
     const filteredDesignations = designations.filter(
         (designation) =>
@@ -493,7 +515,16 @@ export default function EmployeeProfileFormFields({
                     <select
                         id="organisation_id"
                         name="organisation_id"
-                        defaultValue={defaults.organisation_id ?? ''}
+                        value={selectedOrganisationId}
+                        onChange={(event) => {
+                            const nextOrganisationId = event.target.value;
+                            setSelectedOrganisationId(nextOrganisationId);
+                            setSelectedOfficeLocationId('');
+
+                            if (nextOrganisationId) {
+                                setOfficeLocationError('');
+                            }
+                        }}
                         className={fieldClass}
                     >
                         <option value="">Select organisation</option>
@@ -513,16 +544,61 @@ export default function EmployeeProfileFormFields({
                 <Field
                     label="Office location"
                     name="office_location_id"
-                    error={errors.office_location_id}
+                    error={officeLocationError || errors.office_location_id}
                 >
                     <select
                         id="office_location_id"
                         name="office_location_id"
-                        defaultValue={defaults.office_location_id ?? ''}
-                        className={fieldClass}
+                        value={selectedOfficeLocationId}
+                        aria-invalid={Boolean(
+                            officeLocationError || errors.office_location_id,
+                        )}
+                        onMouseDown={() => {
+                            if (!selectedOrganisationId) {
+                                setOfficeLocationError(
+                                    'Please select an organisation first.',
+                                );
+                            }
+                        }}
+                        onKeyDown={(event) => {
+                            if (
+                                !selectedOrganisationId &&
+                                [' ', 'Enter', 'ArrowDown', 'ArrowUp'].includes(
+                                    event.key,
+                                )
+                            ) {
+                                setOfficeLocationError(
+                                    'Please select an organisation first.',
+                                );
+                            }
+                        }}
+                        onChange={(event) => {
+                            if (!selectedOrganisationId) {
+                                setSelectedOfficeLocationId('');
+                                setOfficeLocationError(
+                                    'Please select an organisation first.',
+                                );
+
+                                return;
+                            }
+
+                            setOfficeLocationError('');
+                            setSelectedOfficeLocationId(event.target.value);
+                        }}
+                        className={`${fieldClass} ${
+                            officeLocationError || errors.office_location_id
+                                ? 'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20'
+                                : ''
+                        }`}
                     >
-                        <option value="">Select location</option>
-                        {officeLocations.map((location) => (
+                        <option value="">
+                            {!selectedOrganisationId
+                                ? 'Select organisation first'
+                                : filteredOfficeLocations.length === 0
+                                  ? 'No office locations available'
+                                  : 'Select location'}
+                        </option>
+                        {filteredOfficeLocations.map((location) => (
                             <option key={location.id} value={location.id}>
                                 {location.name}
                             </option>

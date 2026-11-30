@@ -1,8 +1,10 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
+import { useState } from 'react';
 import DocumentTypeController from '@/actions/App/Http/Controllers/Documents/DocumentTypeController';
 import Heading from '@/components/heading';
 import RowActionsMenu from '@/components/row-actions-menu';
+import SearchInput from '@/components/search-input';
 import { Button } from '@/components/ui/button';
 import { dashboard } from '@/routes';
 
@@ -33,9 +35,13 @@ function formatRecordSource(value: string | null): string {
 
 export default function DocumentTypesIndex({
     documentTypes,
+    filters = {},
 }: {
     documentTypes: PaginatedDocumentTypes;
+    filters?: { search?: string };
 }) {
+    const [search, setSearch] = useState(filters.search ?? '');
+
     return (
         <>
             <Head title="Document types" />
@@ -46,15 +52,29 @@ export default function DocumentTypesIndex({
                         title="Document types"
                         description="Manage document type definitions"
                     />
-                    <Button asChild>
-                        <Link
-                            href={DocumentTypeController.create.url()}
-                            prefetch
-                        >
-                            <Plus className="size-4" />
-                            Add document type
-                        </Link>
-                    </Button>
+                    <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
+                        <SearchInput
+                            value={search}
+                            onChange={setSearch}
+                            onSearch={(value) => {
+                                router.get(
+                                    DocumentTypeController.index.url(),
+                                    value ? { search: value } : {},
+                                    { preserveState: true, replace: true },
+                                );
+                            }}
+                            placeholder="Search document types..."
+                        />
+                        <Button asChild>
+                            <Link
+                                href={DocumentTypeController.create.url()}
+                                prefetch
+                            >
+                                <Plus className="size-4" />
+                                Add document type
+                            </Link>
+                        </Button>
+                    </div>
                 </div>
 
                 <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">

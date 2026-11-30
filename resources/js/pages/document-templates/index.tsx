@@ -1,8 +1,10 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
+import { useState } from 'react';
 import DocumentTemplateController from '@/actions/App/Http/Controllers/Documents/DocumentTemplateController';
 import Heading from '@/components/heading';
 import RowActionsMenu from '@/components/row-actions-menu';
+import SearchInput from '@/components/search-input';
 import StatusToggle from '@/components/status-toggle';
 import { Button } from '@/components/ui/button';
 import { dashboard } from '@/routes';
@@ -25,28 +27,46 @@ type PaginatedTemplates = {
 
 export default function DocumentTemplatesIndex({
     templates,
+    filters = {},
 }: {
     templates: PaginatedTemplates;
+    filters?: { search?: string };
 }) {
+    const [search, setSearch] = useState(filters.search ?? '');
+
     return (
         <>
             <Head title="Document templates" />
 
-            <div className="mx-auto flex w-full max-w-full 2xl:max-w-[1600px] flex-1 flex-col gap-6 p-6 md:p-8">
+            <div className="mx-auto flex w-full max-w-full flex-1 flex-col gap-6 p-6 md:p-8 2xl:max-w-[1600px]">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <Heading
                         title="Document templates"
                         description="Manage document template records"
                     />
-                    <Button asChild>
-                        <Link
-                            href={DocumentTemplateController.create.url()}
-                            prefetch
-                        >
-                            <Plus className="size-4" />
-                            Add template
-                        </Link>
-                    </Button>
+                    <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
+                        <SearchInput
+                            value={search}
+                            onChange={setSearch}
+                            onSearch={(value) => {
+                                router.get(
+                                    DocumentTemplateController.index.url(),
+                                    value ? { search: value } : {},
+                                    { preserveState: true, replace: true },
+                                );
+                            }}
+                            placeholder="Search templates..."
+                        />
+                        <Button asChild>
+                            <Link
+                                href={DocumentTemplateController.create.url()}
+                                prefetch
+                            >
+                                <Plus className="size-4" />
+                                Add template
+                            </Link>
+                        </Button>
+                    </div>
                 </div>
 
                 <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
@@ -93,34 +113,42 @@ export default function DocumentTemplatesIndex({
                                     >
                                         <td className="px-4 py-3 font-medium text-foreground">
                                             <Link
-                                                href={DocumentTemplateController.show.url(row.id)}
-                                                className="hover:text-primary hover:underline font-semibold"
+                                                href={DocumentTemplateController.show.url(
+                                                    row.id,
+                                                )}
+                                                className="font-semibold hover:text-primary hover:underline"
                                             >
                                                 {row.template_name}
                                             </Link>
                                         </td>
                                         <td className="px-4 py-3">
                                             <div className="flex items-center gap-2">
-                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-mono font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                                                <span className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-xs font-medium text-slate-700">
                                                     HTML Template
                                                 </span>
                                                 <span className="text-xs text-muted-foreground">
-                                                    ({row.template_code ? `${row.template_code.length} chars` : 'empty'})
+                                                    (
+                                                    {row.template_code
+                                                        ? `${row.template_code.length} chars`
+                                                        : 'empty'}
+                                                    )
                                                 </span>
                                             </div>
                                         </td>
                                         <td className="hidden px-4 py-3 md:table-cell">
-                                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary">
+                                            <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                                                 {row.document_type?.name ?? '—'}
                                             </span>
                                         </td>
                                         <td className="hidden px-4 py-3 lg:table-cell">
                                             {row.organisation ? (
-                                                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
-                                                    {row.organisation.short_name || row.organisation.name}
+                                                <span className="inline-flex items-center rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
+                                                    {row.organisation
+                                                        .short_name ||
+                                                        row.organisation.name}
                                                 </span>
                                             ) : (
-                                                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                                                <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
                                                     All Organisations
                                                 </span>
                                             )}
@@ -128,7 +156,9 @@ export default function DocumentTemplatesIndex({
                                         <td className="hidden px-4 py-3 sm:table-cell">
                                             <StatusToggle
                                                 status={row.status}
-                                                url={DocumentTemplateController.updateStatus.url(row.id)}
+                                                url={DocumentTemplateController.updateStatus.url(
+                                                    row.id,
+                                                )}
                                                 label={`${row.template_name} status`}
                                             />
                                         </td>

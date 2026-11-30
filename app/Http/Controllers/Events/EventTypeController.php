@@ -21,7 +21,8 @@ class EventTypeController extends Controller
             ->withCount('events')
             ->orderBy('priority')
             ->orderBy('event_name')
-            ->get();
+            ->paginate(15)
+            ->withQueryString();
 
         return Inertia::render('events/event-types', [
             'eventTypes' => $eventTypes,

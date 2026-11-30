@@ -15,15 +15,26 @@ class RewardCategoryController extends Controller
     /**
      * Display a listing of reward categories.
      */
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $search = trim((string) $request->input('search', ''));
+
         $categories = RewardCategory::query()
             ->withCount('rewards')
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($q) use ($search): void {
+                    $q->where('reward_name', 'like', "%{$search}%")
+                        ->orWhere('short_code', 'like', "%{$search}%")
+                        ->orWhere('details', 'like', "%{$search}%");
+                });
+            })
             ->orderBy('reward_name')
-            ->get();
+            ->paginate(15)
+            ->withQueryString();
 
         return Inertia::render('rewards/categories', [
             'categories' => $categories,
+            'filters' => ['search' => $search],
         ]);
     }
 

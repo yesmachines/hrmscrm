@@ -1,8 +1,10 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
+import { useState } from 'react';
 import DocumentCategoryController from '@/actions/App/Http/Controllers/Documents/DocumentCategoryController';
 import Heading from '@/components/heading';
 import RowActionsMenu from '@/components/row-actions-menu';
+import SearchInput from '@/components/search-input';
 import StatusToggle from '@/components/status-toggle';
 import { Button } from '@/components/ui/button';
 import { dashboard } from '@/routes';
@@ -23,28 +25,46 @@ type PaginatedCategories = {
 
 export default function DocumentCategoriesIndex({
     categories,
+    filters = {},
 }: {
     categories: PaginatedCategories;
+    filters?: { search?: string };
 }) {
+    const [search, setSearch] = useState(filters.search ?? '');
+
     return (
         <>
             <Head title="Document categories" />
 
-            <div className="mx-auto flex w-full max-w-full 2xl:max-w-[1600px] flex-1 flex-col gap-6 p-6 md:p-8">
+            <div className="mx-auto flex w-full max-w-full flex-1 flex-col gap-6 p-6 md:p-8 2xl:max-w-[1600px]">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <Heading
                         title="Document categories"
                         description="Manage document category hierarchy"
                     />
-                    <Button asChild>
-                        <Link
-                            href={DocumentCategoryController.create.url()}
-                            prefetch
-                        >
-                            <Plus className="size-4" />
-                            Add category
-                        </Link>
-                    </Button>
+                    <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
+                        <SearchInput
+                            value={search}
+                            onChange={setSearch}
+                            onSearch={(value) => {
+                                router.get(
+                                    DocumentCategoryController.index.url(),
+                                    value ? { search: value } : {},
+                                    { preserveState: true, replace: true },
+                                );
+                            }}
+                            placeholder="Search categories..."
+                        />
+                        <Button asChild>
+                            <Link
+                                href={DocumentCategoryController.create.url()}
+                                prefetch
+                            >
+                                <Plus className="size-4" />
+                                Add category
+                            </Link>
+                        </Button>
+                    </div>
                 </div>
 
                 <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
@@ -100,7 +120,9 @@ export default function DocumentCategoriesIndex({
                                         <td className="hidden px-4 py-3 sm:table-cell">
                                             <StatusToggle
                                                 status={row.status}
-                                                url={DocumentCategoryController.updateStatus.url(row.id)}
+                                                url={DocumentCategoryController.updateStatus.url(
+                                                    row.id,
+                                                )}
                                                 label={`${row.category_name} status`}
                                             />
                                         </td>

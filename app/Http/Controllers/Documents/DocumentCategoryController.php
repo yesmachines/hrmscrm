@@ -13,10 +13,18 @@ use Inertia\Response;
 
 class DocumentCategoryController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $search = trim((string) $request->input('search', ''));
+
         $categories = DocumentCategory::query()
             ->with('parent:id,category_name')
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($q) use ($search): void {
+                    $q->where('category_name', 'like', "%{$search}%")
+                        ->orWhere('short_code', 'like', "%{$search}%");
+                });
+            })
             ->orderByDesc('id')
             ->paginate(10)
             ->withQueryString()
@@ -24,6 +32,7 @@ class DocumentCategoryController extends Controller
 
         return Inertia::render('document-categories/index', [
             'categories' => $categories,
+            'filters' => ['search' => $search],
         ]);
     }
 

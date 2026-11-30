@@ -16,16 +16,29 @@ use Inertia\Response;
 
 class HrPolicyController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $search = trim((string) $request->input('search', ''));
+
         $policies = EmployeeDocument::query()
             ->with(['documentType', 'files' => fn ($q) => $q->orderByDesc('id')])
             ->whereHas('documentType.category', function ($q) {
                 $q->where('short_code', 'hr_docs');
             })
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($q) use ($search): void {
+                    $q->where('document_title', 'like', "%{$search}%")
+                        ->orWhere('remarks', 'like', "%{$search}%")
+                        ->orWhereHas('documentType', function ($typeQuery) use ($search): void {
+                            $typeQuery->where('document_name', 'like', "%{$search}%")
+                                ->orWhere('document_code', 'like', "%{$search}%");
+                        });
+                });
+            })
             ->orderBy('id')
-            ->get()
-            ->map(function (EmployeeDocument $doc) {
+            ->paginate(15)
+            ->withQueryString()
+            ->through(function (EmployeeDocument $doc) {
                 $latestFile = $doc->files->first();
 
                 return [
@@ -53,6 +66,7 @@ class HrPolicyController extends Controller
         return Inertia::render('hr-policies/index', [
             'policies' => $policies,
             'policyTypes' => $policyTypes,
+            'filters' => ['search' => $search],
         ]);
     }
 

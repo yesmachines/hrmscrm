@@ -25,13 +25,8 @@ class LetterRequestService
         $query = EmployeeDocument::query()
             ->with([
                 'employee.user:id,name,email',
-                'employee.department:id,name',
-                'employee.organisation:id,org_name',
                 'documentType.category',
-                'documentTemplate',
                 'requestDetails',
-                'histories' => fn ($builder) => $builder->orderByDesc('id'),
-                'files' => fn ($builder) => $builder->orderByDesc('id'),
             ])
             ->whereHas('documentType.category', function (Builder $builder): void {
                 $builder->where('short_code', 'letter_requests');
@@ -42,13 +37,33 @@ class LetterRequestService
         }
 
         if ($request->filled('search')) {
-            $search = $request->input('search');
-            $query->where(function (Builder $builder) use ($search): void {
-                $builder->where('document_title', 'like', "%{$search}%")
-                    ->orWhereHas('documentType', function (Builder $typeQuery) use ($search): void {
-                        $typeQuery->where('document_name', 'like', "%{$search}%");
-                    });
-            });
+            $search = trim((string) $request->input('search'));
+
+            if ($search !== '') {
+                $matchingEmployeeIds = Employee::query()
+                    ->where('emp_num', 'like', "%{$search}%")
+                    ->orWhereHas('user', function (Builder $userQuery) use ($search): void {
+                        $userQuery->where('name', 'like', "%{$search}%")
+                            ->orWhere('email', 'like', "%{$search}%");
+                    })
+                    ->pluck('id')
+                    ->all();
+
+                $query->where(function (Builder $builder) use ($search, $matchingEmployeeIds): void {
+                    $builder->where('document_title', 'like', "%{$search}%")
+                        ->orWhereHas('documentType', function (Builder $typeQuery) use ($search): void {
+                            $typeQuery->where('document_name', 'like', "%{$search}%");
+                        })
+                        ->orWhereHas('requestDetails', function (Builder $detailQuery) use ($search): void {
+                            $detailQuery->where('field_key', 'purpose')
+                                ->where('field_value', 'like', "%{$search}%");
+                        });
+
+                    if ($matchingEmployeeIds !== []) {
+                        $builder->orWhereIn('employee_id', $matchingEmployeeIds);
+                    }
+                });
+            }
         }
 
         $perPage = max(1, min(100, (int) $request->input('per_page', 15)));

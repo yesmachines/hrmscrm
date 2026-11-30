@@ -1,12 +1,12 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus, Search } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import EmployeeController from '@/actions/App/Http/Controllers/Employees/EmployeeController';
 import Heading from '@/components/heading';
 import RowActionsMenu from '@/components/row-actions-menu';
+import SearchInput from '@/components/search-input';
 import StatusToggle from '@/components/status-toggle';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { formatDate } from '@/lib/date-format';
 import { dashboard } from '@/routes';
 
@@ -34,38 +34,39 @@ export default function EmployeesIndex({
 }: {
     employees: PaginatedEmployees;
 }) {
-    const searchParams = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
+    const searchParams = new URLSearchParams(
+        typeof window !== 'undefined' ? window.location.search : '',
+    );
     const [search, setSearch] = useState(searchParams.get('search') || '');
 
     return (
         <>
             <Head title="Employees" />
 
-            <div className="mx-auto flex w-full max-w-full 2xl:max-w-[1600px] flex-1 flex-col gap-6 p-6 md:p-8">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="mx-auto flex w-full max-w-full flex-1 flex-col gap-6 p-6 md:p-8 2xl:max-w-[1600px]">
+                <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
                     <Heading
                         title="Employees"
                         description="Manage employees and their profiles"
                     />
-                    <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-                        <form 
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                router.get(EmployeeController.index.url(), { search }, { preserveState: true });
-                            }} 
-                            className="relative flex-1 sm:w-64"
-                        >
-                            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                            <Input
-                                type="text"
-                                placeholder="Search employees..."
-                                className="pl-9 bg-white"
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                            />
-                        </form>
+                    <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
+                        <SearchInput
+                            value={search}
+                            onChange={setSearch}
+                            onSearch={(value) => {
+                                router.get(
+                                    EmployeeController.index.url(),
+                                    value ? { search: value } : {},
+                                    { preserveState: true, replace: true },
+                                );
+                            }}
+                            placeholder="Search employees..."
+                        />
                         <Button asChild>
-                            <Link href={EmployeeController.create.url()} prefetch>
+                            <Link
+                                href={EmployeeController.create.url()}
+                                prefetch
+                            >
                                 <Plus className="size-4" />
                                 Add employee
                             </Link>
@@ -78,7 +79,9 @@ export default function EmployeesIndex({
                         <thead className="border-b border-border bg-muted/40 text-muted-foreground">
                             <tr>
                                 <th className="px-4 py-3 font-medium">Name</th>
-                                <th className="px-4 py-3 font-medium">Reference number</th>
+                                <th className="px-4 py-3 font-medium">
+                                    Reference number
+                                </th>
                                 <th className="hidden px-4 py-3 font-medium md:table-cell">
                                     Designation
                                 </th>
@@ -126,7 +129,9 @@ export default function EmployeesIndex({
                                                 {row.user?.email}
                                             </div>
                                         </td>
-                                        <td className="px-4 py-3">{row.emp_num}</td>
+                                        <td className="px-4 py-3">
+                                            {row.emp_num}
+                                        </td>
                                         <td className="hidden px-4 py-3 md:table-cell">
                                             {row.designation}
                                         </td>
@@ -134,12 +139,16 @@ export default function EmployeesIndex({
                                             {row.department?.name ?? '—'}
                                         </td>
                                         <td className="hidden px-4 py-3 lg:table-cell">
-                                            {row.joining_date ? formatDate(row.joining_date) : '—'}
+                                            {row.joining_date
+                                                ? formatDate(row.joining_date)
+                                                : '—'}
                                         </td>
                                         <td className="hidden px-4 py-3 sm:table-cell">
                                             <StatusToggle
                                                 status={row.status}
-                                                url={EmployeeController.updateStatus.url(row.id)}
+                                                url={EmployeeController.updateStatus.url(
+                                                    row.id,
+                                                )}
                                                 label={`${row.user?.name ?? 'Employee'} status`}
                                             />
                                         </td>

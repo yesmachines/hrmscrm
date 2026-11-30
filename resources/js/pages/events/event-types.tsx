@@ -11,6 +11,7 @@ import {
     Trash2,
 } from 'lucide-react';
 import Heading from '@/components/heading';
+import Pagination from '@/components/pagination';
 import { Badge } from '@/components/ui/badge';
 import StatusToggle from '@/components/status-toggle';
 import { Button } from '@/components/ui/button';
@@ -47,8 +48,13 @@ interface EventTypeRow {
     created_at?: string;
 }
 
+interface PaginatedEventTypes {
+    data: EventTypeRow[];
+    links: { url: string | null; label: string; active: boolean }[];
+}
+
 interface Props {
-    eventTypes: EventTypeRow[];
+    eventTypes: PaginatedEventTypes;
 }
 
 export default function EventTypesIndex({ eventTypes }: Props) {
@@ -133,9 +139,9 @@ export default function EventTypesIndex({ eventTypes }: Props) {
         <>
             <Head title="Event Types" />
 
-            <div className="mx-auto flex w-full max-w-full 2xl:max-w-[1600px] flex-1 flex-col gap-6 p-6 md:p-8">
+            <div className="mx-auto flex w-full max-w-full flex-1 flex-col gap-6 p-6 md:p-8 2xl:max-w-[1600px]">
                 {/* Header */}
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
                     <Heading
                         title="Event Types"
                         description="Configure system generated and manual event categories for the corporate calendar"
@@ -151,7 +157,7 @@ export default function EventTypesIndex({ eventTypes }: Props) {
                         </Button>
                         <Button
                             onClick={handleOpenCreate}
-                            className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs shadow-sm"
+                            className="bg-primary text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
                         >
                             <Plus className="mr-1.5 size-4" />
                             Add Event Type
@@ -160,10 +166,10 @@ export default function EventTypesIndex({ eventTypes }: Props) {
                 </div>
 
                 {/* Table Card */}
-                <Card className="border-border/50 bg-card/80 backdrop-blur-sm shadow-sm overflow-hidden">
+                <Card className="overflow-hidden border-border/50 bg-card/80 shadow-sm backdrop-blur-sm">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-sm">
-                            <thead className="border-b border-border/60 bg-muted/30 text-xs uppercase font-semibold text-muted-foreground">
+                            <thead className="border-b border-border/60 bg-muted/30 text-xs font-semibold text-muted-foreground uppercase">
                                 <tr>
                                     <th className="px-6 py-4">Event Type</th>
                                     <th className="px-6 py-4">Code</th>
@@ -171,12 +177,17 @@ export default function EventTypesIndex({ eventTypes }: Props) {
                                     <th className="px-6 py-4">Priority</th>
                                     <th className="px-6 py-4">Events</th>
                                     <th className="px-6 py-4">Status</th>
-                                    <th className="px-6 py-4 text-right">Actions</th>
+                                    <th className="px-6 py-4 text-right">
+                                        Actions
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-border/40">
-                                {eventTypes.map((t) => (
-                                    <tr key={t.id} className="hover:bg-muted/20 transition-colors">
+                                {eventTypes.data.map((t) => (
+                                    <tr
+                                        key={t.id}
+                                        className="transition-colors hover:bg-muted/20"
+                                    >
                                         <td className="px-6 py-4">
                                             <div className="flex items-center gap-3">
                                                 <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -192,10 +203,15 @@ export default function EventTypesIndex({ eventTypes }: Props) {
                                         </td>
                                         <td className="px-6 py-4">
                                             <Badge
-                                                variant={t.event_source === 'system' ? 'secondary' : 'outline'}
+                                                variant={
+                                                    t.event_source === 'system'
+                                                        ? 'secondary'
+                                                        : 'outline'
+                                                }
                                                 className="text-[11px] capitalize"
                                             >
-                                                {t.event_source === 'system' && (
+                                                {t.event_source ===
+                                                    'system' && (
                                                     <Shield className="mr-1 size-3 text-secondary" />
                                                 )}
                                                 {t.event_source}
@@ -205,14 +221,19 @@ export default function EventTypesIndex({ eventTypes }: Props) {
                                             {t.priority}
                                         </td>
                                         <td className="px-6 py-4">
-                                            <Badge variant="outline" className="text-xs font-semibold">
+                                            <Badge
+                                                variant="outline"
+                                                className="text-xs font-semibold"
+                                            >
                                                 {t.events_count ?? 0}
                                             </Badge>
                                         </td>
                                         <td className="px-6 py-4">
                                             <StatusToggle
                                                 status={t.status}
-                                                url={updateEventTypeStatus.url(t.id)}
+                                                url={updateEventTypeStatus.url(
+                                                    t.id,
+                                                )}
                                                 label={`${t.event_name} status`}
                                             />
                                         </td>
@@ -221,16 +242,21 @@ export default function EventTypesIndex({ eventTypes }: Props) {
                                                 <Button
                                                     variant="ghost"
                                                     size="sm"
-                                                    onClick={() => handleOpenEdit(t)}
+                                                    onClick={() =>
+                                                        handleOpenEdit(t)
+                                                    }
                                                     className="size-8 p-0"
                                                 >
                                                     <Pencil className="size-3.5 text-muted-foreground hover:text-foreground" />
                                                 </Button>
-                                                {t.event_source !== 'system' && (
+                                                {t.event_source !==
+                                                    'system' && (
                                                     <Button
                                                         variant="ghost"
                                                         size="sm"
-                                                        onClick={() => handleDelete(t)}
+                                                        onClick={() =>
+                                                            handleDelete(t)
+                                                        }
                                                         className="size-8 p-0 text-destructive hover:bg-destructive/10"
                                                     >
                                                         <Trash2 className="size-3.5" />
@@ -244,37 +270,48 @@ export default function EventTypesIndex({ eventTypes }: Props) {
                         </table>
                     </div>
                 </Card>
+
+                <Pagination links={eventTypes.links} />
             </div>
 
             {/* Dialog for Add / Edit */}
             <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
                 <DialogContent className="max-w-md">
                     <DialogHeader>
-                        <DialogTitle className="text-base font-bold flex items-center gap-2">
+                        <DialogTitle className="flex items-center gap-2 text-base font-bold">
                             <Tag className="size-4 text-primary" />
                             {editingType ? 'Edit Event Type' : 'Add Event Type'}
                         </DialogTitle>
                         <DialogDescription className="text-xs text-muted-foreground">
-                            Configure event classification attributes and prioritization.
+                            Configure event classification attributes and
+                            prioritization.
                         </DialogDescription>
                     </DialogHeader>
 
                     <form onSubmit={handleSubmit} className="space-y-4 pt-2">
                         <div className="space-y-1.5">
-                            <Label htmlFor="code" className="text-xs font-semibold">
+                            <Label
+                                htmlFor="code"
+                                className="text-xs font-semibold"
+                            >
                                 Event Code *
                             </Label>
                             <Input
                                 id="code"
                                 placeholder="e.g. MEETING, WORKSHOP, EXPO"
                                 value={formCode}
-                                onChange={(e) => setFormCode(e.target.value.toUpperCase())}
+                                onChange={(e) =>
+                                    setFormCode(e.target.value.toUpperCase())
+                                }
                                 required
                             />
                         </div>
 
                         <div className="space-y-1.5">
-                            <Label htmlFor="name" className="text-xs font-semibold">
+                            <Label
+                                htmlFor="name"
+                                className="text-xs font-semibold"
+                            >
                                 Event Name *
                             </Label>
                             <Input
@@ -288,23 +325,34 @@ export default function EventTypesIndex({ eventTypes }: Props) {
 
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1.5">
-                                <Label className="text-xs font-semibold">Source</Label>
+                                <Label className="text-xs font-semibold">
+                                    Source
+                                </Label>
                                 <Select
                                     value={formSource}
-                                    onValueChange={(val: 'system' | 'manual') => setFormSource(val)}
+                                    onValueChange={(val: 'system' | 'manual') =>
+                                        setFormSource(val)
+                                    }
                                 >
                                     <SelectTrigger>
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="manual">Manual</SelectItem>
-                                        <SelectItem value="system">System Generated</SelectItem>
+                                        <SelectItem value="manual">
+                                            Manual
+                                        </SelectItem>
+                                        <SelectItem value="system">
+                                            System Generated
+                                        </SelectItem>
                                     </SelectContent>
                                 </Select>
                             </div>
 
                             <div className="space-y-1.5">
-                                <Label htmlFor="priority" className="text-xs font-semibold">
+                                <Label
+                                    htmlFor="priority"
+                                    className="text-xs font-semibold"
+                                >
                                     Priority
                                 </Label>
                                 <Input
@@ -312,16 +360,22 @@ export default function EventTypesIndex({ eventTypes }: Props) {
                                     type="number"
                                     min="0"
                                     value={formPriority}
-                                    onChange={(e) => setFormPriority(e.target.value)}
+                                    onChange={(e) =>
+                                        setFormPriority(e.target.value)
+                                    }
                                 />
                             </div>
                         </div>
 
                         <div className="space-y-1.5">
-                            <Label className="text-xs font-semibold">Status</Label>
+                            <Label className="text-xs font-semibold">
+                                Status
+                            </Label>
                             <Select
                                 value={formStatus}
-                                onValueChange={(val: '1' | '0') => setFormStatus(val)}
+                                onValueChange={(val: '1' | '0') =>
+                                    setFormStatus(val)
+                                }
                             >
                                 <SelectTrigger>
                                     <SelectValue />
@@ -345,9 +399,13 @@ export default function EventTypesIndex({ eventTypes }: Props) {
                             <Button
                                 type="submit"
                                 disabled={isSubmitting}
-                                className="bg-primary text-primary-foreground font-semibold"
+                                className="bg-primary font-semibold text-primary-foreground"
                             >
-                                {isSubmitting ? 'Saving...' : editingType ? 'Update' : 'Create'}
+                                {isSubmitting
+                                    ? 'Saving...'
+                                    : editingType
+                                      ? 'Update'
+                                      : 'Create'}
                             </Button>
                         </DialogFooter>
                     </form>

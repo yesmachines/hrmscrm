@@ -15,10 +15,22 @@ use Inertia\Response;
 
 class DocumentTemplateController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $search = trim((string) $request->input('search', ''));
+
         $templates = DocumentTemplate::query()
             ->with(['documentType:id,document_name,document_code', 'organisation:id,org_name,short_name'])
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($q) use ($search): void {
+                    $q->where('template_name', 'like', "%{$search}%")
+                        ->orWhere('template_code', 'like', "%{$search}%")
+                        ->orWhereHas('documentType', function ($typeQuery) use ($search): void {
+                            $typeQuery->where('document_name', 'like', "%{$search}%")
+                                ->orWhere('document_code', 'like', "%{$search}%");
+                        });
+                });
+            })
             ->orderByDesc('id')
             ->paginate(10)
             ->withQueryString()
@@ -26,6 +38,7 @@ class DocumentTemplateController extends Controller
 
         return Inertia::render('document-templates/index', [
             'templates' => $templates,
+            'filters' => ['search' => $search],
         ]);
     }
 

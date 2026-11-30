@@ -19,10 +19,21 @@ use Inertia\Response;
 
 class DocumentTypeController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $search = trim((string) $request->input('search', ''));
+
         $types = DocumentType::query()
             ->with(['category:id,category_name', 'documentTemplates' => fn ($q) => $q->where('status', 1)])
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($q) use ($search): void {
+                    $q->where('document_name', 'like', "%{$search}%")
+                        ->orWhere('document_code', 'like', "%{$search}%")
+                        ->orWhereHas('category', function ($catQuery) use ($search): void {
+                            $catQuery->where('category_name', 'like', "%{$search}%");
+                        });
+                });
+            })
             ->orderByDesc('id')
             ->paginate(10)
             ->withQueryString()
@@ -30,6 +41,7 @@ class DocumentTypeController extends Controller
 
         return Inertia::render('document-types/index', [
             'documentTypes' => $types,
+            'filters' => ['search' => $search],
         ]);
     }
 
