@@ -65,6 +65,8 @@ class LeaveSubmissionService
                 $this->workFromHomeService->applyRequestBalanceTransition(
                     $leave, '', 0, null, $status, $leave->total_days, (int) $schedule->id,
                 );
+            } elseif ($status === 'applied') {
+                $this->balanceService->reservePending($leave, $type, $validation['policy']);
             } elseif ($status === 'approved') {
                 $this->balanceService->deductApproved($leave, $type, $validation['policy']);
             }

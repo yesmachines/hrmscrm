@@ -29,7 +29,7 @@ class LeaveDecisionService
         ?string $remarks,
     ): ?LeaveRequest {
         $leave = DB::transaction(function () use ($requests, $id, $status, $actorId, $remarks): ?LeaveRequest {
-            $leave = $requests->whereKey($id)->lockForUpdate()->first();
+            $leave = $this->balanceService->lockRequest($requests, $id);
             if ($leave === null) {
                 return null;
             }

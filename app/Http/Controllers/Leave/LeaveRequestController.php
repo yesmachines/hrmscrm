@@ -465,11 +465,12 @@ class LeaveRequestController extends Controller
             return back()->with('success', 'Leave request status updated successfully.');
         }
 
-        return DB::transaction(fn (): RedirectResponse => $this->updateLocked(
-            $request,
-            LeaveRequest::query()->lockForUpdate()->findOrFail($leave_request->id),
-            $leaveValidationService,
-        ));
+        return DB::transaction(function () use ($request, $leave_request, $leaveValidationService): RedirectResponse {
+            $locked = $this->requestBalances->lockRequest(LeaveRequest::query(), $leave_request->id);
+            abort_if($locked === null, 404);
+
+            return $this->updateLocked($request, $locked, $leaveValidationService);
+        });
     }
 
     private function updateLocked(
@@ -526,7 +527,6 @@ class LeaveRequestController extends Controller
                 ? $this->workFromHomeService->scheduleIdForRequest($leave_request)
                 : null;
             $workFromHomeSchedule = $validation['wfh_schedule'];
-            $reservedDays = 0.0;
             if ($wasWorkFromHome) {
                 if ($workFromHomeSchedule !== null) {
                     $this->workFromHomeService->linkRequestToSchedule($leave_request, $workFromHomeSchedule);
@@ -541,8 +541,8 @@ class LeaveRequestController extends Controller
                     $workFromHomeSchedule?->id,
                 );
             } else {
-                $reservedDays = $this->requestBalances->releasePending($leave_request);
-                $this->adjustLeaveBalances($leave_request, $oldState, $newState);
+                $this->requestBalances->releasePending($leave_request);
+                $this->requestBalances->refundApproved($leave_request);
             }
 
             $leave_request->update([
@@ -556,9 +556,10 @@ class LeaveRequestController extends Controller
                 'status' => $validated['status'],
             ]);
 
-            if ($reservedDays > 0 && $newState['status'] === 'applied') {
+            if (! $wasWorkFromHome && $newState['status'] === 'applied') {
                 $this->requestBalances->reservePending($leave_request, $leaveType, $validation['policy']);
-                $leave_request->save();
+            } elseif (! $wasWorkFromHome && $newState['status'] === 'approved') {
+                $this->requestBalances->deductApproved($leave_request, $leaveType, $validation['policy']);
             }
 
             $this->submissions->syncHandoverDetails($leave_request, $validated);
@@ -661,15 +662,19 @@ class LeaveRequestController extends Controller
                 $workFromHomeSchedule?->id,
             );
         } else {
-            if ($newState['status'] !== 'applied') {
-                $this->requestBalances->releasePending($leave_request);
-            }
-            $this->adjustLeaveBalances($leave_request, $oldState, $newState);
+            $this->requestBalances->releasePending($leave_request);
+            $this->requestBalances->refundApproved($leave_request);
         }
 
         $leave_request->update([
             'status' => $validated['status'],
         ]);
+
+        if (! $this->workFromHomeService->isWorkFromHomeType($leaveType) && $newState['status'] === 'applied') {
+            $this->requestBalances->reservePending($leave_request, $leaveType, $validation['policy']);
+        } elseif (! $this->workFromHomeService->isWorkFromHomeType($leaveType) && $newState['status'] === 'approved') {
+            $this->requestBalances->deductApproved($leave_request, $leaveType, $validation['policy']);
+        }
 
         $leave_request->histories()->create([
             'action_type' => $validated['status'],
@@ -683,10 +688,12 @@ class LeaveRequestController extends Controller
 
     public function cancel(Request $request, LeaveRequest $leave_request): RedirectResponse
     {
-        return DB::transaction(fn (): RedirectResponse => $this->cancelLocked(
-            $request,
-            LeaveRequest::query()->lockForUpdate()->findOrFail($leave_request->id),
-        ));
+        return DB::transaction(function () use ($request, $leave_request): RedirectResponse {
+            $locked = $this->requestBalances->lockRequest(LeaveRequest::query(), $leave_request->id);
+            abort_if($locked === null, 404);
+
+            return $this->cancelLocked($request, $locked);
+        });
     }
 
     private function cancelLocked(Request $request, LeaveRequest $leave_request): RedirectResponse
@@ -730,7 +737,7 @@ class LeaveRequestController extends Controller
             );
         } else {
             $this->requestBalances->releasePending($leave_request);
-            $this->adjustLeaveBalances($leave_request, $oldState, $newState);
+            $this->requestBalances->refundApproved($leave_request);
         }
 
         $leave_request->update([
@@ -751,102 +758,6 @@ class LeaveRequestController extends Controller
         ]);
 
         return back()->with('success', 'Leave request cancelled successfully. Any deducted balance has been refunded.');
-    }
-
-    /**
-     * @param  array<string, mixed>  $oldState
-     * @param  array<string, mixed>  $newState
-     */
-    protected function adjustLeaveBalances(LeaveRequest $leaveRequest, array $oldState, array $newState): void
-    {
-        $oldStatus = $oldState['status'] ?? null;
-        $newStatus = $newState['status'] ?? null;
-
-        $oldDays = (float) ($oldState['total_days'] ?? 0);
-        $newDays = (float) ($newState['total_days'] ?? 0);
-
-        $oldEmpId = (int) ($oldState['employee_id'] ?? 0);
-        $newEmpId = (int) ($newState['employee_id'] ?? 0);
-
-        $oldTypeId = (int) ($oldState['leave_type_id'] ?? 0);
-        $newTypeId = (int) ($newState['leave_type_id'] ?? 0);
-
-        $oldYear = ! empty($oldState['start_date']) ? (int) Carbon::parse($oldState['start_date'])->format('Y') : (int) date('Y');
-        $newYear = ! empty($newState['start_date']) ? (int) Carbon::parse($newState['start_date'])->format('Y') : (int) date('Y');
-
-        // Case 1: Was approved previously
-        if ($oldStatus === 'approved') {
-            if ($newStatus !== 'approved') {
-                // Refund the old approved days back to balance
-                $this->refundDaysToBalance($oldEmpId, $oldTypeId, $oldYear, $oldDays);
-            } else {
-                // Still approved, but could have changed employee, leave type, year, or days
-                if ($oldEmpId !== $newEmpId || $oldTypeId !== $newTypeId || $oldYear !== $newYear) {
-                    // Refund old balance, deduct from new balance
-                    $this->refundDaysToBalance($oldEmpId, $oldTypeId, $oldYear, $oldDays);
-                    $this->deductDaysFromBalance($newEmpId, $newTypeId, $newYear, $newDays);
-                } else {
-                    // Same employee, leave type, and year: check days difference
-                    $diff = $newDays - $oldDays;
-                    if ($diff > 0) {
-                        // Days increased: deduct additional days
-                        $this->deductDaysFromBalance($newEmpId, $newTypeId, $newYear, $diff);
-                    } elseif ($diff < 0) {
-                        // Days decreased: refund the difference
-                        $this->refundDaysToBalance($newEmpId, $newTypeId, $newYear, abs($diff));
-                    }
-                }
-            }
-        } elseif ($newStatus === 'approved') {
-            // Case 2: Was NOT approved before, but is now approved
-            $this->deductDaysFromBalance($newEmpId, $newTypeId, $newYear, $newDays);
-        }
-    }
-
-    protected function deductDaysFromBalance(int $employeeId, int $leaveTypeId, int $year, float $days): void
-    {
-        if ($days <= 0) {
-            return;
-        }
-
-        $leaveType = LeaveType::query()->find($leaveTypeId);
-        if ($leaveType !== null && ! $this->leaveTypeRules->allowsBalance($leaveType, null)) {
-            return;
-        }
-
-        $balance = LeaveBalance::where('employee_id', $employeeId)
-            ->where('leave_type_id', $leaveTypeId)
-            ->where('year', $year)
-            ->first();
-
-        if ($balance) {
-            $balance->used = (float) $balance->used + $days;
-            $balance->balance = max(0.0, (float) $balance->balance - $days);
-            $balance->save();
-        }
-    }
-
-    protected function refundDaysToBalance(int $employeeId, int $leaveTypeId, int $year, float $days): void
-    {
-        if ($days <= 0) {
-            return;
-        }
-
-        $leaveType = LeaveType::query()->find($leaveTypeId);
-        if ($leaveType !== null && ! $this->leaveTypeRules->allowsBalance($leaveType, null)) {
-            return;
-        }
-
-        $balance = LeaveBalance::where('employee_id', $employeeId)
-            ->where('leave_type_id', $leaveTypeId)
-            ->where('year', $year)
-            ->first();
-
-        if ($balance) {
-            $balance->used = max(0.0, (float) $balance->used - $days);
-            $balance->balance = (float) $balance->balance + $days;
-            $balance->save();
-        }
     }
 
     /**

@@ -207,6 +207,8 @@ test('HR can apply on behalf and decide regular leave without consuming another 
         'employee_id' => $employee->id,
         'status' => 'applied',
     ])->assertCreated()->assertJsonPath('data.status', 'applied')->json('data.id');
+    expect($balance->refresh()->pending)->toBe(2.0)
+        ->and($balance->balance)->toBe(10.0);
     $this->postJson(route('api.v1.hr.leaves.reject', $onBehalfId))
         ->assertUnprocessable()->assertJsonValidationErrors(['remarks']);
     $this->postJson(route('api.v1.hr.leaves.reject', $onBehalfId), ['remarks' => 'Coverage needed'])

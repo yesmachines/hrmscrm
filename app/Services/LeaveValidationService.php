@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Concerns\LeaveBusinessRules;
 use App\Models\EmployeeProfile;
-use App\Models\LeaveBalance;
 use App\Models\LeavePolicy;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
@@ -23,6 +22,7 @@ class LeaveValidationService
         private readonly FestivalLeaveService $festivalLeaveService,
         private readonly LeaveTypeRules $leaveTypeRules,
         private readonly WorkFromHomeService $workFromHomeService,
+        private readonly LeaveRequestBalanceService $balanceService,
     ) {}
 
     /**
@@ -85,7 +85,7 @@ class LeaveValidationService
             } else {
                 $this->validatePolicyEligibility($employee, $leaveType, $policy, $startDate, $totalDays, $ignoreLeaveRequestId);
                 $this->validateDepartmentOverlap($employee, $leaveType, $policy, $startDate, $endDate, $ignoreLeaveRequestId);
-                $this->validateBalance($employee, $leaveType, $policy, $startDate, $totalDays, $ignoreLeaveRequestId);
+                $this->balanceService->validateBalance($employee, $leaveType, $policy, $startDate, $totalDays, $ignoreLeaveRequestId);
             }
             $this->validateHandover($employee, $leaveType, $policy, $data, $startDate, $endDate, $totalDays);
             $this->validateTravel($data);
@@ -411,39 +411,6 @@ class LeaveValidationService
                 'start_date' => ['You already have an active or approved leave application overlapping with the selected dates.'],
             ]);
         }
-    }
-
-    private function validateBalance(Employee $employee, LeaveType $leaveType, ?LeavePolicy $policy, Carbon $startDate, float $totalDays, ?int $ignoreLeaveRequestId): void
-    {
-        if (! $this->leaveTypeRules->allowsBalance($leaveType, $policy)) {
-            return;
-        }
-        $balance = LeaveBalance::query()
-            ->where('leave_type_id', $leaveType->id)
-            ->where('employee_id', $employee->id)
-            ->where('year', $startDate->year)
-            ->first();
-        $available = $balance ? (float) $balance->balance : 0.0;
-        if ($ignoreLeaveRequestId !== null) {
-            $existing = LeaveRequest::query()
-                ->where('employee_id', $employee->id)
-                ->where('leave_type_id', $leaveType->id)
-                ->whereYear('start_date', $startDate->year)
-                ->where('status', 'approved')
-                ->find($ignoreLeaveRequestId);
-            // An approved edit can reuse the days already deducted for this request.
-            $available += $existing ? (float) $existing->total_days : 0.0;
-        }
-        if ($balance !== null && $balance->leave_validity !== null && $balance->leave_validity->isPast()) {
-            throw ValidationException::withMessages([
-                'leave_type_id' => ["Your {$leaveType->leave_name} balance validity has expired. Please contact HR."],
-            ]);
-        }
-        // if ($available < $totalDays) {
-        //     throw ValidationException::withMessages([
-        //         'total_days' => ["Insufficient leave balance for {$leaveType->leave_name}. Available: {$available} days, requested: {$totalDays} days."],
-        //     ]);
-        // }
     }
 
     /** @param array<string, mixed> $data */

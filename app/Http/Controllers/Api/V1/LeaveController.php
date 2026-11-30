@@ -567,7 +567,6 @@ class LeaveController extends Controller
             );
         } elseif ($initialStatus === 'applied') {
             $this->requestBalances->reservePending($leaveRequest, $leaveType, $policy);
-            $leaveRequest->saveQuietly();
         } else {
             $this->requestBalances->deductApproved($leaveRequest, $leaveType, $policy);
         }
@@ -639,10 +638,10 @@ class LeaveController extends Controller
             return $this->errorResponse('Employee record not found.', 404);
         }
 
-        $leaveRequest = $this->leaveRequests($request)->with('details')
-            ->where('employee_id', $employee->id)
-            ->lockForUpdate()
-            ->find($id);
+        $leaveRequest = $this->requestBalances->lockRequest(
+            $this->leaveRequests($request)->with('details')->where('employee_id', $employee->id),
+            $id,
+        );
 
         if (! $leaveRequest) {
             return $this->errorResponse('Leave request not found.', 404);
@@ -733,7 +732,6 @@ class LeaveController extends Controller
                 );
             } else {
                 $this->requestBalances->reservePending($leaveRequest, $leaveType, $validation['policy']);
-                $leaveRequest->saveQuietly();
             }
 
             if ($validationService->requiresHandover($leaveType, $validation['policy'], $validation['total_days'])) {

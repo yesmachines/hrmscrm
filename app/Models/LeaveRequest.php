@@ -27,15 +27,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class LeaveRequest extends Model
 {
-    protected $hidden = ['pending_reserved_days'];
-
     protected function casts(): array
     {
         return [
             'start_date' => 'date',
             'end_date' => 'date',
             'total_days' => 'float',
-            'pending_reserved_days' => 'float',
         ];
     }
 

@@ -269,8 +269,8 @@ test('hr leave duration excludes saturdays and sundays from the selected date ra
     expect((float) $leaveRequest->total_days)->toBe(1.0);
 });
 
-test('hr user can apply leave on behalf of employee with applied status', function () {
-    $hrUser = createHrmsLoginUser('hr');
+test('hr and admin reserve pending days when applying and editing leave on behalf of an employee', function (string $role) {
+    $hrUser = createHrmsLoginUser($role);
 
     $salesUser = SalesCrmUser::factory()->create();
 
@@ -315,6 +315,12 @@ test('hr user can apply leave on behalf of employee with applied status', functi
         ->and((float) $leaveRequest->total_days)->toBe(2.0)
         ->and($leaveRequest->created_by)->toBe($hrUser->id);
 
+    $balance = LeaveBalance::query()->where('employee_id', $employee->id)
+        ->where('leave_type_id', $leaveType->id)->where('year', 2026)->firstOrFail();
+    expect($balance->pending)->toBe(2.0)
+        ->and($balance->balance)->toBe(30.0)
+        ->and($balance->used)->toBe(0.0);
+
     $history = LeaveHistory::query()
         ->where('leave_request_id', $leaveRequest->id)
         ->first();
@@ -324,6 +330,72 @@ test('hr user can apply leave on behalf of employee with applied status', functi
         ->and($history->done_by)->toBe($hrUser->id)
         ->and($history->remarks)->toContain('Applied by HR')
         ->and(LeaveRequestApproval::query()->where('leave_request_id', $leaveRequest->id)->exists())->toBeFalse();
+
+    $this->put(route('leave-requests.update', $leaveRequest), [
+        'employee_id' => $employee->id,
+        'leave_type_id' => $leaveType->id,
+        'start_date' => '2026-09-15',
+        'end_date' => '2026-09-15',
+        'request_type' => 'firsthalf',
+        'status' => 'applied',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($balance->refresh()->pending)->toBe(0.5)
+        ->and($balance->balance)->toBe(30.0);
+
+    $this->post(route('leave-requests.cancel', $leaveRequest))
+        ->assertRedirect()->assertSessionHasNoErrors();
+    expect($balance->refresh()->pending)->toBe(0.0)
+        ->and($balance->used)->toBe(0.0)
+        ->and($balance->balance)->toBe(30.0);
+
+    $this->put(route('leave-requests.update', $leaveRequest), ['status' => 'applied'])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    expect($balance->refresh()->pending)->toBe(0.5);
+
+    $this->put(route('leave-requests.update', $leaveRequest), ['status' => 'applied'])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    expect($balance->refresh()->pending)->toBe(0.5);
+
+    $this->put(route('leave-requests.update', $leaveRequest), ['status' => 'approved'])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    expect($balance->refresh()->pending)->toBe(0.0)
+        ->and($balance->used)->toBe(0.5)
+        ->and($balance->balance)->toBe(29.5);
+})->with(['hr', 'admin']);
+
+test('admin cannot apply leave without an allocated balance and can apply after allocation', function () {
+    $actor = createHrmsLoginUser('hr');
+    $employee = Employee::query()->create([
+        'user_id' => SalesCrmUser::factory()->create()->id,
+        'emp_num' => fake()->unique()->bothify('EMP-#####'),
+        'designation' => 'Engineer',
+        'division' => 'Technology',
+        'status' => 1,
+        'has_report' => false,
+    ]);
+    $type = LeaveType::query()->create([
+        'leave_name' => 'Personal Leave',
+        'code' => 'PERSONAL',
+        'requires_approval' => true,
+        'status' => 1,
+    ]);
+    $data = [
+        'employee_id' => $employee->id,
+        'leave_type_id' => $type->id,
+        'start_date' => '2026-09-15',
+        'end_date' => '2026-09-15',
+        'status' => 'applied',
+    ];
+    $this->actingAs($actor)->post(route('leave-requests.store'), $data)
+        ->assertRedirect()->assertSessionHasErrors('leave_type_id');
+    expect(LeaveRequest::query()->where('employee_id', $employee->id)->exists())->toBeFalse();
+
+    allocateHrLeaveTestBalance($employee, $type);
+    $this->post(route('leave-requests.store'), $data)
+        ->assertRedirect()->assertSessionHasNoErrors();
+
+    expect(LeaveBalance::query()->where('employee_id', $employee->id)->firstOrFail()->pending)->toBe(1.0);
 });
 
 test('hr automatically approves leave types that do not require approval without creating an approval row', function () {
