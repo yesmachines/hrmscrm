@@ -12,7 +12,7 @@ import {
     ShieldAlert,
     XCircle,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Heading from '@/components/heading';
 import SearchInput from '@/components/search-input';
 import { Badge } from '@/components/ui/badge';
@@ -122,14 +122,22 @@ export default function EmployeeDocumentsIndex({
     const [selectedStatus, setSelectedStatus] = useState(
         filters.status || 'all',
     );
+    const filterValuesRef = useRef({
+        search: filters.search || '',
+        category_id: filters.category_id || 'all',
+        status: filters.status || 'all',
+    });
 
     const handleFilter = (updates: Record<string, string>) => {
+        const currentFilters = {
+            ...filterValuesRef.current,
+            ...updates,
+        };
+        filterValuesRef.current = currentFilters;
+
         const query: Record<string, string> = {
             ...filters,
-            search,
-            category_id: selectedCategory === 'all' ? '' : selectedCategory,
-            status: selectedStatus === 'all' ? '' : selectedStatus,
-            ...updates,
+            ...currentFilters,
         };
 
         // Remove empty keys
@@ -259,7 +267,13 @@ export default function EmployeeDocumentsIndex({
                 <div className="flex flex-col items-stretch justify-between gap-3 rounded-2xl border border-border bg-white p-4 shadow-sm md:flex-row md:items-center">
                     <SearchInput
                         value={search}
-                        onChange={setSearch}
+                        onChange={(value) => {
+                            setSearch(value);
+                            filterValuesRef.current = {
+                                ...filterValuesRef.current,
+                                search: value,
+                            };
+                        }}
                         onSearch={(value) => handleFilter({ search: value })}
                         placeholder="Search document title, number, or employee..."
                         className="relative flex-1"
@@ -329,6 +343,11 @@ export default function EmployeeDocumentsIndex({
                                     setSearch('');
                                     setSelectedCategory('all');
                                     setSelectedStatus('all');
+                                    filterValuesRef.current = {
+                                        search: '',
+                                        category_id: 'all',
+                                        status: 'all',
+                                    };
                                     router.get('/employee-documents');
                                 }}
                                 className="text-muted-foreground hover:text-foreground"

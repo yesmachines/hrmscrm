@@ -154,6 +154,62 @@ test('admin document listing paginates documents and preserves search filters ac
             ->where('documents.data.0.document_title', 'Passport 1'));
 });
 
+test('admin document listing combines employee search with category and status filters', function () {
+    $admin = createHrmsLoginUser('admin');
+    $salesUser = SalesCrmUser::query()->create([
+        'name' => 'Combined Filter Employee',
+        'email' => 'combined.filter@example.com',
+        'password' => Hash::make('Password123!'),
+        'email_verified_at' => now(),
+    ]);
+    $employee = Employee::query()->create([
+        'user_id' => $salesUser->id,
+        'emp_num' => 'EMP-FILTER-001',
+        'designation' => 'Analyst',
+        'division' => 'Operations',
+        'status' => 1,
+        'has_report' => false,
+    ]);
+
+    $passportType = DocumentType::query()->where('document_code', 'passport')->firstOrFail();
+    $otherDocumentType = DocumentType::query()
+        ->where('category_id', '!=', $passportType->category_id)
+        ->firstOrFail();
+    $matchingDocument = EmployeeDocument::query()->create([
+        'employee_id' => $employee->id,
+        'document_type_id' => $passportType->id,
+        'document_title' => 'Approved Passport',
+        'status' => 'approved',
+    ]);
+    EmployeeDocument::query()->create([
+        'employee_id' => $employee->id,
+        'document_type_id' => $passportType->id,
+        'document_title' => 'Submitted Passport',
+        'status' => 'submitted',
+    ]);
+    EmployeeDocument::query()->create([
+        'employee_id' => $employee->id,
+        'document_type_id' => $otherDocumentType->id,
+        'document_title' => 'Approved Other Document',
+        'status' => 'approved',
+    ]);
+
+    $this->actingAs($admin)
+        ->withoutVite()
+        ->get(route('employee-documents.index', [
+            'search' => 'Combined Filter Employee',
+            'category_id' => $passportType->category_id,
+            'status' => 'approved',
+        ]))
+        ->assertInertia(fn ($page) => $page
+            ->component('employee-documents/index')
+            ->where('documents.total', 1)
+            ->where('documents.data.0.id', $matchingDocument->id)
+            ->where('filters.search', 'Combined Filter Employee')
+            ->where('filters.category_id', (string) $passportType->category_id)
+            ->where('filters.status', 'approved'));
+});
+
 test('admin document edit page is available only to the matching creator role when enabled before approval', function () {
     $admin = createHrmsLoginUser('admin');
     $hr = createHrmsLoginUser('hr');
