@@ -1,6 +1,7 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeft, Save } from 'lucide-react';
 import { index, update } from '@/actions/App/Http/Controllers/Leave/LeaveBalanceController';
+import EmployeeCombobox from '@/components/employee-combobox';
 import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,7 +10,7 @@ import { dashboard } from '@/routes';
 
 export default function LeaveBalancesEdit({ leave_balance, employees, leaveTypes }: { leave_balance: any, employees: any[], leaveTypes: any[] }) {
     const { data, setData, put, processing, errors } = useForm({
-        employee_id: leave_balance.employee_id,
+        employee_id: String(leave_balance.employee_id),
         leave_type_id: leave_balance.leave_type_id,
         year: leave_balance.year.toString(),
         allocated: leave_balance.allocated.toString(),
@@ -48,19 +49,12 @@ export default function LeaveBalancesEdit({ leave_balance, employees, leaveTypes
                         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                             <div className="space-y-2">
                                 <Label htmlFor="employee_id">Employee</Label>
-                                <select
+                                <EmployeeCombobox
                                     id="employee_id"
                                     value={data.employee_id}
-                                    onChange={(e) => setData('employee_id', e.target.value)}
-                                    className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                    <option value="">Select Employee</option>
-                                    {employees.map((emp) => (
-                                        <option key={emp.id} value={emp.id}>
-                                            {emp.user?.name ?? 'Unknown'}
-                                        </option>
-                                    ))}
-                                </select>
+                                    onChange={(value) => setData('employee_id', value)}
+                                    options={employees.map((emp) => ({ value: String(emp.id), label: emp.user?.name ?? 'Unknown' }))}
+                                />
                                 {errors.employee_id && <p className="text-sm text-destructive">{errors.employee_id}</p>}
                             </div>
 

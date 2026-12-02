@@ -18,6 +18,7 @@ import { FormEvent, useMemo, useState } from 'react';
 import EmployeeController from '@/actions/App/Http/Controllers/Employees/EmployeeController';
 import EmployeeManagerController from '@/actions/App/Http/Controllers/Employees/EmployeeManagerController';
 import { DeleteConfirmDialog } from '@/components/delete-confirm-dialog';
+import EmployeeCombobox from '@/components/employee-combobox';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -907,25 +908,13 @@ export default function EmployeeManagersIndex({
                                     </Button>
                                 </div>
                             ) : (
-                                <select
+                                <EmployeeCombobox
                                     id="assign-employee"
                                     required
                                     value={assignForm.data.employee_id}
-                                    onChange={(e) =>
-                                        assignForm.setData(
-                                            'employee_id',
-                                            e.target.value,
-                                        )
-                                    }
-                                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-ring"
-                                >
-                                    <option value="">Select an Employee...</option>
-                                    {allEmployees.map((e) => (
-                                        <option key={e.id} value={e.id}>
-                                            {e.name} ({e.designation} - #{e.emp_num})
-                                        </option>
-                                    ))}
-                                </select>
+                                    onChange={(value) => assignForm.setData('employee_id', value)}
+                                    options={allEmployees.map((employee) => ({ value: String(employee.id), label: `${employee.name} (${employee.designation} - #${employee.emp_num})` }))}
+                                />
                             )}
                             {assignForm.errors.employee_id && (
                                 <p className="text-xs text-destructive">
@@ -939,25 +928,15 @@ export default function EmployeeManagersIndex({
                             <Label htmlFor="assign-manager">
                                 Reporting Manager <span className="text-destructive">*</span>
                             </Label>
-                            <select
+                            <EmployeeCombobox
                                 id="assign-manager"
+                                label="Reporting manager"
+                                placeholder="Search and select a manager..."
                                 required
                                 value={assignForm.data.manager_id}
-                                onChange={(e) =>
-                                    assignForm.setData(
-                                        'manager_id',
-                                        e.target.value,
-                                    )
-                                }
-                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-ring"
-                            >
-                                <option value="">Select a Manager...</option>
-                                {availableManagersForAssign.map((m) => (
-                                    <option key={m.id} value={m.id}>
-                                        {m.name} ({m.designation} - #{m.emp_num})
-                                    </option>
-                                ))}
-                            </select>
+                                onChange={(value) => assignForm.setData('manager_id', value)}
+                                options={availableManagersForAssign.map((manager) => ({ value: String(manager.id), label: `${manager.name} (${manager.designation} - #${manager.emp_num})` }))}
+                            />
                             {assignForm.errors.manager_id && (
                                 <p className="text-xs text-destructive">
                                     {assignForm.errors.manager_id}
@@ -1077,25 +1056,15 @@ export default function EmployeeManagersIndex({
                             <Label htmlFor="edit-manager">
                                 Reporting Manager <span className="text-destructive">*</span>
                             </Label>
-                            <select
+                            <EmployeeCombobox
                                 id="edit-manager"
+                                label="Reporting manager"
+                                placeholder="Search and select a manager..."
                                 required
                                 value={editForm.data.manager_id}
-                                onChange={(e) =>
-                                    editForm.setData(
-                                        'manager_id',
-                                        e.target.value,
-                                    )
-                                }
-                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-ring"
-                            >
-                                <option value="">Select a Manager...</option>
-                                {availableManagersForEdit.map((m) => (
-                                    <option key={m.id} value={m.id}>
-                                        {m.name} ({m.designation} - #{m.emp_num})
-                                    </option>
-                                ))}
-                            </select>
+                                onChange={(value) => editForm.setData('manager_id', value)}
+                                options={availableManagersForEdit.map((manager) => ({ value: String(manager.id), label: `${manager.name} (${manager.designation} - #${manager.emp_num})` }))}
+                            />
                             {editForm.errors.manager_id && (
                                 <p className="text-xs text-destructive">
                                     {editForm.errors.manager_id}

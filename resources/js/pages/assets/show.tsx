@@ -15,6 +15,7 @@ import {
     UserCheck,
     X,
 } from 'lucide-react';
+import EmployeeCombobox from '@/components/employee-combobox';
 import { FormattedDatePicker } from '@/components/formatted-date-picker';
 import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
@@ -185,20 +186,13 @@ export default function AssetsShow({ asset, employees }: Props) {
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div className="space-y-2">
                                     <Label htmlFor="assigned_to">Select Employee *</Label>
-                                    <select
+                                    <EmployeeCombobox
                                         id="assigned_to"
                                         value={assignForm.data.assigned_to}
-                                        onChange={(e) => assignForm.setData('assigned_to', e.target.value)}
-                                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                                        onChange={(value) => assignForm.setData('assigned_to', value)}
+                                        options={employees.map((emp) => ({ value: String(emp.id), label: `${emp.user?.name ?? 'Employee'} (${emp.employee_code || emp.emp_num})` }))}
                                         required
-                                    >
-                                        <option value="">-- Select Employee --</option>
-                                        {employees.map((emp) => (
-                                            <option key={emp.id} value={emp.id}>
-                                                {emp.user?.name} ({emp.employee_code || emp.emp_num})
-                                            </option>
-                                        ))}
-                                    </select>
+                                    />
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="assigned_date">Assigned Date *</Label>

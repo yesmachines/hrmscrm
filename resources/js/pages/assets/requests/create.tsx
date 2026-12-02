@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeft, Inbox, Laptop, Send } from 'lucide-react';
+import EmployeeCombobox from '@/components/employee-combobox';
 import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -84,25 +85,19 @@ export default function AssetRequestCreate({ employees, categories }: Props) {
                         {/* Employee Selection */}
                         <div className="space-y-2">
                             <Label htmlFor="requested_by">Requesting Employee *</Label>
-                            <select
+                            <EmployeeCombobox
                                 id="requested_by"
                                 value={data.requested_by}
-                                onChange={(e) => {
+                                onChange={(value) => {
                                     setData((prev) => ({
                                         ...prev,
-                                        requested_by: e.target.value,
+                                        requested_by: value,
                                         asset_id: '', // Reset asset selection when employee changes
                                     }));
                                 }}
-                                className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary dark:border-neutral-700 dark:bg-neutral-900"
+                                options={employees.map((emp) => ({ value: String(emp.id), label: `${emp.name} (${emp.code}) — ${emp.assigned_assets.length} active asset(s)` }))}
                                 required
-                            >
-                                {employees.map((emp) => (
-                                    <option key={emp.id} value={emp.id}>
-                                        {emp.name} ({emp.code}) — {emp.assigned_assets.length} active asset(s)
-                                    </option>
-                                ))}
-                            </select>
+                            />
                             {errors.requested_by && (
                                 <p className="text-xs text-red-500">{errors.requested_by}</p>
                             )}

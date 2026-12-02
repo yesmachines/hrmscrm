@@ -1,5 +1,6 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
+import EmployeeCombobox from '@/components/employee-combobox';
 import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -54,23 +55,16 @@ export default function WorkFromHomeSchedulesCreate({
                 <form onSubmit={submit} className="space-y-6">
                     <div className="space-y-2">
                         <Label htmlFor="employee_id">Employee</Label>
-                        <select
+                        <EmployeeCombobox
                             id="employee_id"
                             value={data.employee_id}
-                            onChange={(event) => setData('employee_id', event.target.value)}
-                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                            onChange={(value) => setData('employee_id', value)}
+                            options={employees.map((employee) => ({
+                                value: String(employee.id),
+                                label: `${employee.user?.name ?? 'Employee'} (${employee.employee_code ?? employee.emp_num})${employee.department?.name ? ` - ${employee.department.name}` : ''}`,
+                            }))}
                             required
-                        >
-                            <option value="">Select an employee</option>
-                            {employees.map((employee) => (
-                                <option key={employee.id} value={employee.id}>
-                                    {employee.user?.name ?? employee.employee_code ?? employee.emp_num}
-                                    {employee.department?.name
-                                        ? ` - ${employee.department.name}`
-                                        : ''}
-                                </option>
-                            ))}
-                        </select>
+                        />
                         {errors.employee_id && (
                             <p className="text-sm text-destructive">{errors.employee_id}</p>
                         )}

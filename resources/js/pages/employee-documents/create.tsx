@@ -1,5 +1,6 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeft, Download, FileDown, FileUp, Info, UploadCloud } from 'lucide-react';
+import EmployeeCombobox from '@/components/employee-combobox';
 import { FormattedDatePicker } from '@/components/formatted-date-picker';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
@@ -190,22 +191,16 @@ export default function EmployeeDocumentCreate({ categories, employees, download
                             {/* Employee Selection */}
                             <div className="space-y-2">
                                 <Label htmlFor="employee_id">Target Employee *</Label>
-                                <Select
+                                <EmployeeCombobox
+                                    id="employee_id"
                                     required
                                     value={data.employee_id}
-                                    onValueChange={(val) => setData('employee_id', val)}
-                                >
-                                    <SelectTrigger id="employee_id">
-                                        <SelectValue placeholder="Select employee" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {employees.map((emp) => (
-                                            <SelectItem key={emp.id} value={emp.id.toString()}>
-                                                {emp.user?.name || `Employee #${emp.id}`} ({emp.emp_num || 'No Code'} - {emp.designation})
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                    onChange={(value) => setData('employee_id', value)}
+                                    options={employees.map((emp) => ({
+                                        value: String(emp.id),
+                                        label: `${emp.user?.name || `Employee #${emp.id}`} (${emp.emp_num || 'No Code'} - ${emp.designation})`,
+                                    }))}
+                                />
                                 <InputError message={errors.employee_id} />
                             </div>
 

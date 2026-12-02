@@ -1,10 +1,8 @@
 import { Link } from '@inertiajs/react';
-import { ChevronDown, X } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import EmployeeCombobox from '@/components/employee-combobox';
 import Pagination from '@/components/pagination';
 import type { PaginationLink } from '@/components/pagination';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { changes, comparison, employeeHistory, index, records } from '@/routes/salaries';
 
 export interface EmployeeOption {
@@ -64,102 +62,13 @@ export function SalaryNavigation({ month, current }: { month: string; current: '
 }
 
 export function EmployeePicker({ employees, value, onChange }: { employees: EmployeeOption[]; value: string; onChange: (code: string) => void }) {
-    const listId = useId();
-    const listRef = useRef<HTMLDivElement>(null);
-    const [open, setOpen] = useState(false);
-    const [query, setQuery] = useState('');
-    const [highlighted, setHighlighted] = useState(0);
-    const label = ({ code, name, active }: EmployeeOption) => `${name ?? 'Employee'} (${code})${active ? '' : ' - inactive'}`;
-    const selected = employees.find(({ code }) => code === value);
-    const search = query.trim().toLowerCase();
-    const matches = employees.filter(({ code, name }) => `${name ?? ''} ${code}`.toLowerCase().includes(search));
-
-    const close = () => {
-        setOpen(false);
-        setQuery('');
-        setHighlighted(0);
-    };
-
-    const choose = (code: string) => {
-        close();
-        onChange(code);
-    };
-
     return (
-        <div className="relative w-72 max-w-full">
-            <Input
-                aria-activedescendant={open && matches[highlighted] ? `${listId}-${highlighted}` : undefined}
-                aria-autocomplete="list"
-                aria-controls={open ? listId : undefined}
-                aria-expanded={open}
-                aria-label="Employee"
-                autoComplete="off"
-                className={value ? 'pr-16' : 'pr-9'}
-                onBlur={close}
-                onChange={(event) => {
-                    setQuery(event.target.value);
-                    setHighlighted(0);
-                    setOpen(true);
-                    listRef.current?.scrollTo({ top: 0 });
-                }}
-                onClick={() => setOpen(true)}
-                onFocus={() => setOpen(true)}
-                onKeyDown={(event) => {
-                    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                        event.preventDefault();
-                        const next = open
-                            ? Math.max(0, Math.min(matches.length - 1, highlighted + (event.key === 'ArrowDown' ? 1 : -1)))
-                            : 0;
-                        setHighlighted(next);
-                        setOpen(true);
-                        listRef.current?.children.item(next)?.scrollIntoView({ block: 'nearest' });
-                    } else if (open && event.key === 'Enter' && !event.nativeEvent.isComposing) {
-                        event.preventDefault();
-                        const match = matches[highlighted];
-
-                        if (match) {
-                            choose(match.code);
-                        }
-                    } else if (open && event.key === 'Escape') {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        close();
-                    }
-                }}
-                placeholder="Search and select an employee..."
-                role="combobox"
-                value={open ? query : selected ? label(selected) : value}
-            />
-            {value && (
-                <Button aria-label="Clear employee" className="absolute top-1/2 right-7 size-7 -translate-y-1/2" onClick={() => choose('')} size="icon" type="button" variant="ghost">
-                    <X className="size-4" />
-                </Button>
-            )}
-            <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            {open && (
-                <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover text-popover-foreground shadow-md">
-                    <div className="max-h-60 overflow-y-auto p-1" id={listId} ref={listRef} role="listbox" aria-label="Employees">
-                        {matches.map((employee, index) => (
-                            <button
-                                aria-selected={value === employee.code}
-                                className={`w-full rounded-sm px-3 py-2 text-left text-sm ${index === highlighted ? 'bg-accent text-accent-foreground' : ''}`}
-                                id={`${listId}-${index}`}
-                                key={employee.code}
-                                onClick={() => choose(employee.code)}
-                                onMouseDown={(event) => event.preventDefault()}
-                                onMouseEnter={() => setHighlighted(index)}
-                                role="option"
-                                tabIndex={-1}
-                                type="button"
-                            >
-                                {label(employee)}
-                            </button>
-                        ))}
-                    </div>
-                    {matches.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground" role="status">No matching employees.</p>}
-                </div>
-            )}
-        </div>
+        <EmployeeCombobox
+            className="w-72 max-w-full"
+            onChange={onChange}
+            options={employees.map(({ code, name, active }) => ({ value: code, label: `${name ?? 'Employee'} (${code})${active ? '' : ' - inactive'}` }))}
+            value={value}
+        />
     );
 }
 

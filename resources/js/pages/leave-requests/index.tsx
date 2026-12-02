@@ -2,6 +2,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import { Check, Plus, X, Edit2, Ban } from 'lucide-react';
 import { index, update, show } from '@/actions/App/Http/Controllers/Leave/LeaveRequestController';
+import EmployeeCombobox from '@/components/employee-combobox';
 import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -106,18 +107,16 @@ export default function LeaveRequestsIndex({
                     onSubmit={submitFilters}
                     className="grid gap-3 rounded-2xl border border-border bg-white p-4 shadow-sm md:grid-cols-5"
                 >
-                    <select
+                    <EmployeeCombobox
+                        key={filters.employee_id}
                         name="employee_id"
-                        defaultValue={filters.employee_id}
-                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                    >
-                        <option value="">All employees</option>
-                        {employees.map((employee) => (
-                            <option key={employee.id} value={employee.id}>
-                                {employee.user?.name ?? employee.employee_code ?? employee.id}
-                            </option>
-                        ))}
-                    </select>
+                        defaultValue={String(filters.employee_id ?? '')}
+                        options={employees.map((employee) => ({
+                            value: String(employee.id),
+                            label: `${employee.user?.name ?? 'Employee'} (${employee.employee_code ?? employee.id})`,
+                        }))}
+                        placeholder="All employees"
+                    />
                     <select
                         name="status"
                         defaultValue={filters.status}

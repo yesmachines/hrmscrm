@@ -11,6 +11,7 @@ import {
     FileText,
 } from 'lucide-react';
 import { useState, useId, useMemo, useEffect } from 'react';
+import EmployeeCombobox from '@/components/employee-combobox';
 import { FormattedDatePicker } from '@/components/formatted-date-picker';
 import HandoverTasksInput from '@/components/handover-tasks-input';
 import Heading from '@/components/heading';
@@ -857,32 +858,17 @@ export default function LeaveRequestsEdit({
                                         <Label htmlFor={employeeSelectId}>
                                             Employee
                                         </Label>
-                                        <select
+                                        <EmployeeCombobox
                                             id={employeeSelectId}
                                             value={data.employee_id}
-                                            onChange={(e) =>
-                                                setData(
-                                                    'employee_id',
-                                                    e.target.value,
-                                                )
-                                            }
-                                            className="mt-1.5 h-10 w-full rounded-lg border border-input bg-white px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30"
+                                            onChange={(value) => setData('employee_id', value)}
+                                            options={employees.map((employee) => ({
+                                                value: String(employee.id),
+                                                label: `${employee.user?.name ?? 'Unknown'} (${employee.employee_code ?? employee.emp_num})`,
+                                            }))}
+                                            className="mt-1.5"
                                             required
-                                        >
-                                            {employees.map((emp) => (
-                                                <option
-                                                    key={emp.id}
-                                                    value={emp.id}
-                                                >
-                                                    {emp.user?.name ??
-                                                        'Unknown'}{' '}
-                                                    (
-                                                    {emp.employee_code ??
-                                                        emp.emp_num}
-                                                    )
-                                                </option>
-                                            ))}
-                                        </select>
+                                        />
                                         {errors.employee_id && (
                                             <p className="mt-1 text-xs text-destructive">
                                                 {errors.employee_id}
@@ -1230,12 +1216,12 @@ export default function LeaveRequestsEdit({
                                                     *
                                                 </span>
                                             </Label>
-                                            <select
+                                            <EmployeeCombobox
                                                 id={handoverPersonSelectId}
+                                                label="Handover person"
+                                                placeholder="Search for a handover person..."
                                                 value={data.handover_person_id}
-                                                onChange={(e) => {
-                                                    const handoverPersonId =
-                                                        e.target.value;
+                                                onChange={(handoverPersonId) => {
                                                     setData(
                                                         'handover_person_id',
                                                         handoverPersonId,
@@ -1272,45 +1258,20 @@ export default function LeaveRequestsEdit({
                                                     );
                                                 }}
                                                 required
-                                                className="mt-1.5 h-10 w-full rounded-lg border border-input bg-white px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30"
-                                            >
-                                                <option value="">
-                                                    -- Select a handover person
-                                                    --
-                                                </option>
-                                                <option value="other">
-                                                    Other
-                                                </option>
-                                                {candidateHandoverEmployees.map(
-                                                    (emp) => {
-                                                        const onLeave =
-                                                            handoverAvailabilityMap.get(
-                                                                emp.id,
-                                                            ) === true;
+                                                className="mt-1.5"
+                                                options={[
+                                                    { value: 'other', label: 'Other' },
+                                                    ...candidateHandoverEmployees.map((employee) => {
+                                                        const onLeave = handoverAvailabilityMap.get(employee.id) === true;
 
-                                                        return (
-                                                            <option
-                                                                key={emp.id}
-                                                                value={emp.id}
-                                                                disabled={
-                                                                    onLeave
-                                                                }
-                                                            >
-                                                                {emp.user
-                                                                    ?.name ??
-                                                                    'Unknown'}{' '}
-                                                                (
-                                                                {emp.designation ??
-                                                                    'Staff'}
-                                                                ){' '}
-                                                                {onLeave
-                                                                    ? '— (On leave on these dates)'
-                                                                    : ''}
-                                                            </option>
-                                                        );
-                                                    },
-                                                )}
-                                            </select>
+                                                        return {
+                                                            value: String(employee.id),
+                                                            label: `${employee.user?.name ?? 'Unknown'} (${employee.employee_code ?? employee.emp_num} - ${employee.designation ?? 'Staff'})${onLeave ? ' — (On leave on these dates)' : ''}`,
+                                                            disabled: onLeave,
+                                                        };
+                                                    }),
+                                                ]}
+                                            />
                                             {isOtherHandover && (
                                                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                                                     <div className="space-y-2">

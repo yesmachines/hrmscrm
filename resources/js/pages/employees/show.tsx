@@ -4,6 +4,7 @@ import { Head, Link, router, setLayoutProps } from '@inertiajs/react';
 import { UserCheck, Users, Trash2, PlusCircle, Building2 } from 'lucide-react';
 import EmployeeController from '@/actions/App/Http/Controllers/Employees/EmployeeController';
 import DeleteConfirmDialog from '@/components/delete-confirm-dialog';
+import EmployeeCombobox from '@/components/employee-combobox';
 import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
 import { formatDate } from '@/lib/date-format';
@@ -464,18 +465,13 @@ export default function EmployeesShow({
                                     <label className="text-xs font-medium text-foreground">
                                         Select Manager <span className="text-destructive">*</span>
                                     </label>
-                                    <select
+                                    <EmployeeCombobox
+                                        label="Manager"
                                         name="manager_id"
+                                        options={availableManagers.map((manager) => ({ value: String(manager.id), label: `${manager.name} (${manager.designation})` }))}
+                                        placeholder="Search and select a manager..."
                                         required
-                                        className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs"
-                                    >
-                                        <option value="">Choose Manager...</option>
-                                        {availableManagers.map((m) => (
-                                            <option key={m.id} value={m.id}>
-                                                {m.name} ({m.designation})
-                                            </option>
-                                        ))}
-                                    </select>
+                                    />
                                 </div>
 
                                 <div className="space-y-1">

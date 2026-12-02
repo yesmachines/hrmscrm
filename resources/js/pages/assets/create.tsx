@@ -7,6 +7,7 @@ import {
     Save,
     UserCheck,
 } from 'lucide-react';
+import EmployeeCombobox from '@/components/employee-combobox';
 import { FormattedDatePicker } from '@/components/formatted-date-picker';
 import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
@@ -231,21 +232,16 @@ export default function AssetsCreate({ categories, employees }: Props) {
                                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                         <div className="space-y-2">
                                             <Label htmlFor="assigned_to">Assign to Employee *</Label>
-                                            <select
+                                            <EmployeeCombobox
                                                 id="assigned_to"
                                                 value={data.assigned_to}
-                                                onChange={(e) => setData('assigned_to', e.target.value)}
-                                                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                                                onChange={(value) => setData('assigned_to', value)}
+                                                options={employees.map((emp) => ({
+                                                    value: String(emp.id),
+                                                    label: `${emp.user?.name ?? 'Employee'} (${emp.employee_code || emp.emp_num})${emp.designation ? ` - ${emp.designation}` : ''}`,
+                                                }))}
                                                 required={directAssign}
-                                            >
-                                                <option value="">-- Select Employee --</option>
-                                                {employees.map((emp) => (
-                                                    <option key={emp.id} value={emp.id}>
-                                                        {emp.user?.name} ({emp.employee_code || emp.emp_num})
-                                                        {emp.designation ? ` - ${emp.designation}` : ''}
-                                                    </option>
-                                                ))}
-                                            </select>
+                                            />
                                         </div>
 
                                         <div className="space-y-2">

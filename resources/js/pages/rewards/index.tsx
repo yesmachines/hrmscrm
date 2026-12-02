@@ -26,6 +26,7 @@ import {
     X,
     XCircle,
 } from 'lucide-react';
+import EmployeeCombobox from '@/components/employee-combobox';
 import Heading from '@/components/heading';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -886,24 +887,16 @@ export default function RewardsIndex({
 
                             <div className="space-y-1.5">
                                 <Label htmlFor="submitted_by">Employee (Awarded To)</Label>
-                                <Select
-                                    value={formSubmittedBy}
-                                    onValueChange={setFormSubmittedBy}
-                                >
-                                    <SelectTrigger id="submitted_by">
-                                        <SelectValue placeholder="Current User (Default)" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="none">Current User</SelectItem>
-                                        {employees.map((emp) => (
-                                            <SelectItem key={emp.id} value={String(emp.id)}>
-                                                {emp.user?.name || `Employee #${emp.emp_num}`}
-                                                {emp.emp_num ? ` (${emp.emp_num})` : ''}
-                                                {emp.designation ? ` - ${emp.designation}` : ''}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                <EmployeeCombobox
+                                    id="submitted_by"
+                                    value={formSubmittedBy === 'none' ? '' : formSubmittedBy}
+                                    onChange={(value) => setFormSubmittedBy(value || 'none')}
+                                    options={employees.map((emp) => ({
+                                        value: String(emp.id),
+                                        label: `${emp.user?.name || 'Employee'}${emp.emp_num ? ` (${emp.emp_num})` : ''}${emp.designation ? ` - ${emp.designation}` : ''}`,
+                                    }))}
+                                    placeholder="Current user (default)"
+                                />
                             </div>
                         </div>
 

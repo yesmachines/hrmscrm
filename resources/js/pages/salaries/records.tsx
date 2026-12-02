@@ -1,5 +1,6 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
+import EmployeeCombobox from '@/components/employee-combobox';
 import { EmployeePicker, money, SalaryNavigation, SalaryTable } from '@/components/salary-list';
 import type { EmployeeOption, Salary, SalaryList } from '@/components/salary-list';
 import { Button } from '@/components/ui/button';
@@ -102,15 +103,20 @@ function RecordsPage({ month, filters, employees, salaries, currencies, defaultC
                         <DialogDescription>Net salary is calculated from gross salary minus deductions.</DialogDescription>
                     </DialogHeader>
                     <form className="space-y-4" onSubmit={save}>
-                        <label className="grid gap-1 text-sm">Employee
-                            <select className="rounded-md border bg-background px-3 py-2" disabled={Boolean(editing)} onChange={(event) => form.setData('employee_id', event.target.value)} required value={form.data.employee_id}>
-                                <option value="">Select employee</option>
-                                {editing ? <option value={editing.employee_id}>{editing.employee?.user?.name ?? 'Employee'} ({editing.employee_id})</option> : employees.filter(({ active }) => active).map(({ code: employeeCode, name }) => (
-                                    <option key={employeeCode} value={employeeCode}>{name ?? 'Employee'} ({employeeCode})</option>
-                                ))}
-                            </select>
+                        <div className="grid gap-1 text-sm">
+                            <label htmlFor="salary-record-employee">Employee</label>
+                            <EmployeeCombobox
+                                disabled={Boolean(editing)}
+                                id="salary-record-employee"
+                                onChange={(value) => form.setData('employee_id', value)}
+                                options={editing
+                                    ? [{ value: editing.employee_id, label: `${editing.employee?.user?.name ?? 'Employee'} (${editing.employee_id})` }]
+                                    : employees.filter(({ active }) => active).map(({ code, name }) => ({ value: code, label: `${name ?? 'Employee'} (${code})` }))}
+                                required
+                                value={form.data.employee_id}
+                            />
                             {form.errors.employee_id && <span className="text-destructive">{form.errors.employee_id}</span>}
-                        </label>
+                        </div>
                         <label className="grid gap-1 text-sm">Salary month
                             <Input disabled={Boolean(editing)} onChange={(event) => form.setData('salary_month', event.target.value)} required type="month" value={form.data.salary_month} />
                             {form.errors.salary_month && <span className="text-destructive">{form.errors.salary_month}</span>}
