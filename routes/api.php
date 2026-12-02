@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\V1\HrLetterRequestController;
 use App\Http\Controllers\Api\V1\IdeaController;
 use App\Http\Controllers\Api\V1\LeaveController;
 use App\Http\Controllers\Api\V1\RewardController;
+use App\Http\Controllers\Api\V1\SalaryController;
 use App\Http\Controllers\Api\V1\SocialController;
 use App\Http\Controllers\Api\V1\VisitController;
 use App\Http\Controllers\Api\V1\WorkFromHomeController;
@@ -114,6 +115,9 @@ Route::prefix('v1')->group(function () {
         Route::get('rewards', [RewardController::class, 'index'])->name('api.v1.rewards.index');
         Route::post('rewards', [RewardController::class, 'store'])->name('api.v1.rewards.store');
         Route::get('rewards/{id}', [RewardController::class, 'show'])->name('api.v1.rewards.show');
+
+        // Employee monthly salary history (read-only, scoped to the authenticated employee).
+        Route::get('salary', [SalaryController::class, 'index'])->name('api.v1.salary.index');
 
         // Socials Endpoints
         Route::get('socials', [SocialController::class, 'index'])->name('api.v1.socials.index');

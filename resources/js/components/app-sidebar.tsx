@@ -8,6 +8,7 @@ import {
     CalendarDays,
     CalendarPlus,
     ClipboardList,
+    DollarSign,
     FileStack,
     FileText,
     Files,
@@ -279,6 +280,11 @@ const mainNavItems: NavItem[] = [
                 icon: FolderTree,
             },
         ],
+    },
+    {
+        title: 'Salaries',
+        icon: DollarSign,
+        href: '/salaries',
     },
     {
         title: 'Socials Moderation',

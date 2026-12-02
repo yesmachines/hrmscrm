@@ -1,0 +1,152 @@
+import { Head, router, useForm } from '@inertiajs/react';
+import { useState } from 'react';
+import { EmployeePicker, money, SalaryNavigation, SalaryTable } from '@/components/salary-list';
+import type { EmployeeOption, Salary, SalaryList } from '@/components/salary-list';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { destroy, records, store, update } from '@/routes/salaries';
+
+interface Props {
+    month: string;
+    filters: { employee: string; code: string };
+    employees: EmployeeOption[];
+    salaries: SalaryList;
+    currencies: string[];
+    defaultCurrency: string;
+}
+
+export default function SalaryRecords(props: Props) {
+    return <RecordsPage key={JSON.stringify([props.month, props.filters.employee, props.filters.code])} {...props} />;
+}
+
+function RecordsPage({ month, filters, employees, salaries, currencies, defaultCurrency }: Props) {
+    const [filterMonth, setFilterMonth] = useState(month);
+    const [employee, setEmployee] = useState(filters.employee);
+    const [code, setCode] = useState(filters.code);
+    const [open, setOpen] = useState(false);
+    const [editing, setEditing] = useState<Salary | null>(null);
+    const form = useForm({ employee_id: '', salary_month: month, gross_salary: '', total_deductions: '0', currency: defaultCurrency, remark: '', remark_visible_to_employee: false });
+    const net = Math.max(0, Number(form.data.gross_salary) - Number(form.data.total_deductions));
+
+    const openForm = (salary: Salary | null) => {
+        setEditing(salary);
+        form.clearErrors();
+        form.setData({
+            employee_id: salary?.employee_id ?? '',
+            salary_month: salary?.salary_month.slice(0, 7) ?? month,
+            gross_salary: salary?.gross_salary ?? '',
+            total_deductions: salary?.total_deductions ?? '0',
+            currency: salary?.currency ?? defaultCurrency,
+            remark: salary?.remark ?? '',
+            remark_visible_to_employee: salary?.remark_visible_to_employee ?? false,
+        });
+        setOpen(true);
+    };
+
+    const save = (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        const options = { onSuccess: () => setOpen(false) };
+
+        if (editing) {
+            form.put(update.url(editing.id), options);
+        } else {
+            form.post(store.url(), options);
+        }
+    };
+
+    return (
+        <div className="space-y-6 p-4 md:p-8">
+            <Head title="Salary records" />
+            <header className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h1 className="text-2xl font-semibold">Salary records</h1>
+                    <p className="mt-1 text-sm text-muted-foreground">View and manage salaries for a selected month.</p>
+                </div>
+                <Button onClick={() => openForm(null)} type="button">Add salary</Button>
+            </header>
+            <SalaryNavigation current="records" month={month} />
+            <section className="space-y-4 rounded-lg border bg-card p-4 sm:p-6">
+                <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
+                    event.preventDefault();
+                    router.get(records.url({ query: { month: filterMonth, employee: employee || null, code: code.trim() || null } }));
+                }}>
+                    <div className="grid gap-1 text-sm">
+                        <span>Employee</span>
+                        <EmployeePicker employees={employees} onChange={setEmployee} value={employee} />
+                    </div>
+                    <label className="grid gap-1 text-sm">Employee code
+                        <Input maxLength={255} onChange={(event) => setCode(event.target.value)} placeholder="e.g. EMP001" value={code} />
+                    </label>
+                    <label className="grid gap-1 text-sm">Salary month
+                        <Input onChange={(event) => setFilterMonth(event.target.value)} required type="month" value={filterMonth} />
+                    </label>
+                    <Button type="submit" variant="outline">Apply filters</Button>
+                    <Button onClick={() => router.get(records.url({ query: { month } }))} type="button" variant="ghost">Clear filters</Button>
+                </form>
+                <SalaryTable list={salaries} actions={(salary) => (
+                    <div className="flex flex-wrap gap-2">
+                        <Button onClick={() => openForm(salary)} size="sm" type="button" variant="outline">Edit</Button>
+                        <Button onClick={() => {
+                            if (window.confirm('Remove this monthly salary record?')) {
+                                router.delete(destroy.url(salary.id));
+                            }
+                        }} size="sm" type="button" variant="destructive">Remove</Button>
+                    </div>
+                )} />
+            </section>
+            <Dialog open={open} onOpenChange={setOpen}>
+                <DialogContent className="max-h-[90vh] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle>{editing ? 'Edit salary' : 'Add monthly salary'}</DialogTitle>
+                        <DialogDescription>Net salary is calculated from gross salary minus deductions.</DialogDescription>
+                    </DialogHeader>
+                    <form className="space-y-4" onSubmit={save}>
+                        <label className="grid gap-1 text-sm">Employee
+                            <select className="rounded-md border bg-background px-3 py-2" disabled={Boolean(editing)} onChange={(event) => form.setData('employee_id', event.target.value)} required value={form.data.employee_id}>
+                                <option value="">Select employee</option>
+                                {editing ? <option value={editing.employee_id}>{editing.employee?.user?.name ?? 'Employee'} ({editing.employee_id})</option> : employees.filter(({ active }) => active).map(({ code: employeeCode, name }) => (
+                                    <option key={employeeCode} value={employeeCode}>{name ?? 'Employee'} ({employeeCode})</option>
+                                ))}
+                            </select>
+                            {form.errors.employee_id && <span className="text-destructive">{form.errors.employee_id}</span>}
+                        </label>
+                        <label className="grid gap-1 text-sm">Salary month
+                            <Input disabled={Boolean(editing)} onChange={(event) => form.setData('salary_month', event.target.value)} required type="month" value={form.data.salary_month} />
+                            {form.errors.salary_month && <span className="text-destructive">{form.errors.salary_month}</span>}
+                        </label>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <label className="grid gap-1 text-sm">Gross salary
+                                <Input min="0.01" onChange={(event) => form.setData('gross_salary', event.target.value)} required step="0.01" type="number" value={form.data.gross_salary} />
+                                {form.errors.gross_salary && <span className="text-destructive">{form.errors.gross_salary}</span>}
+                            </label>
+                            <label className="grid gap-1 text-sm">Total deductions
+                                <Input min="0" onChange={(event) => form.setData('total_deductions', event.target.value)} step="0.01" type="number" value={form.data.total_deductions} />
+                                {form.errors.total_deductions && <span className="text-destructive">{form.errors.total_deductions}</span>}
+                            </label>
+                        </div>
+                        <p className="text-sm">Calculated net salary: <strong>{money(net, form.data.currency)}</strong></p>
+                        <label className="grid gap-1 text-sm">Currency
+                            <select className="rounded-md border bg-background px-3 py-2" onChange={(event) => form.setData('currency', event.target.value)} value={form.data.currency}>
+                                {[...new Set([...currencies, form.data.currency])].map((currency) => <option key={currency}>{currency}</option>)}
+                            </select>
+                            {form.errors.currency && <span className="text-destructive">{form.errors.currency}</span>}
+                        </label>
+                        <label className="grid gap-1 text-sm">Remark
+                            <textarea className="min-h-20 rounded-md border bg-background px-3 py-2" onChange={(event) => form.setData('remark', event.target.value)} value={form.data.remark} />
+                            {form.errors.remark && <span className="text-destructive">{form.errors.remark}</span>}
+                        </label>
+                        <label className="flex items-center gap-2 text-sm">
+                            <input checked={form.data.remark_visible_to_employee} onChange={(event) => form.setData('remark_visible_to_employee', event.target.checked)} type="checkbox" />
+                            Show remark to employee
+                        </label>
+                        <DialogFooter>
+                            <Button onClick={() => setOpen(false)} type="button" variant="outline">Cancel</Button>
+                            <Button disabled={form.processing} type="submit">{form.processing ? 'Saving...' : 'Save salary'}</Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+        </div>
+    );
+}

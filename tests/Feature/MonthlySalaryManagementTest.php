@@ -1,0 +1,594 @@
+<?php
+
+use App\Models\MonthlySalary;
+use App\Models\MonthlySalaryHistory;
+use App\Models\SalesCrm\Employee;
+use App\Models\SalesCrm\User as SalesCrmUser;
+use App\Services\MonthlySalaryBulkImportService;
+use Illuminate\Http\UploadedFile;
+
+function createSalaryEmployee(SalesCrmUser $user, string $code): Employee
+{
+    $uniqueCode = $code.'-'.bin2hex(random_bytes(5));
+
+    return Employee::query()->create([
+        'user_id' => $user->id,
+        'emp_num' => $uniqueCode,
+        'employee_code' => $uniqueCode,
+        'designation' => 'Engineer',
+        'division' => 'Operations',
+        'status' => 1,
+    ]);
+}
+
+test('hr can create a monthly salary and the server calculates net salary and audit history', function () {
+    $hr = createHrmsLoginUser('hr');
+    $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-001');
+    $code = '000'.random_int(10000000, 99999999);
+    $employee->update(['employee_code' => $code]);
+    $this->actingAs($hr);
+
+    $response = $this->post(route('salaries.store'), [
+        'employee_id' => $employee->employee_code,
+        'salary_month' => '2026-12',
+        'gross_salary' => '5000.00',
+        'total_deductions' => '450.25',
+        'net_salary' => '9999.99',
+        'currency' => 'AED',
+        'remark' => 'Monthly salary',
+        'remark_visible_to_employee' => true,
+    ]);
+
+    $response->assertRedirect(route('salaries.records', ['month' => '2026-12']));
+    $salary = MonthlySalary::query()->sole();
+    expect($salary->net_salary)->toBe('4549.75')
+        ->and($salary->employee_id)->toBe($code)
+        ->and($salary->employee->id)->toBe($employee->id)
+        ->and($salary->status)->toBe(1)
+        ->and($salary->remark_visible_to_employee)->toBeTrue();
+    $history = MonthlySalaryHistory::query()->sole();
+    expect($history->action)->toBe('created')
+        ->and($history->employee_id)->toBe($code)
+        ->and($history->new_values['employee_id'])->toBe($code);
+
+    $this->get(route('salaries.employee-history', ['employee' => $code]))
+        ->assertInertia(fn ($page) => $page
+            ->component('salaries/employee-history')
+            ->where('employee', $code)
+            ->has('salaries.data', 1)
+            ->where('salaries.data.0.employee_id', $code));
+});
+
+test('salary entry rejects deductions greater than gross salary', function () {
+    $hr = createHrmsLoginUser('hr');
+    $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-002');
+    $this->actingAs($hr);
+
+    $this->post(route('salaries.store'), [
+        'employee_id' => $employee->employee_code,
+        'salary_month' => '2026-12',
+        'gross_salary' => '1000',
+        'total_deductions' => '1000.01',
+    ])->assertSessionHasErrors('total_deductions');
+
+    expect(MonthlySalary::query()->count())->toBe(0);
+});
+
+test('salary import preview rejects duplicate and unknown employees and confirms only valid rows', function () {
+    $hr = createHrmsLoginUser('hr');
+    $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-003');
+    $duplicateEmployee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-003-DUPLICATE');
+    $this->actingAs($hr);
+
+    $csv = "employee_code,salary_month,gross_salary,net_salary,remark\n"
+        ."{$employee->employee_code},2026-12,6000,5200,Imported salary\n"
+        ."{$duplicateEmployee->employee_code},2026-12,6000,5200,Duplicate\n"
+        ."{$duplicateEmployee->employee_code},2026-12,6000,5200,Duplicate again\n"
+        ."UNKNOWN,2026-12,1000,900,Missing employee\n";
+    $response = $this->post(route('salaries.import-preview'), [
+        'month' => '2026-12',
+        'currency' => 'usd',
+        'file' => UploadedFile::fake()->createWithContent('salary.csv', $csv),
+    ]);
+
+    $response->assertRedirect();
+    parse_str((string) parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
+    $token = $query['import_token'] ?? null;
+    expect($token)->toBeString();
+
+    $this->get(route('salaries.index', ['month' => '2026-12', 'import_token' => $token]))
+        ->assertInertia(fn ($page) => $page
+            ->where('importToken', $token)
+            ->where('importExpired', false)
+            ->has('importPreview.valid_rows', 1)
+            ->has('importPreview.invalid_rows', 3));
+
+    $this->post(route('salaries.import-confirm'), ['token' => $token])
+        ->assertRedirect(route('salaries.index', ['month' => '2026-12']));
+
+    $salary = MonthlySalary::query()->sole();
+    expect($salary->employee_id)->toBe($employee->employee_code)
+        ->and($salary->currency)->toBe('USD')
+        ->and($salary->gross_salary)->toBe('6000.00')
+        ->and($salary->total_deductions)->toBe('800.00')
+        ->and($salary->net_salary)->toBe('5200.00');
+    expect(MonthlySalaryHistory::query()->sole()->action)->toBe('imported');
+    $this->get(route('salaries.changes', ['month' => '2026-12']))
+        ->assertInertia(fn ($page) => $page
+            ->component('salaries/changes')
+            ->has('histories.data', 1)
+            ->where('histories.data.0.actor_name', $hr->name)
+            ->where('histories.data.0.action', 'imported')
+            ->where('histories.data.0.employee_id', $employee->employee_code)
+            ->where('histories.data.0.employee.user.name', $employee->user->name)
+            ->missing('histories.data.0.new_values')
+            ->missing('histories.data.0.old_values'));
+});
+
+test('excel template can be previewed and derives deductions from gross and net salary', function () {
+    $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'EMP001');
+    $importService = app(MonthlySalaryBulkImportService::class);
+    $file = UploadedFile::fake()->createWithContent(
+        'salary.xls',
+        str_replace('EMP001', $employee->employee_code, $importService->generateTemplateExcel('2026-12')),
+    );
+
+    $preview = $importService->preview($file, '2026-12', 'AED');
+
+    expect($preview['valid_rows'])->toHaveCount(1)
+        ->and($preview['valid_rows'][0]['gross_salary'])->toBe(5000.0)
+        ->and($preview['valid_rows'][0]['net_salary'])->toBe(4500.0)
+        ->and($preview['valid_rows'][0]['total_deductions'])->toBe(500.0);
+});
+
+test('hr can review and copy selected previous month salaries', function () {
+    $hr = createHrmsLoginUser('hr');
+    $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-COPY');
+    $this->actingAs($hr);
+    MonthlySalary::query()->create([
+        'employee_id' => $employee->employee_code,
+        'gross_salary' => 7000,
+        'total_deductions' => 800,
+        'net_salary' => 6200,
+        'salary_month' => '2026-11-01',
+    ]);
+
+    $this->getJson(route('salaries.copy-preview', ['month' => '2026-12']))
+        ->assertOk()
+        ->assertJsonPath('records.0.employee_id', $employee->employee_code)
+        ->assertJsonPath('records.0.net_salary', '6200.00');
+    $this->post(route('salaries.copy-confirm'), [
+        'month' => '2026-12',
+        'employee_ids' => [$employee->employee_code],
+    ])->assertRedirect(route('salaries.index', ['month' => '2026-12']));
+
+    expect(MonthlySalary::query()->whereDate('salary_month', '2026-12-01')->sole()->net_salary)->toBe('6200.00')
+        ->and(MonthlySalaryHistory::query()->where('action', 'copied')->sole()->action)->toBe('copied');
+});
+
+test('copying the previous month skips inactive employees instead of failing', function () {
+    $this->actingAs(createHrmsLoginUser('hr'));
+    $active = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-ACT');
+    $inactive = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-INACT');
+    $inactive->update(['status' => 0]);
+    foreach ([$active, $inactive] as $employee) {
+        MonthlySalary::query()->create([
+            'employee_id' => $employee->employee_code,
+            'gross_salary' => 3000,
+            'total_deductions' => 0,
+            'net_salary' => 3000,
+            'salary_month' => '2026-11-01',
+        ]);
+    }
+
+    $this->getJson(route('salaries.copy-preview', ['month' => '2026-12']))
+        ->assertOk()
+        ->assertJsonCount(1, 'records');
+    $this->post(route('salaries.copy-confirm'), [
+        'month' => '2026-12',
+        'employee_ids' => [$active->employee_code, $inactive->employee_code],
+    ])->assertRedirect(route('salaries.index', ['month' => '2026-12']))
+        ->assertSessionHas('success', '1 salary records copied. 1 skipped (inactive, missing, or already entered).');
+
+    expect(MonthlySalary::query()->whereDate('salary_month', '2026-12-01')->count())->toBe(1);
+});
+
+test('salary records filter by selected employee, employee code and month', function () {
+    $this->actingAs(createHrmsLoginUser('hr'));
+    $target = createSalaryEmployee(createHrmsLoginUser('admin', ['name' => 'Zebulon Quartz']), 'SAL-SRCH');
+    $other = createSalaryEmployee(createHrmsLoginUser('admin', ['name' => 'Other Person']), 'SAL-OTHER');
+    foreach ([[$target, '2026-12-01'], [$target, '2026-11-01'], [$other, '2026-12-01']] as [$employee, $salaryMonth]) {
+        MonthlySalary::query()->create([
+            'employee_id' => $employee->employee_code,
+            'gross_salary' => 3000,
+            'total_deductions' => 0,
+            'net_salary' => 3000,
+            'salary_month' => $salaryMonth,
+        ]);
+    }
+
+    foreach (['employee', 'code'] as $filter) {
+        $this->get(route('salaries.records', ['month' => '2026-12', $filter => $target->employee_code]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('salaries/records')
+                ->where("filters.{$filter}", $target->employee_code)
+                ->has('salaries.data', 1)
+                ->where('salaries.data.0.employee_id', $target->employee_code)
+                ->where('salaries.data.0.salary_month', '2026-12-01'));
+    }
+    $this->get(route('salaries.records', ['month' => '2026-12', 'employee' => $target->employee_code, 'code' => $other->employee_code]))
+        ->assertInertia(fn ($page) => $page->has('salaries.data', 0));
+    $this->get(route('salaries.employee-history', ['employee' => $target->employee_code]))
+        ->assertInertia(fn ($page) => $page
+            ->has('salaries.data', 2)
+            ->where('salaries.data.0.salary_month', '2026-12-01')
+            ->where('salaries.data.1.salary_month', '2026-11-01'));
+});
+
+test('manual edit works for inactive employees but new entries and imports still require active ones', function () {
+    $this->actingAs(createHrmsLoginUser('hr'));
+    $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-LEFT');
+    $salary = MonthlySalary::query()->create([
+        'employee_id' => $employee->employee_code,
+        'gross_salary' => 3000,
+        'total_deductions' => 0,
+        'net_salary' => 3000,
+        'salary_month' => '2026-10-01',
+    ]);
+    $employee->update(['status' => 0]);
+
+    $this->put(route('salaries.update', $salary), [
+        'employee_id' => $employee->employee_code,
+        'salary_month' => '2026-10',
+        'gross_salary' => '3200',
+        'total_deductions' => '300',
+    ])->assertRedirect(route('salaries.records', ['month' => '2026-10']));
+    expect($salary->fresh()->net_salary)->toBe('2900.00');
+
+    $this->post(route('salaries.store'), [
+        'employee_id' => $employee->employee_code,
+        'salary_month' => '2026-11',
+        'gross_salary' => '3000',
+    ])->assertSessionHasErrors('employee_id');
+
+    $preview = app(MonthlySalaryBulkImportService::class)->preview(
+        UploadedFile::fake()->createWithContent('s.csv', "employee_code,salary_month,gross_salary,net_salary,remark\n{$employee->employee_code},2026-11,3000,3000,\n"),
+        '2026-11',
+        'AED',
+    );
+    expect($preview['valid_rows'])->toBeEmpty()
+        ->and($preview['invalid_rows'][0]['error'])->toContain('inactive');
+});
+
+test('adding a duplicate employee and month is rejected, but re-adding after removal creates a new record', function () {
+    $this->actingAs(createHrmsLoginUser('hr'));
+    $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-DUP');
+    $payload = [
+        'employee_id' => $employee->employee_code,
+        'salary_month' => '2026-12',
+        'gross_salary' => '4000',
+    ];
+
+    $this->post(route('salaries.store'), $payload)->assertSessionHasNoErrors();
+    $this->post(route('salaries.store'), [...$payload, 'gross_salary' => '9999'])
+        ->assertSessionHasErrors('employee_id');
+    $first = MonthlySalary::query()->sole();
+    expect($first->gross_salary)->toBe('4000.00');
+
+    $preview = app(MonthlySalaryBulkImportService::class)->preview(
+        UploadedFile::fake()->createWithContent('duplicate.csv', "employee_code,salary_month,gross_salary,net_salary,remark\n{$employee->employee_code},2026-12,4000,4000,\n"),
+        '2026-12',
+        'AED',
+    );
+    expect($preview['valid_rows'])->toBeEmpty()
+        ->and($preview['invalid_rows'][0]['error'])->toContain('already exists');
+
+    $this->delete(route('salaries.destroy', $first));
+    $this->post(route('salaries.store'), [...$payload, 'gross_salary' => '4500'])->assertSessionHasNoErrors();
+
+    $live = MonthlySalary::query()->sole();
+    expect($live->id)->not->toBe($first->id)
+        ->and($live->gross_salary)->toBe('4500.00')
+        ->and(MonthlySalary::withTrashed()->count())->toBe(2);
+});
+
+test('dashboard counts pending only among active employees even when an inactive employee has a record', function () {
+    $this->actingAs(createHrmsLoginUser('hr'));
+    $this->travelTo(now()->setDate(2026, 12, 15));
+    $entered = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-ENT');
+    createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-PEND');
+    $left = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-GONE');
+    foreach ([$entered, $left] as $employee) {
+        MonthlySalary::query()->create([
+            'employee_id' => $employee->employee_code,
+            'gross_salary' => 1000,
+            'total_deductions' => 0,
+            'net_salary' => 1000,
+            'salary_month' => '2026-12-01',
+        ]);
+    }
+    $left->update(['status' => 0]);
+    $activeCount = Employee::query()->where('status', 1)->count();
+
+    $this->get(route('salaries.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('month', '2026-12')
+            ->where('summary.total_employees', $activeCount)
+            ->where('summary.salary_entered', 1)
+            ->where('summary.salary_pending', $activeCount - 1)
+            ->where('summary.totals.AED.net_salary', 2000));
+
+    $this->get(route('salaries.index', ['month' => '2026-11']))
+        ->assertInertia(fn ($page) => $page
+            ->where('month', '2026-11')
+            ->where('summary.salary_entered', 0)
+            ->where('summary.salary_pending', $activeCount)
+            ->where('summary.totals.AED.net_salary', 0));
+});
+
+test('currency is normalized to upper case, unknown currencies are rejected, and totals are grouped per currency', function () {
+    $this->actingAs(createHrmsLoginUser('hr'));
+    $first = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-CUR1');
+    $second = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-CUR2');
+
+    $this->post(route('salaries.store'), [
+        'employee_id' => $first->employee_code,
+        'salary_month' => '2026-12',
+        'gross_salary' => '1000',
+        'currency' => ' usd ',
+    ])->assertSessionHasNoErrors();
+    $this->post(route('salaries.store'), [
+        'employee_id' => $second->employee_code,
+        'salary_month' => '2026-12',
+        'gross_salary' => '2000',
+        'currency' => 'XYZ',
+    ])->assertSessionHasErrors('currency');
+    $this->post(route('salaries.store'), [
+        'employee_id' => $second->employee_code,
+        'salary_month' => '2026-12',
+        'gross_salary' => '2000',
+    ])->assertSessionHasNoErrors();
+
+    expect(MonthlySalary::query()->where('employee_id', $first->employee_code)->value('currency'))->toBe('USD')
+        ->and(MonthlySalary::query()->where('employee_id', $second->employee_code)->value('currency'))->toBe('AED');
+
+    $this->get(route('salaries.index', ['month' => '2026-12']))
+        ->assertInertia(fn ($page) => $page
+            ->where('currencies', ['AED', 'USD', 'INR'])
+            ->where('defaultCurrency', 'AED')
+            ->has('summary.totals', 2)
+            ->where('summary.totals.USD.gross_salary', 1000)
+            ->where('summary.totals.AED.gross_salary', 2000)
+            ->where('summary.totals.AED.total_deductions', 0)
+            ->where('summary.totals.AED.net_salary', 2000)
+            ->missing('histories'));
+});
+
+test('comparison defaults to this month and last month and accepts two selected months', function () {
+    $this->actingAs(createHrmsLoginUser('hr'));
+    $this->travelTo(now()->setDate(2027, 1, 15));
+    $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-COMPARE');
+    foreach (['2027-01-01' => 3000, '2026-12-01' => 2000, '2026-10-01' => 1000] as $month => $gross) {
+        MonthlySalary::query()->create([
+            'employee_id' => $employee->employee_code,
+            'salary_month' => $month,
+            'gross_salary' => $gross,
+            'total_deductions' => 100,
+            'net_salary' => $gross - 100,
+        ]);
+    }
+
+    $this->get(route('salaries.comparison'))
+        ->assertInertia(fn ($page) => $page
+            ->component('salaries/comparison')
+            ->where('month', '2027-01')
+            ->where('compareMonth', '2026-12')
+            ->where('totals.0.current.net_salary', 2900)
+            ->where('totals.0.comparison.net_salary', 1900));
+    $this->get(route('salaries.comparison', ['month' => '2026-12', 'compare_month' => '2026-10']))
+        ->assertInertia(fn ($page) => $page
+            ->where('month', '2026-12')
+            ->where('compareMonth', '2026-10')
+            ->where('totals.0.current.gross_salary', 2000)
+            ->where('totals.0.comparison.gross_salary', 1000));
+});
+
+test('salary records, employee history and changes paginate without dropping their filters', function () {
+    $hr = createHrmsLoginUser('hr');
+    $this->actingAs($hr);
+    $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-PAGED');
+    $base = ['gross_salary' => 1000, 'net_salary' => 1000, 'salary_month' => '2026-12-01'];
+    $salary = MonthlySalary::query()->create([...$base, 'employee_id' => $employee->employee_code]);
+
+    foreach (range(1, 25) as $index) {
+        MonthlySalary::query()->create([...$base, 'employee_id' => "PAGE-{$index}"]);
+        MonthlySalary::query()->create([...$base, 'employee_id' => $employee->employee_code, 'salary_month' => now()->setDate(2026, 12, 1)->subMonths($index)->toDateString()]);
+    }
+
+    foreach (range(1, 26) as $index) {
+        MonthlySalaryHistory::query()->create([
+            'monthly_salary_id' => $salary->id,
+            'employee_id' => $employee->employee_code,
+            'actor_id' => $hr->id,
+            'actor_name' => $hr->name,
+            'action' => 'updated',
+            'new_values' => ['net_salary' => $index],
+        ]);
+    }
+    $salary->delete();
+    MonthlySalary::query()->create([...$base, 'employee_id' => $employee->employee_code]);
+
+    foreach ([
+        ['salaries.records', ['month' => '2026-12'], 'salaries'],
+        ['salaries.employee-history', ['employee' => $employee->employee_code], 'salaries'],
+        ['salaries.changes', ['month' => '2026-12'], 'histories'],
+    ] as [$route, $filters, $prop]) {
+        $this->get(route($route, $filters))->assertInertia(fn ($page) => $page
+            ->has("{$prop}.data", 25)
+            ->where("{$prop}.total", 26)
+            ->where("{$prop}.next_page_url", route($route, [...$filters, 'page' => 2])));
+        $this->get(route($route, [...$filters, 'page' => 2]))->assertInertia(fn ($page) => $page
+            ->has("{$prop}.data", 1)
+            ->where("{$prop}.current_page", 2));
+    }
+});
+
+test('spreadsheet rows with skipped empty cells keep their column positions, and unsupported Excel formats get a clear message', function () {
+    $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-SPARSE');
+    $importService = app(MonthlySalaryBulkImportService::class);
+    $cell = fn (string $value, string $attributes = ''): string => "<Cell {$attributes}><Data ss:Type=\"String\">{$value}</Data></Cell>";
+    $xml = '<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="S"><Table>'
+        .'<Row>'.implode('', array_map($cell, ['remark', 'employee_code', 'salary_month', 'gross_salary', 'net_salary'])).'</Row>'
+        .'<Row>'.$cell($employee->employee_code, 'ss:Index="2"').$cell('2026-12').$cell('5000').$cell('4500').'</Row>'
+        .'</Table></Worksheet></Workbook>';
+
+    $preview = $importService->preview(UploadedFile::fake()->createWithContent('sparse.xls', $xml), '2026-12', 'AED');
+
+    expect($preview['invalid_rows'])->toBeEmpty()
+        ->and($preview['valid_rows'])->toHaveCount(1)
+        ->and($preview['valid_rows'][0]['remark'])->toBeNull()
+        ->and($preview['valid_rows'][0]['net_salary'])->toBe(4500.0);
+
+    expect(fn () => $importService->preview(UploadedFile::fake()->createWithContent('book.xlsx', 'PK'), '2026-12', 'AED'))
+        ->toThrow(InvalidArgumentException::class, '.xlsx files are not supported')
+        ->and(fn () => $importService->preview(UploadedFile::fake()->createWithContent('old.xls', "\xD0\xCF\x11\xE0binary"), '2026-12', 'AED'))
+        ->toThrow(InvalidArgumentException::class, 'Binary .xls files are not supported');
+});
+
+test('import validation is case-insensitive for employee codes, accepts grouped amounts, and rejects impossible dates', function () {
+    $first = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-Case');
+    $badDay = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-Day');
+    $badMonth = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-Month');
+    $commaDecimals = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-Comma');
+    $notNumber = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-Text');
+    $lowerCode = strtolower($first->employee_code);
+    $upperCode = strtoupper($first->employee_code);
+    $csv = "employee_code,salary_month,gross_salary,net_salary,remark\n"
+        ."{$lowerCode},2026-12,\"5,000.50\",4 500,ok\n"
+        ."  {$upperCode} ,2026-12,1000,900,same employee different case\n"
+        ."{$badDay->employee_code},2026-12-45,1000,900,bad day\n"
+        ."{$badMonth->employee_code},2026-13,1000,900,bad month\n"
+        ."{$commaDecimals->employee_code},2026-12,\"5,00\",\"4,50\",comma decimals\n"
+        ."{$notNumber->employee_code},2026-12,abc,900,not a number\n";
+
+    $preview = app(MonthlySalaryBulkImportService::class)->preview(
+        UploadedFile::fake()->createWithContent('v.csv', $csv),
+        '2026-12',
+        'AED',
+    );
+    $errors = collect($preview['invalid_rows'])->pluck('error', 'row');
+
+    expect($preview['valid_rows'])->toBeEmpty()
+        ->and($errors[2])->toContain('appears more than once')
+        ->and($errors[3])->toContain('appears more than once')
+        ->and($errors[4])->toContain('not a valid date')
+        ->and($errors[5])->toContain('not a valid date')
+        ->and($errors[6])->toContain('Gross salary')
+        ->and($errors[7])->toContain('Gross salary');
+
+    $single = app(MonthlySalaryBulkImportService::class)->preview(
+        UploadedFile::fake()->createWithContent('v2.csv', "employee_code,salary_month,gross_salary,net_salary,remark\n{$lowerCode},2026-12-01,\"5,000.50\",4 500,ok\n"),
+        '2026-12',
+        'AED',
+    );
+
+    expect($single['invalid_rows'])->toBeEmpty()
+        ->and($single['valid_rows'][0]['employee_id'])->toBe($first->employee_code)
+        ->and($single['valid_rows'][0]['employee_code'])->toBe($first->employee_code)
+        ->and($single['valid_rows'][0]['gross_salary'])->toBe(5000.5)
+        ->and($single['valid_rows'][0]['net_salary'])->toBe(4500.0);
+});
+
+test('import previews are kept per user, replaced by a newer upload, discardable, and expire', function () {
+    $hr = createHrmsLoginUser('hr');
+    $other = createHrmsLoginUser('finance');
+    $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-PREV');
+    $upload = fn (string $name) => $this->post(route('salaries.import-preview'), [
+        'month' => '2026-12',
+        'file' => UploadedFile::fake()->createWithContent($name, "employee_code,salary_month,gross_salary,net_salary,remark\n{$employee->employee_code},2026-12,1000,900,x\n"),
+    ]);
+    $tokenFrom = function ($response): string {
+        parse_str((string) parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
+
+        return $query['import_token'];
+    };
+
+    $this->actingAs($hr);
+    $first = $tokenFrom($upload('a.csv'));
+    $second = $tokenFrom($upload('b.csv'));
+
+    $this->get(route('salaries.index', ['month' => '2026-12', 'import_token' => $first]))
+        ->assertInertia(fn ($page) => $page->where('importPreview', null)->where('importExpired', true));
+    $this->get(route('salaries.index', ['month' => '2026-12', 'import_token' => $second]))
+        ->assertInertia(fn ($page) => $page->has('importPreview.valid_rows', 1));
+    $this->get(route('salaries.import-errors', ['token' => $first]))->assertNotFound();
+
+    $this->actingAs($other)
+        ->get(route('salaries.index', ['month' => '2026-12', 'import_token' => $second]))
+        ->assertInertia(fn ($page) => $page->where('importPreview', null)->where('importExpired', true));
+
+    $this->actingAs($hr);
+    $this->travel(61)->minutes();
+    $this->get(route('salaries.index', ['month' => '2026-12', 'import_token' => $second]))
+        ->assertInertia(fn ($page) => $page->where('importPreview', null)->where('importExpired', true));
+    $this->post(route('salaries.import-confirm'), ['token' => $second])->assertSessionHasErrors('token');
+    $this->travelBack();
+
+    $third = $tokenFrom($upload('c.csv'));
+    $this->delete(route('salaries.import-discard'), ['month' => '2026-12'])
+        ->assertRedirect(route('salaries.index', ['month' => '2026-12']));
+    $this->post(route('salaries.import-confirm'), ['token' => $third])->assertSessionHasErrors('token');
+    expect(MonthlySalary::query()->count())->toBe(0);
+});
+
+test('removing a monthly salary preserves it and writes an audit entry', function () {
+    $hr = createHrmsLoginUser('hr');
+    $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-DELETE');
+    $this->actingAs($hr);
+    $salary = MonthlySalary::query()->create([
+        'employee_id' => $employee->employee_code,
+        'gross_salary' => 4000,
+        'total_deductions' => 100,
+        'net_salary' => 3900,
+        'salary_month' => '2026-12-01',
+    ]);
+
+    $this->delete(route('salaries.destroy', $salary))
+        ->assertRedirect(route('salaries.records', ['month' => '2026-12']));
+
+    expect($salary->fresh()?->trashed())->toBeTrue()
+        ->and(MonthlySalaryHistory::query()->where('action', 'deleted')->exists())->toBeTrue();
+    $this->assertSoftDeleted('monthly_salaries', ['id' => $salary->id]);
+});
+
+test('employees can only read their own active salary and hidden remarks are omitted', function () {
+    $employeeUser = createHrmsLoginUser('admin');
+    $employee = createSalaryEmployee($employeeUser, 'SAL-004');
+    $otherEmployee = createSalaryEmployee(createHrmsLoginUser('hr'), 'SAL-005');
+    MonthlySalary::query()->create([
+        'employee_id' => $employee->employee_code,
+        'gross_salary' => 5000,
+        'total_deductions' => 500,
+        'net_salary' => 4500,
+        'salary_month' => '2026-12-01',
+        'remark' => 'Private remark',
+        'remark_visible_to_employee' => false,
+    ]);
+    MonthlySalary::query()->create([
+        'employee_id' => $otherEmployee->employee_code,
+        'gross_salary' => 9000,
+        'total_deductions' => 0,
+        'net_salary' => 9000,
+        'salary_month' => '2026-12-01',
+        'remark' => 'Other employee',
+        'remark_visible_to_employee' => true,
+    ]);
+
+    $this->actingAs($employeeUser, 'sanctum')
+        ->getJson(route('api.v1.salary.index'))
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.net_salary', '4500.00')
+        ->assertJsonPath('data.0.remark', null);
+});

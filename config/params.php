@@ -212,6 +212,10 @@ return [
             ],
         ],
     ],
+    'salary' => [
+        'currencies' => ['AED', 'USD', 'INR'],
+        'default_currency' => 'AED',
+    ],
     'letter_request' => [
         'status' => [
             'draft' => 'Draft',

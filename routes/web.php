@@ -31,6 +31,7 @@ use App\Http\Controllers\Organisation\OfficeLocationController;
 use App\Http\Controllers\Organisation\OrganisationController;
 use App\Http\Controllers\Rewards\RewardCategoryController;
 use App\Http\Controllers\Rewards\RewardController;
+use App\Http\Controllers\Salaries\MonthlySalaryController;
 use App\Http\Controllers\SocialController;
 use App\Http\Controllers\Visits\VisitController as VisitWebController;
 use App\Http\Middleware\EnsureHrmsLoginRole;
@@ -177,6 +178,20 @@ Route::middleware(['auth', EnsureHrmsLoginRole::class])->group(function () {
     Route::resource('rewards', RewardController::class)->only(['index', 'store', 'destroy']);
     Route::resource('reward-categories', RewardCategoryController::class);
     Route::patch('reward-categories/{reward_category}/status', [RewardCategoryController::class, 'updateStatus'])->name('reward-categories.update-status');
+
+    // Monthly Salary Management
+    Route::get('salaries/template', [MonthlySalaryController::class, 'downloadTemplate'])->name('salaries.template');
+    Route::get('salaries/import-errors', [MonthlySalaryController::class, 'downloadErrors'])->name('salaries.import-errors');
+    Route::post('salaries/import-preview', [MonthlySalaryController::class, 'importPreview'])->name('salaries.import-preview');
+    Route::post('salaries/import-confirm', [MonthlySalaryController::class, 'importConfirm'])->name('salaries.import-confirm');
+    Route::delete('salaries/import-preview', [MonthlySalaryController::class, 'importDiscard'])->name('salaries.import-discard');
+    Route::get('salaries/copy-preview', [MonthlySalaryController::class, 'copyPreview'])->name('salaries.copy-preview');
+    Route::post('salaries/copy-confirm', [MonthlySalaryController::class, 'copyConfirm'])->name('salaries.copy-confirm');
+    Route::get('salaries/records', [MonthlySalaryController::class, 'records'])->name('salaries.records');
+    Route::get('salaries/employee-history', [MonthlySalaryController::class, 'employeeHistory'])->name('salaries.employee-history');
+    Route::get('salaries/comparison', [MonthlySalaryController::class, 'comparison'])->name('salaries.comparison');
+    Route::get('salaries/changes', [MonthlySalaryController::class, 'changes'])->name('salaries.changes');
+    Route::resource('salaries', MonthlySalaryController::class)->only(['index', 'store', 'update', 'destroy']);
 
     // Socials Module (Moderation)
     Route::get('socials/moderation', [SocialController::class, 'moderation'])->name('socials.moderation');
