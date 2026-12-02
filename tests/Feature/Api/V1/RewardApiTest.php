@@ -90,6 +90,31 @@ test('hr user can list all rewards across employees via hr endpoint', function (
         ->assertJsonPath('data.total', 2);
 });
 
+test('hr user can search rewards by employee name across the sales crm connection', function () {
+    $this->regularUser->name = 'Jishnu Jayakumar';
+    $this->regularUser->save();
+
+    $category = RewardCategory::factory()->create();
+
+    Reward::factory()->create([
+        'category_id' => $category->id,
+        'submitted_by' => $this->regularEmployee->id,
+    ]);
+
+    Reward::factory()->create([
+        'category_id' => $category->id,
+        'submitted_by' => $this->hrEmployee->id,
+    ]);
+
+    $response = $this->withToken($this->hrToken)
+        ->getJson('/api/v1/hr/rewards?search=Jishnu%20Jayakumar');
+
+    $response->assertOk()
+        ->assertJsonPath('statusCode', 200)
+        ->assertJsonPath('data.total', 1)
+        ->assertJsonPath('data.data.0.submitted_by', $this->regularEmployee->id);
+});
+
 test('hr user can filter all rewards by year and month via hr endpoint', function () {
     $category = RewardCategory::factory()->create();
 

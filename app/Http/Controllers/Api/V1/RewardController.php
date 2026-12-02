@@ -401,12 +401,16 @@ class RewardController extends Controller
 
         if ($request->filled('search')) {
             $search = trim((string) $request->input('search'));
-            $query->where(function (Builder $q) use ($search): void {
+            $employeeIds = Employee::query()
+                ->whereHas('user', function (Builder $userQ) use ($search): void {
+                    $userQ->where('name', 'like', "%{$search}%");
+                })
+                ->pluck('id');
+
+            $query->where(function (Builder $q) use ($search, $employeeIds): void {
                 $q->where('claim_no', 'like', "%{$search}%")
                     ->orWhere('description', 'like', "%{$search}%")
-                    ->orWhereHas('employee.user', function (Builder $userQ) use ($search): void {
-                        $userQ->where('name', 'like', "%{$search}%");
-                    })
+                    ->orWhereIn('submitted_by', $employeeIds)
                     ->orWhereHas('category', function (Builder $catQ) use ($search): void {
                         $catQ->where('reward_name', 'like', "%{$search}%");
                     });
