@@ -17,10 +17,10 @@ class MonthlySalaryService
     public function save(array $values, int $actorId, ?string $actorName, string $action = 'created', bool $updateExisting = false): MonthlySalary
     {
         return DB::transaction(function () use ($values, $actorId, $actorName, $action, $updateExisting): MonthlySalary {
-            $matches = Employee::query()->where('employee_code', $values['employee_id'])->limit(2)->get();
+            $matches = Employee::query()->where('emp_num', $values['employee_id'])->limit(2)->get();
             if ($matches->count() > 1) {
                 throw ValidationException::withMessages([
-                    'employee_id' => 'The employee code is not unique.',
+                    'employee_id' => 'The employee number is not unique.',
                 ]);
             }
             $employee = $matches->first();
@@ -32,7 +32,7 @@ class MonthlySalaryService
 
             $month = $values['salary_month'];
             $salary = MonthlySalary::query()
-                ->where('employee_id', $employee->employee_code)
+                ->where('employee_id', $employee->emp_num)
                 ->where('salary_month', $month)
                 ->lockForUpdate()
                 ->first();
@@ -79,7 +79,7 @@ class MonthlySalaryService
             }
 
             $attributes = [
-                'employee_id' => $employee->employee_code,
+                'employee_id' => $employee->emp_num,
                 'gross_salary' => $gross,
                 'total_deductions' => $deductions,
                 'net_salary' => round($gross - $deductions, 2),
@@ -99,7 +99,7 @@ class MonthlySalaryService
 
             MonthlySalaryHistory::query()->create([
                 'monthly_salary_id' => $salary->id,
-                'employee_id' => $employee->employee_code,
+                'employee_id' => $employee->emp_num,
                 'actor_id' => $actorId,
                 'actor_name' => $actorName,
                 'action' => $action,
@@ -112,10 +112,10 @@ class MonthlySalaryService
     }
 
     /**
-     * @param  list<string>|null  $employeeCodes
+     * @param  list<string>|null  $employeeNumbers
      * @return array<int, array<string, mixed>>
      */
-    public function previousMonthRecords(string $targetMonth, ?array $employeeCodes = null): array
+    public function previousMonthRecords(string $targetMonth, ?array $employeeNumbers = null): array
     {
         $previousMonth = Carbon::parse($targetMonth)->subMonth()->startOfMonth()->toDateString();
         $query = MonthlySalary::query()
@@ -128,15 +128,14 @@ class MonthlySalaryService
             ->where('salary_month', $targetMonth)
             ->select('employee_id'));
 
-        if ($employeeCodes !== null) {
-            $query->whereIn('employee_id', $employeeCodes);
+        if ($employeeNumbers !== null) {
+            $query->whereIn('employee_id', $employeeNumbers);
         }
 
         return $query->get()->filter(
             fn (MonthlySalary $salary): bool => $salary->employee?->status === 1,
         )->values()->map(fn (MonthlySalary $salary): array => [
             'employee_id' => $salary->employee_id,
-            'employee_code' => $salary->employee_id,
             'employee_name' => $salary->employee?->user?->name,
             'gross_salary' => $salary->gross_salary,
             'total_deductions' => $salary->total_deductions,

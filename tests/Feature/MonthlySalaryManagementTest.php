@@ -5,6 +5,7 @@ use App\Models\MonthlySalaryHistory;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User as SalesCrmUser;
 use App\Services\MonthlySalaryBulkImportService;
+use App\Services\MonthlySalaryService;
 use Illuminate\Http\UploadedFile;
 
 function createSalaryEmployee(SalesCrmUser $user, string $code): Employee
@@ -13,7 +14,7 @@ function createSalaryEmployee(SalesCrmUser $user, string $code): Employee
 
     return Employee::query()->create([
         'user_id' => $user->id,
-        'emp_num' => $uniqueCode,
+        'emp_num' => 'NUM-'.$uniqueCode,
         'employee_code' => $uniqueCode,
         'designation' => 'Engineer',
         'division' => 'Operations',
@@ -25,11 +26,11 @@ test('hr can create a monthly salary and the server calculates net salary and au
     $hr = createHrmsLoginUser('hr');
     $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-001');
     $code = '000'.random_int(10000000, 99999999);
-    $employee->update(['employee_code' => $code]);
+    $employee->update(['emp_num' => $code]);
     $this->actingAs($hr);
 
     $response = $this->post(route('salaries.store'), [
-        'employee_id' => $employee->employee_code,
+        'employee_id' => $employee->emp_num,
         'salary_month' => '2026-12',
         'gross_salary' => '5000.00',
         'total_deductions' => '450.25',
@@ -65,7 +66,7 @@ test('salary entry rejects deductions greater than gross salary', function () {
     $this->actingAs($hr);
 
     $this->post(route('salaries.store'), [
-        'employee_id' => $employee->employee_code,
+        'employee_id' => $employee->emp_num,
         'salary_month' => '2026-12',
         'gross_salary' => '1000',
         'total_deductions' => '1000.01',
@@ -77,13 +78,14 @@ test('salary entry rejects deductions greater than gross salary', function () {
 test('salary import preview rejects duplicate and unknown employees and confirms only valid rows', function () {
     $hr = createHrmsLoginUser('hr');
     $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-003');
+    $employee->update(['employee_code' => null]);
     $duplicateEmployee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-003-DUPLICATE');
     $this->actingAs($hr);
 
-    $csv = "employee_code,salary_month,gross_salary,net_salary,remark\n"
-        ."{$employee->employee_code},2026-12,6000,5200,Imported salary\n"
-        ."{$duplicateEmployee->employee_code},2026-12,6000,5200,Duplicate\n"
-        ."{$duplicateEmployee->employee_code},2026-12,6000,5200,Duplicate again\n"
+    $csv = "emp_num,salary_month,gross_salary,net_salary,remark\n"
+        ."{$employee->emp_num},2026-12,6000,5200,Imported salary\n"
+        ."{$duplicateEmployee->emp_num},2026-12,6000,5200,Duplicate\n"
+        ."{$duplicateEmployee->emp_num},2026-12,6000,5200,Duplicate again\n"
         ."UNKNOWN,2026-12,1000,900,Missing employee\n";
     $response = $this->post(route('salaries.import-preview'), [
         'month' => '2026-12',
@@ -107,7 +109,7 @@ test('salary import preview rejects duplicate and unknown employees and confirms
         ->assertRedirect(route('salaries.index', ['month' => '2026-12']));
 
     $salary = MonthlySalary::query()->sole();
-    expect($salary->employee_id)->toBe($employee->employee_code)
+    expect($salary->employee_id)->toBe($employee->emp_num)
         ->and($salary->currency)->toBe('USD')
         ->and($salary->gross_salary)->toBe('6000.00')
         ->and($salary->total_deductions)->toBe('800.00')
@@ -119,18 +121,20 @@ test('salary import preview rejects duplicate and unknown employees and confirms
             ->has('histories.data', 1)
             ->where('histories.data.0.actor_name', $hr->name)
             ->where('histories.data.0.action', 'imported')
-            ->where('histories.data.0.employee_id', $employee->employee_code)
+            ->where('histories.data.0.employee_id', $employee->emp_num)
             ->where('histories.data.0.employee.user.name', $employee->user->name)
             ->missing('histories.data.0.new_values')
             ->missing('histories.data.0.old_values'));
 });
 
-test('excel template can be previewed and derives deductions from gross and net salary', function () {
-    $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'EMP001');
+test('excel import preserves the employee number, derives deductions and rejects an existing salary', function () {
+    $actor = createHrmsLoginUser('admin');
+    $employee = createSalaryEmployee($actor, 'SAL-EXCEL');
+    $employee->update(['emp_num' => '000'.random_int(10000000, 99999999), 'employee_code' => null]);
     $importService = app(MonthlySalaryBulkImportService::class);
     $file = UploadedFile::fake()->createWithContent(
         'salary.xls',
-        str_replace('EMP001', $employee->employee_code, $importService->generateTemplateExcel('2026-12')),
+        str_replace('YOUR_EMPLOYEE_NUMBER', $employee->emp_num, $importService->generateTemplateExcel('2026-12')),
     );
 
     $preview = $importService->preview($file, '2026-12', 'AED');
@@ -139,6 +143,14 @@ test('excel template can be previewed and derives deductions from gross and net 
         ->and($preview['valid_rows'][0]['gross_salary'])->toBe(5000.0)
         ->and($preview['valid_rows'][0]['net_salary'])->toBe(4500.0)
         ->and($preview['valid_rows'][0]['total_deductions'])->toBe(500.0);
+
+    $salary = app(MonthlySalaryService::class)->save($preview['valid_rows'][0], $actor->id, $actor->name, 'imported');
+    expect($salary->employee_id)->toBe($employee->emp_num)
+        ->and($salary->employee->id)->toBe($employee->id);
+
+    $duplicate = $importService->preview($file, '2026-12', 'AED');
+    expect($duplicate['valid_rows'])->toBeEmpty()
+        ->and($duplicate['invalid_rows'][0]['error'])->toContain('already exists');
 });
 
 test('hr can review and copy selected previous month salaries', function () {
@@ -146,7 +158,7 @@ test('hr can review and copy selected previous month salaries', function () {
     $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-COPY');
     $this->actingAs($hr);
     MonthlySalary::query()->create([
-        'employee_id' => $employee->employee_code,
+        'employee_id' => $employee->emp_num,
         'gross_salary' => 7000,
         'total_deductions' => 800,
         'net_salary' => 6200,
@@ -155,11 +167,11 @@ test('hr can review and copy selected previous month salaries', function () {
 
     $this->getJson(route('salaries.copy-preview', ['month' => '2026-12']))
         ->assertOk()
-        ->assertJsonPath('records.0.employee_id', $employee->employee_code)
+        ->assertJsonPath('records.0.employee_id', $employee->emp_num)
         ->assertJsonPath('records.0.net_salary', '6200.00');
     $this->post(route('salaries.copy-confirm'), [
         'month' => '2026-12',
-        'employee_ids' => [$employee->employee_code],
+        'employee_ids' => [$employee->emp_num],
     ])->assertRedirect(route('salaries.index', ['month' => '2026-12']));
 
     expect(MonthlySalary::query()->whereDate('salary_month', '2026-12-01')->sole()->net_salary)->toBe('6200.00')
@@ -173,7 +185,7 @@ test('copying the previous month skips inactive employees instead of failing', f
     $inactive->update(['status' => 0]);
     foreach ([$active, $inactive] as $employee) {
         MonthlySalary::query()->create([
-            'employee_id' => $employee->employee_code,
+            'employee_id' => $employee->emp_num,
             'gross_salary' => 3000,
             'total_deductions' => 0,
             'net_salary' => 3000,
@@ -186,20 +198,20 @@ test('copying the previous month skips inactive employees instead of failing', f
         ->assertJsonCount(1, 'records');
     $this->post(route('salaries.copy-confirm'), [
         'month' => '2026-12',
-        'employee_ids' => [$active->employee_code, $inactive->employee_code],
+        'employee_ids' => [$active->emp_num, $inactive->emp_num],
     ])->assertRedirect(route('salaries.index', ['month' => '2026-12']))
         ->assertSessionHas('success', '1 salary records copied. 1 skipped (inactive, missing, or already entered).');
 
     expect(MonthlySalary::query()->whereDate('salary_month', '2026-12-01')->count())->toBe(1);
 });
 
-test('salary records filter by selected employee, employee code and month', function () {
+test('salary records filter by selected employee, employee number and month', function () {
     $this->actingAs(createHrmsLoginUser('hr'));
     $target = createSalaryEmployee(createHrmsLoginUser('admin', ['name' => 'Zebulon Quartz']), 'SAL-SRCH');
     $other = createSalaryEmployee(createHrmsLoginUser('admin', ['name' => 'Other Person']), 'SAL-OTHER');
     foreach ([[$target, '2026-12-01'], [$target, '2026-11-01'], [$other, '2026-12-01']] as [$employee, $salaryMonth]) {
         MonthlySalary::query()->create([
-            'employee_id' => $employee->employee_code,
+            'employee_id' => $employee->emp_num,
             'gross_salary' => 3000,
             'total_deductions' => 0,
             'net_salary' => 3000,
@@ -208,18 +220,18 @@ test('salary records filter by selected employee, employee code and month', func
     }
 
     foreach (['employee', 'code'] as $filter) {
-        $this->get(route('salaries.records', ['month' => '2026-12', $filter => $target->employee_code]))
+        $this->get(route('salaries.records', ['month' => '2026-12', $filter => $target->emp_num]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('salaries/records')
-                ->where("filters.{$filter}", $target->employee_code)
+                ->where("filters.{$filter}", $target->emp_num)
                 ->has('salaries.data', 1)
-                ->where('salaries.data.0.employee_id', $target->employee_code)
+                ->where('salaries.data.0.employee_id', $target->emp_num)
                 ->where('salaries.data.0.salary_month', '2026-12-01'));
     }
-    $this->get(route('salaries.records', ['month' => '2026-12', 'employee' => $target->employee_code, 'code' => $other->employee_code]))
+    $this->get(route('salaries.records', ['month' => '2026-12', 'employee' => $target->emp_num, 'code' => $other->emp_num]))
         ->assertInertia(fn ($page) => $page->has('salaries.data', 0));
-    $this->get(route('salaries.employee-history', ['employee' => $target->employee_code]))
+    $this->get(route('salaries.employee-history', ['employee' => $target->emp_num]))
         ->assertInertia(fn ($page) => $page
             ->has('salaries.data', 2)
             ->where('salaries.data.0.salary_month', '2026-12-01')
@@ -230,7 +242,7 @@ test('manual edit works for inactive employees but new entries and imports still
     $this->actingAs(createHrmsLoginUser('hr'));
     $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-LEFT');
     $salary = MonthlySalary::query()->create([
-        'employee_id' => $employee->employee_code,
+        'employee_id' => $employee->emp_num,
         'gross_salary' => 3000,
         'total_deductions' => 0,
         'net_salary' => 3000,
@@ -239,7 +251,7 @@ test('manual edit works for inactive employees but new entries and imports still
     $employee->update(['status' => 0]);
 
     $this->put(route('salaries.update', $salary), [
-        'employee_id' => $employee->employee_code,
+        'employee_id' => $employee->emp_num,
         'salary_month' => '2026-10',
         'gross_salary' => '3200',
         'total_deductions' => '300',
@@ -247,13 +259,13 @@ test('manual edit works for inactive employees but new entries and imports still
     expect($salary->fresh()->net_salary)->toBe('2900.00');
 
     $this->post(route('salaries.store'), [
-        'employee_id' => $employee->employee_code,
+        'employee_id' => $employee->emp_num,
         'salary_month' => '2026-11',
         'gross_salary' => '3000',
     ])->assertSessionHasErrors('employee_id');
 
     $preview = app(MonthlySalaryBulkImportService::class)->preview(
-        UploadedFile::fake()->createWithContent('s.csv', "employee_code,salary_month,gross_salary,net_salary,remark\n{$employee->employee_code},2026-11,3000,3000,\n"),
+        UploadedFile::fake()->createWithContent('s.csv', "emp_num,salary_month,gross_salary,net_salary,remark\n{$employee->emp_num},2026-11,3000,3000,\n"),
         '2026-11',
         'AED',
     );
@@ -265,7 +277,7 @@ test('adding a duplicate employee and month is rejected, but re-adding after rem
     $this->actingAs(createHrmsLoginUser('hr'));
     $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-DUP');
     $payload = [
-        'employee_id' => $employee->employee_code,
+        'employee_id' => $employee->emp_num,
         'salary_month' => '2026-12',
         'gross_salary' => '4000',
     ];
@@ -277,7 +289,7 @@ test('adding a duplicate employee and month is rejected, but re-adding after rem
     expect($first->gross_salary)->toBe('4000.00');
 
     $preview = app(MonthlySalaryBulkImportService::class)->preview(
-        UploadedFile::fake()->createWithContent('duplicate.csv', "employee_code,salary_month,gross_salary,net_salary,remark\n{$employee->employee_code},2026-12,4000,4000,\n"),
+        UploadedFile::fake()->createWithContent('duplicate.csv', "emp_num,salary_month,gross_salary,net_salary,remark\n{$employee->emp_num},2026-12,4000,4000,\n"),
         '2026-12',
         'AED',
     );
@@ -301,7 +313,7 @@ test('dashboard counts pending only among active employees even when an inactive
     $left = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-GONE');
     foreach ([$entered, $left] as $employee) {
         MonthlySalary::query()->create([
-            'employee_id' => $employee->employee_code,
+            'employee_id' => $employee->emp_num,
             'gross_salary' => 1000,
             'total_deductions' => 0,
             'net_salary' => 1000,
@@ -333,25 +345,25 @@ test('currency is normalized to upper case, unknown currencies are rejected, and
     $second = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-CUR2');
 
     $this->post(route('salaries.store'), [
-        'employee_id' => $first->employee_code,
+        'employee_id' => $first->emp_num,
         'salary_month' => '2026-12',
         'gross_salary' => '1000',
         'currency' => ' usd ',
     ])->assertSessionHasNoErrors();
     $this->post(route('salaries.store'), [
-        'employee_id' => $second->employee_code,
+        'employee_id' => $second->emp_num,
         'salary_month' => '2026-12',
         'gross_salary' => '2000',
         'currency' => 'XYZ',
     ])->assertSessionHasErrors('currency');
     $this->post(route('salaries.store'), [
-        'employee_id' => $second->employee_code,
+        'employee_id' => $second->emp_num,
         'salary_month' => '2026-12',
         'gross_salary' => '2000',
     ])->assertSessionHasNoErrors();
 
-    expect(MonthlySalary::query()->where('employee_id', $first->employee_code)->value('currency'))->toBe('USD')
-        ->and(MonthlySalary::query()->where('employee_id', $second->employee_code)->value('currency'))->toBe('AED');
+    expect(MonthlySalary::query()->where('employee_id', $first->emp_num)->value('currency'))->toBe('USD')
+        ->and(MonthlySalary::query()->where('employee_id', $second->emp_num)->value('currency'))->toBe('AED');
 
     $this->get(route('salaries.index', ['month' => '2026-12']))
         ->assertInertia(fn ($page) => $page
@@ -371,7 +383,7 @@ test('comparison defaults to this month and last month and accepts two selected 
     $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-COMPARE');
     foreach (['2027-01-01' => 3000, '2026-12-01' => 2000, '2026-10-01' => 1000] as $month => $gross) {
         MonthlySalary::query()->create([
-            'employee_id' => $employee->employee_code,
+            'employee_id' => $employee->emp_num,
             'salary_month' => $month,
             'gross_salary' => $gross,
             'total_deductions' => 100,
@@ -399,17 +411,17 @@ test('salary records, employee history and changes paginate without dropping the
     $this->actingAs($hr);
     $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-PAGED');
     $base = ['gross_salary' => 1000, 'net_salary' => 1000, 'salary_month' => '2026-12-01'];
-    $salary = MonthlySalary::query()->create([...$base, 'employee_id' => $employee->employee_code]);
+    $salary = MonthlySalary::query()->create([...$base, 'employee_id' => $employee->emp_num]);
 
     foreach (range(1, 25) as $index) {
         MonthlySalary::query()->create([...$base, 'employee_id' => "PAGE-{$index}"]);
-        MonthlySalary::query()->create([...$base, 'employee_id' => $employee->employee_code, 'salary_month' => now()->setDate(2026, 12, 1)->subMonths($index)->toDateString()]);
+        MonthlySalary::query()->create([...$base, 'employee_id' => $employee->emp_num, 'salary_month' => now()->setDate(2026, 12, 1)->subMonths($index)->toDateString()]);
     }
 
     foreach (range(1, 26) as $index) {
         MonthlySalaryHistory::query()->create([
             'monthly_salary_id' => $salary->id,
-            'employee_id' => $employee->employee_code,
+            'employee_id' => $employee->emp_num,
             'actor_id' => $hr->id,
             'actor_name' => $hr->name,
             'action' => 'updated',
@@ -417,11 +429,11 @@ test('salary records, employee history and changes paginate without dropping the
         ]);
     }
     $salary->delete();
-    MonthlySalary::query()->create([...$base, 'employee_id' => $employee->employee_code]);
+    MonthlySalary::query()->create([...$base, 'employee_id' => $employee->emp_num]);
 
     foreach ([
         ['salaries.records', ['month' => '2026-12'], 'salaries'],
-        ['salaries.employee-history', ['employee' => $employee->employee_code], 'salaries'],
+        ['salaries.employee-history', ['employee' => $employee->emp_num], 'salaries'],
         ['salaries.changes', ['month' => '2026-12'], 'histories'],
     ] as [$route, $filters, $prop]) {
         $this->get(route($route, $filters))->assertInertia(fn ($page) => $page
@@ -439,8 +451,8 @@ test('spreadsheet rows with skipped empty cells keep their column positions, and
     $importService = app(MonthlySalaryBulkImportService::class);
     $cell = fn (string $value, string $attributes = ''): string => "<Cell {$attributes}><Data ss:Type=\"String\">{$value}</Data></Cell>";
     $xml = '<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="S"><Table>'
-        .'<Row>'.implode('', array_map($cell, ['remark', 'employee_code', 'salary_month', 'gross_salary', 'net_salary'])).'</Row>'
-        .'<Row>'.$cell($employee->employee_code, 'ss:Index="2"').$cell('2026-12').$cell('5000').$cell('4500').'</Row>'
+        .'<Row>'.implode('', array_map($cell, ['remark', 'emp_num', 'salary_month', 'gross_salary', 'net_salary'])).'</Row>'
+        .'<Row>'.$cell($employee->emp_num, 'ss:Index="2"').$cell('2026-12').$cell('5000').$cell('4500').'</Row>'
         .'</Table></Worksheet></Workbook>';
 
     $preview = $importService->preview(UploadedFile::fake()->createWithContent('sparse.xls', $xml), '2026-12', 'AED');
@@ -456,21 +468,21 @@ test('spreadsheet rows with skipped empty cells keep their column positions, and
         ->toThrow(InvalidArgumentException::class, 'Binary .xls files are not supported');
 });
 
-test('import validation is case-insensitive for employee codes, accepts grouped amounts, and rejects impossible dates', function () {
+test('import validation is case-insensitive for employee numbers, accepts grouped amounts, and rejects impossible dates', function () {
     $first = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-Case');
     $badDay = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-Day');
     $badMonth = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-Month');
     $commaDecimals = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-Comma');
     $notNumber = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-Text');
-    $lowerCode = strtolower($first->employee_code);
-    $upperCode = strtoupper($first->employee_code);
-    $csv = "employee_code,salary_month,gross_salary,net_salary,remark\n"
+    $lowerCode = strtolower($first->emp_num);
+    $upperCode = strtoupper($first->emp_num);
+    $csv = "emp_num,salary_month,gross_salary,net_salary,remark\n"
         ."{$lowerCode},2026-12,\"5,000.50\",4 500,ok\n"
         ."  {$upperCode} ,2026-12,1000,900,same employee different case\n"
-        ."{$badDay->employee_code},2026-12-45,1000,900,bad day\n"
-        ."{$badMonth->employee_code},2026-13,1000,900,bad month\n"
-        ."{$commaDecimals->employee_code},2026-12,\"5,00\",\"4,50\",comma decimals\n"
-        ."{$notNumber->employee_code},2026-12,abc,900,not a number\n";
+        ."{$badDay->emp_num},2026-12-45,1000,900,bad day\n"
+        ."{$badMonth->emp_num},2026-13,1000,900,bad month\n"
+        ."{$commaDecimals->emp_num},2026-12,\"5,00\",\"4,50\",comma decimals\n"
+        ."{$notNumber->emp_num},2026-12,abc,900,not a number\n";
 
     $preview = app(MonthlySalaryBulkImportService::class)->preview(
         UploadedFile::fake()->createWithContent('v.csv', $csv),
@@ -488,14 +500,13 @@ test('import validation is case-insensitive for employee codes, accepts grouped 
         ->and($errors[7])->toContain('Gross salary');
 
     $single = app(MonthlySalaryBulkImportService::class)->preview(
-        UploadedFile::fake()->createWithContent('v2.csv', "employee_code,salary_month,gross_salary,net_salary,remark\n{$lowerCode},2026-12-01,\"5,000.50\",4 500,ok\n"),
+        UploadedFile::fake()->createWithContent('v2.csv', "emp_num,salary_month,gross_salary,net_salary,remark\n{$lowerCode},2026-12-01,\"5,000.50\",4 500,ok\n"),
         '2026-12',
         'AED',
     );
 
     expect($single['invalid_rows'])->toBeEmpty()
-        ->and($single['valid_rows'][0]['employee_id'])->toBe($first->employee_code)
-        ->and($single['valid_rows'][0]['employee_code'])->toBe($first->employee_code)
+        ->and($single['valid_rows'][0]['employee_id'])->toBe($first->emp_num)
         ->and($single['valid_rows'][0]['gross_salary'])->toBe(5000.5)
         ->and($single['valid_rows'][0]['net_salary'])->toBe(4500.0);
 });
@@ -506,7 +517,7 @@ test('import previews are kept per user, replaced by a newer upload, discardable
     $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-PREV');
     $upload = fn (string $name) => $this->post(route('salaries.import-preview'), [
         'month' => '2026-12',
-        'file' => UploadedFile::fake()->createWithContent($name, "employee_code,salary_month,gross_salary,net_salary,remark\n{$employee->employee_code},2026-12,1000,900,x\n"),
+        'file' => UploadedFile::fake()->createWithContent($name, "emp_num,salary_month,gross_salary,net_salary,remark\n{$employee->emp_num},2026-12,1000,900,x\n"),
     ]);
     $tokenFrom = function ($response): string {
         parse_str((string) parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
@@ -547,7 +558,7 @@ test('removing a monthly salary preserves it and writes an audit entry', functio
     $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-DELETE');
     $this->actingAs($hr);
     $salary = MonthlySalary::query()->create([
-        'employee_id' => $employee->employee_code,
+        'employee_id' => $employee->emp_num,
         'gross_salary' => 4000,
         'total_deductions' => 100,
         'net_salary' => 3900,
@@ -567,7 +578,7 @@ test('employees can only read their own active salary and hidden remarks are omi
     $employee = createSalaryEmployee($employeeUser, 'SAL-004');
     $otherEmployee = createSalaryEmployee(createHrmsLoginUser('hr'), 'SAL-005');
     MonthlySalary::query()->create([
-        'employee_id' => $employee->employee_code,
+        'employee_id' => $employee->emp_num,
         'gross_salary' => 5000,
         'total_deductions' => 500,
         'net_salary' => 4500,
@@ -576,7 +587,7 @@ test('employees can only read their own active salary and hidden remarks are omi
         'remark_visible_to_employee' => false,
     ]);
     MonthlySalary::query()->create([
-        'employee_id' => $otherEmployee->employee_code,
+        'employee_id' => $otherEmployee->emp_num,
         'gross_salary' => 9000,
         'total_deductions' => 0,
         'net_salary' => 9000,

@@ -20,7 +20,7 @@ class MonthlySalaryHistory extends Model
 {
     public function employee(): BelongsTo
     {
-        return $this->belongsTo(Employee::class, 'employee_id', 'employee_code');
+        return $this->belongsTo(Employee::class, 'employee_id', 'emp_num');
     }
 
     /**

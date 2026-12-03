@@ -32,10 +32,10 @@ class MonthlySalaryController extends Controller
         ]);
         $month = $validated['month'] ?? now()->format('Y-m');
         $monthDate = $month.'-01';
-        $activeEmployeeCodes = Employee::query()->where('status', 1)->pluck('employee_code');
+        $activeEmployeeNumbers = Employee::query()->where('status', 1)->pluck('emp_num');
         $activeEmployeeCount = $activeEmployeeCodes->count();
         $monthSalaries = MonthlySalary::query()->active()->forMonth($monthDate);
-        $enteredCount = $monthSalaries->whereIn('employee_id', $activeEmployeeCodes->filter(fn (?string $code): bool => filled($code)))->count();
+        $enteredCount = $monthSalaries->whereIn('employee_id', $activeEmployeeNumbers->filter(fn (?string $number): bool => filled($number)))->count();
         $totals = $this->currencyTotals($monthDate);
         $activeImport = isset($validated['import_token'])
             ? $this->activeImport($request, $validated['import_token'])
@@ -93,7 +93,7 @@ class MonthlySalaryController extends Controller
             'month' => $month,
             'histories' => MonthlySalaryHistory::query()
                 ->whereIn('monthly_salary_id', MonthlySalary::withTrashed()->forMonth($month.'-01')->select('id'))
-                ->with(['employee:employee_code,user_id', 'employee.user:id,name'])
+                ->with(['employee:emp_num,user_id', 'employee.user:id,name'])
                 ->latest('id')
                 ->paginate(25, ['id', 'employee_id', 'actor_name', 'action', 'created_at'])
                 ->withQueryString(),
@@ -126,7 +126,7 @@ class MonthlySalaryController extends Controller
             'salaries' => MonthlySalary::query()
                 ->active()
                 ->forMonth($month.'-01')
-                ->with(['employee:employee_code,user_id', 'employee.user:id,name'])
+                ->with(['employee:emp_num,user_id', 'employee.user:id,name'])
                 ->when($employee !== '', fn ($query) => $query->where('employee_id', $employee))
                 ->when($code !== '', fn ($query) => $query->where('employee_id', $code))
                 ->orderBy('employee_id')
@@ -164,13 +164,13 @@ class MonthlySalaryController extends Controller
     private function employeeOptions(): array
     {
         return Employee::query()
-            ->whereNotNull('employee_code')
+            ->whereNotNull('emp_num')
             ->with('user:id,name')
-            ->orderBy('employee_code')
-            ->get(['employee_code', 'user_id', 'status'])
-            ->filter(fn (Employee $employee): bool => filled($employee->employee_code))
+            ->orderBy('emp_num')
+            ->get(['emp_num', 'user_id', 'status'])
+            ->filter(fn (Employee $employee): bool => filled($employee->emp_num))
             ->map(fn (Employee $employee): array => [
-                'code' => (string) $employee->employee_code,
+                'code' => $employee->emp_num,
                 'name' => $employee->user?->name,
                 'active' => $employee->status === 1,
             ])
@@ -302,7 +302,7 @@ class MonthlySalaryController extends Controller
                     ->where('salary_month', $row['salary_month'])
                     ->exists()) {
                     throw ValidationException::withMessages([
-                        'file' => "A salary record for {$row['employee_code']} was added after the preview. Upload the file again.",
+                        'file' => "A salary record for {$row['employee_id']} was added after the preview. Upload the file again.",
                     ]);
                 }
             }
@@ -375,7 +375,7 @@ class MonthlySalaryController extends Controller
 
     private function importSessionKey(Request $request): string
     {
-        return 'salary_import.'.$request->user()->id;
+        return 'salary_import_by_number.'.$request->user()->id;
     }
 
     /**

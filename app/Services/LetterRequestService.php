@@ -402,15 +402,16 @@ class LetterRequestService
     /** @return array{payroll_salary_month: string, payroll_gross_salary: string, payroll_total_deductions: string, payroll_net_salary: string, payroll_currency: string}|null */
     private function monthlySalaryFields(EmployeeDocument $document, ?Employee $employee): ?array
     {
-        $employeeCode = $employee?->employee_code;
-        if ($employeeCode === null || $employeeCode === '') {
+        $employeeNumber = $employee?->emp_num;
+        if (blank($employeeNumber)
+            || Employee::query()->where('emp_num', $employeeNumber)->whereKeyNot($employee->id)->exists()) {
             return null;
         }
 
         $isPayslip = $document->documentType?->document_code === 'pay_slip';
         $date = $document->issue_date ?? ($isPayslip ? $document->created_at : null) ?? Carbon::now();
         $month = $date->format('Y-m-01');
-        $query = MonthlySalary::query()->active()->where('employee_id', $employeeCode);
+        $query = MonthlySalary::query()->active()->where('employee_id', $employeeNumber);
         $salary = $isPayslip
             ? $query->forMonth($month)->first()
             : $query->where('salary_month', '<=', $month)->latest('salary_month')->first();

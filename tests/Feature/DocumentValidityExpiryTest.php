@@ -63,7 +63,7 @@ test('salary documents use the matching monthly payroll and keep the approved fi
     ]);
 
     $salaryData = [
-        'employee_id' => $employee->employee_code,
+        'employee_id' => $employee->emp_num,
         'gross_salary' => '5000.00',
         'total_deductions' => '500.00',
         'net_salary' => '4500.00',

@@ -17,7 +17,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { copyConfirm, copyPreview, importConfirm, importDiscard, importErrors, importPreview as importPreviewRoute, index, template } from '@/routes/salaries';
 
-type PreviewRow = Amounts<number | string> & { employee_id: string; employee_code: string; employee_name: string | null; currency: string };
+type PreviewRow = Amounts<number | string> & { employee_id: string; employee_name: string | null; currency: string };
 type ImportMode = 'upload' | 'copy';
 
 interface Props {
@@ -175,7 +175,7 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
                     <div className="max-w-2xl">
                         <h2 className="font-semibold" id="salary-import-heading">Bulk import</h2>
                         <p className="mt-1 text-sm text-muted-foreground">Choose a salary month, then upload a file or copy eligible salaries from the previous month.</p>
-                        <p className="mt-2 text-sm text-muted-foreground">Files contain employee code, salary month, gross salary, net salary, and optional remarks. Deductions are calculated automatically.</p>
+                        <p className="mt-2 text-sm text-muted-foreground">Use the Sales CRM employee number (emp_num), not the employee code. Include the salary month, gross salary, net salary, and optional remarks. Deductions are calculated automatically.</p>
                     </div>
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -220,7 +220,7 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
                                     <tbody>
                                         {importPreview.valid_rows.map((row) => (
                                             <tr className="border-t" key={row.employee_id}>
-                                                <td className="p-3">{row.employee_name ?? 'Employee'} ({row.employee_code})</td>
+                                                <td className="p-3">{row.employee_name ?? 'Employee'} ({row.employee_id})</td>
                                                 {salaryFields.map(({ key }) => <td className="p-3" key={key}>{money(row[key], row.currency)}</td>)}
                                             </tr>
                                         ))}
@@ -304,7 +304,7 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
                                             <label className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm" key={row.employee_id}>
                                                 <span className="flex items-center gap-2">
                                                     <input checked={selected.includes(row.employee_id)} disabled={busy} onChange={(event) => setSelected((codes) => event.target.checked ? [...codes, row.employee_id] : codes.filter((code) => code !== row.employee_id))} type="checkbox" />
-                                                    {row.employee_name ?? 'Employee'} ({row.employee_code})
+                                                    {row.employee_name ?? 'Employee'} ({row.employee_id})
                                                 </span>
                                                 <span className="text-right text-xs text-muted-foreground">
                                                     {salaryFields.map(({ key, label }) => <span className="block" key={key}>{label}: {money(row[key], row.currency)}</span>)}

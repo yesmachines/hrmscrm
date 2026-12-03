@@ -76,8 +76,8 @@ function RecordsPage({ month, filters, employees, salaries, currencies, defaultC
                         <span>Employee</span>
                         <EmployeePicker employees={employees} onChange={setEmployee} value={employee} />
                     </div>
-                    <label className="grid gap-1 text-sm">Employee code
-                        <Input maxLength={255} onChange={(event) => setCode(event.target.value)} placeholder="e.g. EMP001" value={code} />
+                    <label className="grid gap-1 text-sm">Employee number
+                        <Input maxLength={255} onChange={(event) => setCode(event.target.value)} placeholder="Enter employee number" value={code} />
                     </label>
                     <label className="grid gap-1 text-sm">Salary month
                         <Input onChange={(event) => setFilterMonth(event.target.value)} required type="month" value={filterMonth} />

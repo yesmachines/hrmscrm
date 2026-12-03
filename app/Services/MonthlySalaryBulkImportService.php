@@ -12,7 +12,7 @@ use SimpleXMLElement;
 class MonthlySalaryBulkImportService
 {
     public const HEADERS = [
-        'employee_code',
+        'emp_num',
         'salary_month',
         'gross_salary',
         'net_salary',
@@ -27,7 +27,7 @@ class MonthlySalaryBulkImportService
         }
 
         fputcsv($handle, self::HEADERS);
-        fputcsv($handle, ['EMP001', $month, '5000.00', '4500.00', 'Sample monthly salary']);
+        fputcsv($handle, ['YOUR_EMPLOYEE_NUMBER', $month, '5000.00', '4500.00', 'Sample monthly salary']);
         rewind($handle);
         $csv = stream_get_contents($handle);
         fclose($handle);
@@ -43,7 +43,7 @@ class MonthlySalaryBulkImportService
     {
         $rows = [
             self::HEADERS,
-            ['EMP001', $month, '5000.00', '4500.00', 'Sample monthly salary'],
+            ['YOUR_EMPLOYEE_NUMBER', $month, '5000.00', '4500.00', 'Sample monthly salary'],
         ];
         $xml = '<?xml version="1.0" encoding="UTF-8"?>'."\n";
         $xml .= '<?mso-application progid="Excel.Sheet"?>'."\n";
@@ -75,54 +75,54 @@ class MonthlySalaryBulkImportService
         }
 
         $normalized = [];
-        $codes = [];
+        $numbers = [];
         foreach ($rows as $index => $row) {
             $normalizedRow = [];
             foreach (self::HEADERS as $header) {
                 $normalizedRow[$header] = trim((string) ($row[$header] ?? ''));
             }
             $normalized[] = ['row' => $index + 2, 'data' => $normalizedRow];
-            if ($normalizedRow['employee_code'] !== '') {
-                $codes[] = $this->normalizedCode($normalizedRow['employee_code']);
+            if ($normalizedRow['emp_num'] !== '') {
+                $numbers[] = $this->normalizeNumber($normalizedRow['emp_num']);
             }
         }
-        $codeCounts = array_count_values($codes);
+        $numberCounts = array_count_values($numbers);
 
         $employees = Employee::query()
             ->with('user:id,name')
-            ->whereIn(DB::raw('LOWER(employee_code)'), array_values(array_unique($codes)))
-            ->get(['employee_code', 'user_id', 'status'])
-            ->groupBy(fn (Employee $employee): string => $this->normalizedCode((string) $employee->employee_code));
+            ->whereIn(DB::raw('LOWER(emp_num)'), array_values(array_unique($numbers)))
+            ->get(['emp_num', 'user_id', 'status'])
+            ->groupBy(fn (Employee $employee): string => $this->normalizeNumber($employee->emp_num));
 
         $validRows = [];
         $invalidRows = [];
-        $existingEmployeeCodes = array_flip(MonthlySalary::query()
+        $existingEmployeeNumbers = array_flip(MonthlySalary::query()
             ->where('salary_month', $selectedMonth.'-01')
             ->pluck('employee_id')
-            ->map(fn (string $code): string => $this->normalizedCode($code))
+            ->map(fn (string $number): string => $this->normalizeNumber($number))
             ->all());
 
         foreach ($normalized as $entry) {
             $row = $entry['data'];
             $line = $entry['row'];
             $error = null;
-            $employeeCode = $row['employee_code'];
-            $codeKey = $this->normalizedCode($employeeCode);
-            $employeeMatches = $employees->get($codeKey, collect());
+            $employeeNumber = $row['emp_num'];
+            $numberKey = $this->normalizeNumber($employeeNumber);
+            $employeeMatches = $employees->get($numberKey, collect());
             $employee = $employeeMatches->count() === 1 ? $employeeMatches->first() : null;
             $gross = $this->parseAmount($row['gross_salary']);
             $net = $this->parseAmount($row['net_salary']);
 
-            if ($employeeCode === '') {
-                $error = 'Employee code is required.';
+            if ($employeeNumber === '') {
+                $error = 'Employee number is required.';
             } elseif ($employeeMatches->count() > 1) {
-                $error = "Employee code '{$employeeCode}' is not unique.";
+                $error = "Employee number '{$employeeNumber}' is not unique.";
             } elseif (! $employee) {
-                $error = "Employee code '{$employeeCode}' was not found.";
+                $error = "Employee number '{$employeeNumber}' was not found.";
             } elseif ((int) $employee->status !== 1) {
-                $error = "Employee '{$employeeCode}' is inactive.";
-            } elseif (($codeCounts[$codeKey] ?? 0) > 1) {
-                $error = "Employee '{$employeeCode}' appears more than once for {$selectedMonth}.";
+                $error = "Employee '{$employeeNumber}' is inactive.";
+            } elseif (($numberCounts[$numberKey] ?? 0) > 1) {
+                $error = "Employee '{$employeeNumber}' appears more than once for {$selectedMonth}.";
             } elseif (! $this->isValidMonthValue($row['salary_month'])) {
                 $error = "Salary month '{$row['salary_month']}' is not a valid date. Use YYYY-MM or YYYY-MM-DD.";
             } elseif (substr($row['salary_month'], 0, 7) !== $selectedMonth) {
@@ -135,8 +135,8 @@ class MonthlySalaryBulkImportService
                 $error = 'Salary amounts are outside the supported range.';
             } elseif ($net > $gross) {
                 $error = 'Net salary cannot exceed gross salary.';
-            } elseif (isset($existingEmployeeCodes[$codeKey])) {
-                $error = "A salary record already exists for employee '{$employeeCode}' in {$selectedMonth}.";
+            } elseif (isset($existingEmployeeNumbers[$numberKey])) {
+                $error = "A salary record already exists for employee '{$employeeNumber}' in {$selectedMonth}.";
             }
 
             if ($error !== null || $employee === null || $gross === null || $net === null) {
@@ -148,8 +148,7 @@ class MonthlySalaryBulkImportService
             $gross = round($gross, 2);
             $net = round($net, 2);
             $validRows[] = [
-                'employee_id' => (string) $employee->employee_code,
-                'employee_code' => (string) $employee->employee_code,
+                'employee_id' => $employee->emp_num,
                 'employee_name' => $employee->user?->name,
                 'salary_month' => $selectedMonth.'-01',
                 'gross_salary' => $gross,
@@ -322,9 +321,9 @@ class MonthlySalaryBulkImportService
         return isset($data[0]) ? (string) $data[0] : '';
     }
 
-    private function normalizedCode(string $code): string
+    private function normalizeNumber(string $number): string
     {
-        return mb_strtolower(trim($code));
+        return mb_strtolower(trim($number));
     }
 
     /**

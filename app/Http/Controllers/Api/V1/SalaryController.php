@@ -13,17 +13,17 @@ class SalaryController extends Controller
     public function index(Request $request): JsonResponse
     {
         $employee = Employee::query()->where('user_id', $request->user()->id)->first();
-        if (! $employee || blank($employee->employee_code)) {
+        if (! $employee || blank($employee->emp_num)) {
             return $this->errorResponse('Employee record not found.', 404);
         }
 
-        if (Employee::query()->where('employee_code', $employee->employee_code)->whereKeyNot($employee->id)->exists()) {
-            return $this->errorResponse('Employee code is not unique.', 409);
+        if (Employee::query()->where('emp_num', $employee->emp_num)->whereKeyNot($employee->id)->exists()) {
+            return $this->errorResponse('Employee number is not unique.', 409);
         }
 
         $salaries = MonthlySalary::query()
             ->active()
-            ->where('employee_id', $employee->employee_code)
+            ->where('employee_id', $employee->emp_num)
             ->orderByDesc('salary_month')
             ->get()
             ->map(fn (MonthlySalary $salary): array => [
