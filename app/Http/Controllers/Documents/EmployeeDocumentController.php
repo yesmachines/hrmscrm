@@ -8,6 +8,7 @@ use App\Models\DocumentType;
 use App\Models\EmployeeDocument;
 use App\Models\SalesCrm\Employee;
 use App\Services\EmployeeDocumentService;
+use App\Services\LetterRequestService;
 use App\Support\GeneratedDocumentExpiry;
 use App\Support\SalesCrmRoles;
 use Carbon\Carbon;
@@ -24,6 +25,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 class EmployeeDocumentController extends Controller
 {
     private const EXCLUDED_CATEGORY_CODES = ['hr_docs', 'letter_requests'];
+
+    public function __construct(private LetterRequestService $letterRequestService) {}
 
     public function index(Request $request, EmployeeDocumentService $employeeDocumentService): Response
     {
@@ -435,12 +438,16 @@ class EmployeeDocumentController extends Controller
             'remarks' => 'nullable|string|max:500',
         ]);
 
-        $employeeDocumentService->updateStatus(
-            $employeeDocument,
-            'approved',
-            $validated['remarks'] ?? 'Approved by HR',
-            $request->user()?->id,
-        );
+        if ($this->letterRequestService->usesMonthlySalary($employeeDocument)) {
+            $this->letterRequestService->approve($employeeDocument, $validated, (int) $request->user()->id);
+        } else {
+            $employeeDocumentService->updateStatus(
+                $employeeDocument,
+                'approved',
+                $validated['remarks'] ?? 'Approved by HR',
+                $request->user()?->id,
+            );
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Document approved successfully.']);
 
@@ -498,6 +505,10 @@ class EmployeeDocumentController extends Controller
 
     protected function renderDocumentHtml(EmployeeDocument $doc, ?Employee $employee): ?string
     {
+        if ($this->letterRequestService->usesMonthlySalary($doc)) {
+            return $this->letterRequestService->renderDocumentHtml($doc, $employee);
+        }
+
         $employee ??= Employee::query()
             ->with(['user', 'department', 'organisation'])
             ->find($doc->employee_id);

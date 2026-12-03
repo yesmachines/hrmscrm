@@ -4,6 +4,7 @@ use App\Models\DocumentCategory;
 use App\Models\DocumentTemplate;
 use App\Models\DocumentType;
 use App\Models\EmployeeDocument;
+use App\Models\MonthlySalary;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User as SalesCrmUser;
 use App\Services\LetterRequestService;
@@ -23,6 +24,81 @@ beforeEach(function () {
 
     $this->seed(DocumentSeeder::class);
 });
+
+test('salary documents use the matching monthly payroll and keep the approved figures', function (string $code, string $approvalRoute, string $expected) {
+    $this->travelTo(Carbon::parse('2026-12-03'));
+
+    $employeeUser = SalesCrmUser::query()->create([
+        'name' => 'Payroll Document Employee',
+        'email' => 'payroll.document.employee@example.com',
+        'password' => Hash::make('Password123!'),
+    ]);
+    $employee = Employee::query()->create([
+        'user_id' => $employeeUser->id,
+        'employee_code' => '000123',
+        'emp_num' => 'EMP-PAYROLL-001',
+        'designation' => 'Analyst',
+        'division' => 'Finance',
+        'status' => 1,
+        'has_report' => false,
+    ]);
+    $type = DocumentType::query()->where('document_code', $code)->firstOrFail();
+    $template = DocumentTemplate::query()->create([
+        'document_type_id' => $type->id,
+        'template_name' => 'Payroll Snapshot Test',
+        'template_code' => '{{payroll_month}} | {{currency}} | {{gross_salary}} | {{total_monthly_deductions}} | {{net_salary}}',
+        'status' => 1,
+    ]);
+    $document = EmployeeDocument::query()->create([
+        'employee_id' => $employee->id,
+        'document_type_id' => $type->id,
+        'document_template_id' => $template->id,
+        'document_title' => 'Payroll Document',
+        'status' => 'submitted',
+        'issue_date' => '2026-11-30',
+    ]);
+    $document->requestDetails()->createMany([
+        ['field_name' => 'Salary Amount', 'field_key' => 'salary_amount', 'field_value' => '100'],
+        ['field_name' => 'Currency', 'field_key' => 'currency', 'field_value' => 'AED'],
+    ]);
+
+    $salaryData = [
+        'employee_id' => $employee->employee_code,
+        'gross_salary' => '5000.00',
+        'total_deductions' => '500.00',
+        'net_salary' => '4500.00',
+        'currency' => 'USD',
+    ];
+    $draft = MonthlySalary::query()->create([...$salaryData, 'salary_month' => '2026-11-01', 'status' => 0]);
+    $draft->delete();
+    MonthlySalary::query()->create([...$salaryData, 'salary_month' => '2026-12-01']);
+    $hr = createHrmsLoginUser('hr');
+
+    $this->actingAs($hr)
+        ->post(route($approvalRoute, $document), ['remarks' => 'Reviewed'])
+        ->assertSessionHasErrors('monthly_salary');
+    expect($document->fresh()->status)->toBe('submitted')
+        ->and($document->files()->exists())->toBeFalse();
+
+    $salary = MonthlySalary::query()->create([
+        ...$salaryData,
+        'salary_month' => $code === 'pay_slip' ? '2026-11-01' : '2026-10-01',
+    ]);
+    $service = app(LetterRequestService::class);
+    expect($service->renderDocumentHtml($document->fresh()))->toBe($expected);
+
+    $this->post(route($approvalRoute, $document), ['remarks' => 'Reviewed'])
+        ->assertSessionHasNoErrors();
+    $approved = $document->fresh();
+    expect($approved->status)->toBe('approved');
+    Storage::disk('public')->assertExists($approved->files()->firstOrFail()->file_path);
+
+    $salary->update(['gross_salary' => '6000.00', 'net_salary' => '5500.00']);
+    expect($service->renderDocumentHtml($document->fresh()))->toBe($expected);
+})->with([
+    'payslip exact month' => ['pay_slip', 'letter-requests.approve', 'November 2026 | USD | 5,000.00 | 500.00 | 4,500.00'],
+    'certificate latest eligible month' => ['salary_certificate', 'employee-documents.approve', 'October 2026 | USD | 5,000.00 | 500.00 | 4,500.00'],
+]);
 
 test('document type admin form exposes optional validity days and rejects values below one', function () {
     $admin = createHrmsLoginUser('admin');

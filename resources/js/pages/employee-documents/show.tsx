@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
     CheckCircle2,
@@ -93,6 +93,7 @@ export default function EmployeeDocumentShow({ document, employee }: Props) {
     const [rejectRemarks, setRejectRemarks] = useState('');
     const [approveRemarks, setApproveRemarks] = useState('Approved by HR');
     const [processing, setProcessing] = useState(false);
+    const salaryError = usePage().props.errors.monthly_salary;
 
     const handleApprove = () => {
         setProcessing(true);
@@ -100,10 +101,8 @@ export default function EmployeeDocumentShow({ document, employee }: Props) {
             `/employee-documents/${document.id}/approve`,
             { remarks: approveRemarks },
             {
-                onFinish: () => {
-                    setProcessing(false);
-                    setApproveDialogOpen(false);
-                },
+                onSuccess: () => setApproveDialogOpen(false),
+                onFinish: () => setProcessing(false),
             }
         );
     };
@@ -240,6 +239,7 @@ export default function EmployeeDocumentShow({ document, employee }: Props) {
                                             className="w-full rounded-lg border border-input bg-background p-2.5 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                         />
                                     </div>
+                                    {salaryError && <p role="alert" className="text-sm text-destructive">{salaryError}</p>}
                                     <DialogFooter>
                                         <Button variant="outline" onClick={() => setApproveDialogOpen(false)}>
                                             Cancel

@@ -136,10 +136,10 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
 
     return (
         <div className="space-y-6 p-4 md:p-8">
-            <Head title="Monthly salaries" />
+            <Head title="Monthly Salaries" />
             <header className="flex flex-wrap items-end justify-between gap-4">
                 <div>
-                    <h1 className="text-2xl font-semibold">Monthly salaries</h1>
+                    <h1 className="text-2xl font-semibold">Monthly Salaries</h1>
                     <p className="mt-1 text-sm text-muted-foreground">Salary overview for {month}.</p>
                 </div>
                 <form className="flex items-end gap-2" key={month} onSubmit={(event) => {

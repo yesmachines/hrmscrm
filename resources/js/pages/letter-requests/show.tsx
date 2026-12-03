@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
     CheckCircle2,
@@ -92,6 +92,7 @@ export default function LetterRequestShow({ request, employee }: Props) {
     const [remarks, setRemarks] = useState(request.remarks || '');
     const [rejectRemarks, setRejectRemarks] = useState('');
     const [processing, setProcessing] = useState(false);
+    const salaryError = usePage().props.errors.monthly_salary;
 
     const isPending = request.status === 'submitted' || request.status === 'under_review';
     const employeeRequestFields = Object.entries(request.field_requires ?? {}).filter(
@@ -113,10 +114,8 @@ export default function LetterRequestShow({ request, employee }: Props) {
                 remarks,
             },
             {
-                onFinish: () => {
-                    setProcessing(false);
-                    setApproveOpen(false);
-                },
+                onSuccess: () => setApproveOpen(false),
+                onFinish: () => setProcessing(false),
             }
         );
     };
@@ -288,6 +287,7 @@ export default function LetterRequestShow({ request, employee }: Props) {
                                             />
                                         </div>
                                     </div>
+                                    {salaryError && <p role="alert" className="text-sm text-destructive">{salaryError}</p>}
                                     <DialogFooter>
                                         <Button variant="outline" onClick={() => setApproveOpen(false)}>
                                             Cancel

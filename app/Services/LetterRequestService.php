@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\EmployeeDocument;
 use App\Models\EmployeeDocumentFile;
 use App\Models\EmployeeDocumentHistory;
+use App\Models\MonthlySalary;
 use App\Models\SalesCrm\Employee;
 use App\Support\LetterRequestApprovalFields;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -20,6 +21,14 @@ use RuntimeException;
 
 class LetterRequestService
 {
+    public function usesMonthlySalary(EmployeeDocument $document): bool
+    {
+        $document->loadMissing('documentType.category');
+
+        return $document->documentType?->category?->short_code === 'letter_requests'
+            && in_array($document->documentType->document_code, ['pay_slip', 'salary_certificate'], true);
+    }
+
     public function listForHr(Request $request): LengthAwarePaginator
     {
         $query = EmployeeDocument::query()
@@ -125,12 +134,37 @@ class LetterRequestService
                 ]);
             }
 
+            $usesMonthlySalary = $this->usesMonthlySalary($letterRequest);
+
+            if ($usesMonthlySalary) {
+                $salary = $this->monthlySalaryFields($letterRequest, $letterRequest->employee);
+
+                if ($salary === null) {
+                    throw ValidationException::withMessages([
+                        'monthly_salary' => 'No active monthly salary record matches this document. Add or activate the salary record before approving.',
+                    ]);
+                }
+
+                foreach ($salary as $key => $value) {
+                    $letterRequest->requestDetails()->updateOrCreate(
+                        ['field_key' => $key],
+                        ['field_name' => ucwords(str_replace('_', ' ', $key)), 'field_value' => $value],
+                    );
+                }
+            }
+
             $letterRequest->update([
                 'status' => 'approved',
                 'remarks' => $approvedDetails['remarks'] ?? null,
             ]);
 
             $html = $this->renderDocumentHtml($letterRequest);
+
+            if ($usesMonthlySalary && $html === null) {
+                throw ValidationException::withMessages([
+                    'monthly_salary' => 'No document template is available to generate this salary document.',
+                ]);
+            }
 
             if ($html !== null) {
                 $letterheadStyles = str_contains($html, 'class="letter-header"')
@@ -237,11 +271,22 @@ class LetterRequestService
             ->pluck('field_value', 'field_key')
             ->all();
 
+        $salary = null;
+        if ($this->usesMonthlySalary($document)) {
+            if (isset($details['payroll_salary_month'])) {
+                $salary = $details;
+            } elseif (in_array($document->status, ['submitted', 'under_review'], true)) {
+                $salary = $this->monthlySalaryFields($document, $employee);
+
+                if ($salary === null) {
+                    return null;
+                }
+            }
+        }
+
         $employee?->loadMissing(['user', 'department', 'organisation']);
 
         $grossSalary = (float) ($details['salary_amount'] ?? $employee?->gross_salary ?? 0);
-        $formatter = new \NumberFormatter('en', \NumberFormatter::SPELLOUT);
-        $salaryInWords = ucwords($formatter->format($grossSalary));
 
         $replacements = [
             '{{company_logo_url}}' => 'data:image/png;base64,'.base64_encode(
@@ -269,7 +314,6 @@ class LetterRequestService
             '{{other_allowance}}' => '0.00',
             '{{currency}}' => 'AED',
             '{{gross_salary}}' => $grossSalary > 0 ? number_format($grossSalary, 2) : '0.00',
-            '{{gross_salary_in_words}}' => 'Dirhams '.$salaryInWords.' only',
             '{{document_number}}' => $document->document_number
                 ?: ('DOC-'.str_pad((string) $document->id, 5, '0', STR_PAD_LEFT)),
             '{{issue_date}}' => $document->issue_date
@@ -306,7 +350,82 @@ class LetterRequestService
             $replacements['{{'.$key.'}}'] = (string) $value;
         }
 
+        if ($salary !== null) {
+            $monthlyGross = number_format((float) $salary['payroll_gross_salary'], 2);
+            $currency = $salary['payroll_currency'];
+            $currencyWords = match ($currency) {
+                'AED' => 'Dirhams',
+                'USD' => 'US Dollars',
+                'INR' => 'Indian Rupees',
+                default => $currency,
+            };
+
+            $replacements = array_replace($replacements, [
+                '{{salary_amount}}' => $monthlyGross,
+                '{{gross_salary}}' => $monthlyGross,
+                '{{gross_earnings}}' => $monthlyGross,
+                '{{net_salary}}' => number_format((float) $salary['payroll_net_salary'], 2),
+                '{{total_deductions}}' => number_format((float) $salary['payroll_total_deductions'], 2),
+                '{{total_monthly_deductions}}' => number_format((float) $salary['payroll_total_deductions'], 2),
+                '{{currency}}' => $currency,
+                '{{payroll_month}}' => Carbon::parse($salary['payroll_salary_month'])->format('F Y'),
+            ]);
+
+            if ($document->documentType?->document_code === 'pay_slip') {
+                foreach (['variable_basic_salary', 'variable_other_allowance', 'total_fixed_earnings', 'total_variable_earnings', 'total_statutory_deductions'] as $field) {
+                    $replacements['{{'.$field.'}}'] ??= '—';
+                }
+            }
+        }
+
+        if (str_contains($template->template_code, '{{gross_salary_in_words}}')) {
+            $replacements['{{gross_salary_in_words}}'] ??= $this->salaryInWords(
+                (float) ($salary['payroll_gross_salary'] ?? $grossSalary),
+                $currencyWords ?? 'Dirhams',
+            );
+        }
+
+        if ($salary !== null && str_contains($template->template_code, '{{amount_in_words}}')) {
+            $replacements['{{amount_in_words}}'] = $this->salaryInWords((float) $salary['payroll_net_salary'], $currencyWords);
+        }
+
         return str_replace(array_keys($replacements), array_values($replacements), $template->template_code);
+    }
+
+    private function salaryInWords(float $amount, string $currency): string
+    {
+        $formatter = new \NumberFormatter('en', \NumberFormatter::SPELLOUT);
+
+        return $currency.' '.ucwords($formatter->format($amount)).' only';
+    }
+
+    /** @return array{payroll_salary_month: string, payroll_gross_salary: string, payroll_total_deductions: string, payroll_net_salary: string, payroll_currency: string}|null */
+    private function monthlySalaryFields(EmployeeDocument $document, ?Employee $employee): ?array
+    {
+        $employeeCode = $employee?->employee_code;
+        if ($employeeCode === null || $employeeCode === '') {
+            return null;
+        }
+
+        $isPayslip = $document->documentType?->document_code === 'pay_slip';
+        $date = $document->issue_date ?? ($isPayslip ? $document->created_at : null) ?? Carbon::now();
+        $month = $date->format('Y-m-01');
+        $query = MonthlySalary::query()->active()->where('employee_id', $employeeCode);
+        $salary = $isPayslip
+            ? $query->forMonth($month)->first()
+            : $query->where('salary_month', '<=', $month)->latest('salary_month')->first();
+
+        if ($salary === null) {
+            return null;
+        }
+
+        return [
+            'payroll_salary_month' => $salary->salary_month->toDateString(),
+            'payroll_gross_salary' => $salary->gross_salary,
+            'payroll_total_deductions' => $salary->total_deductions,
+            'payroll_net_salary' => $salary->net_salary,
+            'payroll_currency' => $salary->currency,
+        ];
     }
 
     private function ensureLetterRequest(EmployeeDocument $letterRequest): void
