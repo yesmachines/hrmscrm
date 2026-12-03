@@ -3,6 +3,8 @@
 use App\Http\Controllers\Assets\AssetCategoryController;
 use App\Http\Controllers\Assets\AssetController;
 use App\Http\Controllers\Assets\AssetRequestController;
+use App\Http\Controllers\Benefits\BenefitRequestController;
+use App\Http\Controllers\Benefits\BenefitTypeController;
 use App\Http\Controllers\Designation\DesignationController;
 use App\Http\Controllers\Documents\DocumentCategoryController;
 use App\Http\Controllers\Documents\DocumentReminderController;
@@ -104,6 +106,40 @@ Route::middleware(['auth', EnsureHrmsLoginRole::class])->group(function () {
     Route::get('leave-balances/lookup', [LeaveBalanceController::class, 'lookup'])->name('leave-balances.lookup');
     Route::resource('leave-balances', LeaveBalanceController::class);
     Route::resource('leave-histories', LeaveHistoryController::class);
+
+    Route::middleware('role:hr,admin')->group(function () {
+        Route::resource('benefit-types', BenefitTypeController::class)
+            ->only(['index', 'create', 'store', 'edit', 'update']);
+        Route::patch('benefit-types/{benefit_type}/status', [BenefitTypeController::class, 'updateStatus'])
+            ->name('benefit-types.update-status');
+        Route::get('benefit-types/{benefit_type}/claim-form', [BenefitTypeController::class, 'downloadClaimForm'])
+            ->name('benefit-types.claim-form');
+
+        Route::get('benefit-requests/import', [BenefitRequestController::class, 'import'])
+            ->name('benefit-requests.import');
+        Route::get('benefit-requests/import/template', [BenefitRequestController::class, 'downloadImportTemplate'])
+            ->name('benefit-requests.import.template');
+        Route::post('benefit-requests/import', [BenefitRequestController::class, 'storeImport'])
+            ->name('benefit-requests.import.store');
+        Route::get('benefit-requests', [BenefitRequestController::class, 'index'])
+            ->name('benefit-requests.index');
+        Route::get('benefit-requests/create', [BenefitRequestController::class, 'create'])
+            ->name('benefit-requests.create');
+        Route::post('benefit-requests', [BenefitRequestController::class, 'store'])
+            ->name('benefit-requests.store');
+        Route::get('benefit-requests/{benefit_request}', [BenefitRequestController::class, 'show'])
+            ->name('benefit-requests.show');
+        Route::get(
+            'benefit-requests/{benefit_request}/documents/{benefit_document}',
+            [BenefitRequestController::class, 'downloadDocument'],
+        )->name('benefit-requests.documents.download');
+        Route::post('benefit-requests/{benefit_request}/approve', [BenefitRequestController::class, 'approve'])
+            ->name('benefit-requests.approve');
+        Route::post('benefit-requests/{benefit_request}/reject', [BenefitRequestController::class, 'reject'])
+            ->name('benefit-requests.reject');
+        Route::post('benefit-requests/{benefit_request}/complete', [BenefitRequestController::class, 'complete'])
+            ->name('benefit-requests.complete');
+    });
 
     Route::get('ideas', [IdeaController::class, 'index'])->name('ideas.index');
     Route::get('ideas/{idea}', [IdeaController::class, 'show'])->name('ideas.show');

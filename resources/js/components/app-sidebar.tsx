@@ -264,6 +264,23 @@ const mainNavItems: NavItem[] = [
         ],
     },
     {
+        title: 'Benefits',
+        icon: Briefcase,
+        href: '/benefit-requests',
+        items: [
+            {
+                title: 'Benefit Requests',
+                href: '/benefit-requests',
+                icon: Inbox,
+            },
+            {
+                title: 'Benefit Types',
+                href: '/benefit-types',
+                icon: FolderTree,
+            },
+        ],
+    },
+    {
         title: 'Socials Moderation',
         icon: UserCheck, // Or a relevant icon, maybe MessageSquare or Shield if imported, but UserCheck is already imported
         href: '/socials/moderation',

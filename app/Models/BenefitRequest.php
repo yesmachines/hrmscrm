@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\SalesCrm\Employee;
+use App\Models\SalesCrm\User;
+use Database\Factories\BenefitRequestFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+
+/**
+ * @property Carbon $request_date
+ * @property bool $is_imported
+ * @property int|null $imported_by
+ * @property-read Employee|null $employee
+ * @property-read User|null $importedByUser
+ */
+#[Fillable([
+    'benefit_type_id',
+    'employee_id',
+    'request_no',
+    'request_date',
+    'remarks',
+    'status',
+    'amount',
+    'currency',
+    'relationship',
+    'is_imported',
+    'imported_by',
+])]
+class BenefitRequest extends Model
+{
+    /** @use HasFactory<BenefitRequestFactory> */
+    use HasFactory;
+
+    public const ACTIVE_CLAIM_STATUSES = ['submitted', 'approved', 'completed'];
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = ['is_imported', 'imported_by'];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'benefit_type_id' => 'integer',
+            'employee_id' => 'integer',
+            'request_date' => 'date:Y-m-d',
+            'amount' => 'decimal:2',
+            'is_imported' => 'boolean',
+            'imported_by' => 'integer',
+        ];
+    }
+
+    /** @return BelongsTo<BenefitType, $this> */
+    public function benefitType(): BelongsTo
+    {
+        return $this->belongsTo(BenefitType::class);
+    }
+
+    /** @return BelongsTo<Employee, $this> */
+    public function employee(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class, 'employee_id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function importedByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'imported_by');
+    }
+
+    /** @return HasMany<BenefitApprovalStatus, $this> */
+    public function approvalStatuses(): HasMany
+    {
+        return $this->hasMany(BenefitApprovalStatus::class)->orderBy('done_on');
+    }
+
+    /** @return HasMany<BenefitDocument, $this> */
+    public function documents(): HasMany
+    {
+        return $this->hasMany(BenefitDocument::class);
+    }
+}

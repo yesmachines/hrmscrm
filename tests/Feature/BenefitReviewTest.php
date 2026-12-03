@@ -1,0 +1,238 @@
+<?php
+
+use App\Models\BenefitDocument;
+use App\Models\BenefitRequest;
+use App\Models\BenefitType;
+use App\Models\EmployeeProfile;
+use App\Models\Organisation;
+use App\Models\SalesCrm\Employee;
+use App\Models\SalesCrm\User as SalesCrmUser;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
+
+beforeEach(function (): void {
+    Storage::fake('local');
+
+    $this->organisation = Organisation::query()->create([
+        'org_name' => 'Benefit Review Organisation',
+        'short_name' => 'BR-'.Str::upper(Str::random(5)),
+        'status' => 1,
+    ]);
+
+    $this->hr = createHrmsLoginUser('hr');
+    $this->benefitType = BenefitType::factory()->create([
+        'organisation_id' => $this->organisation->id,
+        'allowed_documents' => ['approved claim form'],
+    ]);
+    $this->benefitRequest = BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => 987654,
+        'status' => 'submitted',
+    ]);
+
+    $pdf = new FPDF;
+    $pdf->AddPage();
+    $pdf->SetFont('Arial', '', 12);
+    $pdf->Text(10, 20, 'Employee claim form');
+
+    $this->claimFormPath = 'benefits/requests/'.$this->benefitRequest->id.'/claim-form.pdf';
+    Storage::disk('local')->put($this->claimFormPath, $pdf->Output('S'));
+    $this->claimForm = BenefitDocument::factory()->create([
+        'benefit_request_id' => $this->benefitRequest->id,
+        'document_name' => 'approved claim form',
+        'document_file' => $this->claimFormPath,
+        'status' => 'submitted',
+    ]);
+});
+
+test('HR benefit type form receives organisation choices', function () {
+    $this->actingAs($this->hr)
+        ->get(route('benefit-types.create'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('benefits/types/create')
+            ->has('organisations', 1)
+            ->where('organisations.0.id', $this->organisation->id)
+        );
+});
+
+test('HR can submit an eligible benefit request on behalf of an employee', function () {
+    $employeeUser = SalesCrmUser::factory()->create();
+    $employee = Employee::query()->create([
+        'user_id' => $employeeUser->id,
+        'organisation_id' => $this->organisation->id,
+        'emp_num' => 'BEN-'.Str::upper(Str::random(6)),
+        'designation' => 'Employee',
+        'division' => 'Operations',
+        'joining_date' => today()->subYears(5)->toDateString(),
+        'status' => 1,
+    ]);
+    EmployeeProfile::query()->create([
+        'employee_id' => $employee->id,
+        'marital_status' => 'married',
+    ]);
+
+    $this->actingAs($this->hr)
+        ->get(route('benefit-requests.create', ['employee_id' => $employee->id]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('benefits/requests/create')
+            ->where('selectedEmployeeId', $employee->id)
+            ->where('benefitTypes.0.id', $this->benefitType->id)
+        );
+
+    $response = $this->actingAs($this->hr)
+        ->post(route('benefit-requests.store'), [
+            'employee_id' => $employee->id,
+            'benefit_type_id' => $this->benefitType->id,
+            'description' => 'Submitting the claim for the employee.',
+            'documents' => [
+                [
+                    'name' => 'approved claim form',
+                    'file' => UploadedFile::fake()->createWithContent(
+                        'claim-form.pdf',
+                        '%PDF-1.4 employee claim form',
+                    ),
+                ],
+            ],
+        ]);
+
+    $benefitRequest = BenefitRequest::query()
+        ->where('employee_id', $employee->id)
+        ->firstOrFail();
+
+    $response->assertRedirect(route('benefit-requests.show', $benefitRequest));
+
+    expect($benefitRequest->status)->toBe('submitted')
+        ->and($benefitRequest->approvalStatuses()->firstOrFail()->done_by)->toBe($this->hr->id)
+        ->and($benefitRequest->documents()->firstOrFail()->expiry_date->toDateString())
+        ->toBe(today()->endOfYear()->toDateString());
+});
+
+test('HR cannot submit a benefit request for an employee outside the benefit organisation', function () {
+    $employeeUser = SalesCrmUser::factory()->create();
+    $employee = Employee::query()->create([
+        'user_id' => $employeeUser->id,
+        'organisation_id' => $this->organisation->id,
+        'emp_num' => 'BEN-'.Str::upper(Str::random(6)),
+        'designation' => 'Employee',
+        'division' => 'Operations',
+        'joining_date' => today()->subYears(5)->toDateString(),
+        'status' => 1,
+    ]);
+    $otherOrganisation = Organisation::query()->create([
+        'org_name' => 'Other Benefit Organisation',
+        'short_name' => 'OTHER-'.Str::upper(Str::random(5)),
+        'status' => 1,
+    ]);
+    $otherBenefitType = BenefitType::factory()->create([
+        'organisation_id' => $otherOrganisation->id,
+        'allowed_documents' => ['approved claim form'],
+    ]);
+
+    $this->actingAs($this->hr)
+        ->from(route('benefit-requests.create', ['employee_id' => $employee->id]))
+        ->post(route('benefit-requests.store'), [
+            'employee_id' => $employee->id,
+            'benefit_type_id' => $otherBenefitType->id,
+            'description' => 'This request must not be accepted.',
+            'documents' => [
+                [
+                    'name' => 'approved claim form',
+                    'file' => UploadedFile::fake()->createWithContent(
+                        'claim-form.pdf',
+                        '%PDF-1.4 employee claim form',
+                    ),
+                ],
+            ],
+        ])
+        ->assertRedirect(route('benefit-requests.create', ['employee_id' => $employee->id]))
+        ->assertSessionHasErrors('benefit_type_id');
+
+    expect(BenefitRequest::query()->where('employee_id', $employee->id)->exists())->toBeFalse();
+});
+
+test('HR can reject a request and records the reason', function () {
+    $this->actingAs($this->hr)
+        ->post(route('benefit-requests.reject', $this->benefitRequest), [
+            'comments' => 'The submitted documents are incomplete.',
+        ])
+        ->assertRedirect(route('benefit-requests.show', $this->benefitRequest));
+
+    expect($this->benefitRequest->fresh()->status)->toBe('rejected');
+
+    $this->assertDatabaseHas('benefit_approval_statuses', [
+        'benefit_request_id' => $this->benefitRequest->id,
+        'done_by' => $this->hr->id,
+        'status' => 'rejected',
+        'comments' => 'The submitted documents are incomplete.',
+    ]);
+});
+
+test('HR can approve and complete a request with an approved claim watermark', function () {
+    $this->actingAs($this->hr)
+        ->post(route('benefit-requests.approve', $this->benefitRequest), [
+            'amount' => '125.50',
+            'currency' => 'aed',
+            'comments' => 'Approved by HR.',
+        ])
+        ->assertRedirect(route('benefit-requests.show', $this->benefitRequest));
+
+    $approvedRequest = BenefitRequest::query()->findOrFail($this->benefitRequest->id);
+    $approvedDocument = BenefitDocument::query()
+        ->where('benefit_request_id', $approvedRequest->id)
+        ->firstOrFail();
+
+    expect($approvedRequest->status)->toBe('approved')
+        ->and($approvedRequest->amount)->toBe('125.50')
+        ->and($approvedRequest->currency)->toBe('AED')
+        ->and($approvedDocument->status)->toBe('approved')
+        ->and($approvedDocument->document_file)->not->toBe($this->claimFormPath);
+
+    Storage::disk('local')->assertMissing($this->claimFormPath);
+    Storage::disk('local')->assertExists($approvedDocument->document_file);
+
+    $this->assertDatabaseHas('benefit_approval_statuses', [
+        'benefit_request_id' => $this->benefitRequest->id,
+        'done_by' => $this->hr->id,
+        'status' => 'approved',
+        'comments' => 'Approved by HR.',
+    ]);
+
+    $historyCount = $approvedRequest->approvalStatuses()->count();
+
+    $this->actingAs($this->hr)
+        ->post(route('benefit-requests.complete', $approvedRequest))
+        ->assertRedirect(route('benefit-requests.show', $approvedRequest));
+
+    expect($approvedRequest->fresh()->status)->toBe('completed')
+        ->and($approvedRequest->approvalStatuses()->count())->toBe($historyCount);
+});
+
+test('HR cannot approve a request with a non-PDF claim form', function () {
+    $invalidPath = 'benefits/requests/'.$this->benefitRequest->id.'/claim-form.png';
+    Storage::disk('local')->put($invalidPath, 'not a PDF');
+    $this->claimForm->update(['document_file' => $invalidPath]);
+
+    $this->actingAs($this->hr)
+        ->from(route('benefit-requests.show', $this->benefitRequest))
+        ->post(route('benefit-requests.approve', $this->benefitRequest), [
+            'amount' => '125.50',
+            'currency' => 'AED',
+        ])
+        ->assertRedirect(route('benefit-requests.show', $this->benefitRequest))
+        ->assertSessionHasErrors('documents');
+
+    expect($this->benefitRequest->fresh()->status)->toBe('submitted')
+        ->and($this->claimForm->fresh()->status)->toBe('submitted');
+});
+
+test('finance users cannot access HR benefit administration', function () {
+    $financeUser = createHrmsLoginUser('finance');
+
+    $this->actingAs($financeUser)
+        ->get(route('benefit-requests.index'))
+        ->assertForbidden();
+});

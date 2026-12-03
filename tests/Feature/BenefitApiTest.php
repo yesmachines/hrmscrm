@@ -1,0 +1,317 @@
+<?php
+
+use App\Models\BenefitDocument;
+use App\Models\BenefitRequest;
+use App\Models\BenefitType;
+use App\Models\EmployeeProfile;
+use App\Models\Organisation;
+use App\Models\SalesCrm\Employee;
+use App\Models\SalesCrm\User as SalesCrmUser;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+beforeEach(function () {
+    Storage::fake('local');
+
+    $this->organisation = Organisation::query()->create([
+        'org_name' => 'Benefits Test Organisation',
+        'short_name' => 'BEN-'.Str::upper(Str::random(5)),
+        'status' => 1,
+    ]);
+
+    $this->user = SalesCrmUser::factory()->create();
+    $this->employee = Employee::query()->create([
+        'user_id' => $this->user->id,
+        'organisation_id' => $this->organisation->id,
+        'emp_num' => 'BEN-'.Str::upper(Str::random(6)),
+        'designation' => 'Employee',
+        'division' => 'Operations',
+        'joining_date' => today()->subYears(5)->toDateString(),
+        'status' => 1,
+    ]);
+    EmployeeProfile::query()->create([
+        'employee_id' => $this->employee->id,
+        'marital_status' => 'single',
+    ]);
+    $this->token = $this->user->createToken('benefit-api-test')->plainTextToken;
+
+    $this->benefitType = BenefitType::factory()->create([
+        'organisation_id' => $this->organisation->id,
+        'applies_to' => 'dependent',
+        'claim_count' => 2,
+        'minimum_service_year' => 1,
+        'marital_status' => 'unmarried',
+        'allowed_relationships' => ['wife'],
+        'allowed_documents' => ['approved claim form', 'passport'],
+    ]);
+});
+
+test('employee can list eligible benefits and submit a request with all required documents', function () {
+    $eligible = $this->withToken($this->token)->getJson('/api/v1/benefits');
+
+    $eligible->assertOk()
+        ->assertJsonPath('data.0.id', $this->benefitType->id)
+        ->assertJsonPath('data.0.allowed_relationships.0', 'wife');
+
+    $response = $this->withToken($this->token)
+        ->post('/api/v1/benefits/requests', [
+            'benefit_type_id' => $this->benefitType->id,
+            'description' => 'Annual dependent benefit claim.',
+            'relationship' => 'wife',
+            'documents' => [
+                [
+                    'name' => 'approved claim form',
+                    'file' => UploadedFile::fake()->createWithContent('claim-form.pdf', '%PDF-1.4 claim form'),
+                ],
+                [
+                    'name' => 'passport',
+                    'file' => UploadedFile::fake()->createWithContent('passport.pdf', '%PDF-1.4 passport'),
+                ],
+            ],
+        ]);
+
+    $response->assertCreated()
+        ->assertJsonPath('data.request.status', 'submitted')
+        ->assertJsonPath('data.request.amount', null)
+        ->assertJsonPath('data.request.currency', null)
+        ->assertJsonMissingPath('data.request.documents.0.document_file');
+
+    $benefitRequest = BenefitRequest::query()->with('documents')->firstOrFail();
+
+    expect($benefitRequest->employee_id)->toBe($this->employee->id)
+        ->and($benefitRequest->request_date->toDateString())->toBe(today()->toDateString())
+        ->and($benefitRequest->approvalStatuses()->firstOrFail()->status)->toBe('submitted');
+
+    $claimForm = $benefitRequest->documents->firstWhere('document_name', 'approved claim form');
+    $passport = $benefitRequest->documents->firstWhere('document_name', 'passport');
+
+    expect($claimForm->expiry_date->toDateString())->toBe(today()->endOfYear()->toDateString())
+        ->and($passport->expiry_date)->toBeNull();
+
+    Storage::disk('local')->assertExists($claimForm->document_file);
+    Storage::disk('local')->assertExists($passport->document_file);
+});
+
+test('employee cannot submit a duplicate benefit request on the same day', function () {
+    $payload = fn (): array => [
+        'benefit_type_id' => $this->benefitType->id,
+        'description' => 'Annual dependent benefit claim.',
+        'relationship' => 'wife',
+        'documents' => [
+            [
+                'name' => 'approved claim form',
+                'file' => UploadedFile::fake()->createWithContent('claim-form.pdf', '%PDF-1.4 claim form'),
+            ],
+            [
+                'name' => 'passport',
+                'file' => UploadedFile::fake()->createWithContent('passport.pdf', '%PDF-1.4 passport'),
+            ],
+        ],
+    ];
+
+    $this->withToken($this->token)
+        ->post('/api/v1/benefits/requests', $payload())
+        ->assertCreated();
+
+    $this->withToken($this->token)
+        ->post('/api/v1/benefits/requests', $payload())
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('benefit_type_id');
+
+    expect(BenefitRequest::query()->count())->toBe(1);
+});
+
+test('employee must satisfy previous claim document requirements before submitting again', function () {
+    BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $this->employee->id,
+        'request_date' => today()->subDay()->toDateString(),
+        'status' => 'completed',
+    ]);
+
+    $this->withToken($this->token)
+        ->post('/api/v1/benefits/requests', [
+            'benefit_type_id' => $this->benefitType->id,
+            'description' => 'Annual dependent benefit claim.',
+            'relationship' => 'wife',
+            'documents' => [
+                [
+                    'name' => 'approved claim form',
+                    'file' => UploadedFile::fake()->createWithContent('claim-form.pdf', '%PDF-1.4 claim form'),
+                ],
+                [
+                    'name' => 'passport',
+                    'file' => UploadedFile::fake()->createWithContent('passport.pdf', '%PDF-1.4 passport'),
+                ],
+            ],
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('benefit_type_id');
+});
+
+test('an expired previous claim form does not block a new claim when other documents are approved', function () {
+    $previousRequest = BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $this->employee->id,
+        'request_date' => today()->subDay()->toDateString(),
+        'status' => 'completed',
+    ]);
+
+    BenefitDocument::factory()->create([
+        'benefit_request_id' => $previousRequest->id,
+        'document_name' => 'approved claim form',
+        'document_file' => 'benefits/requests/'.$previousRequest->id.'/claim-form.pdf',
+        'status' => 'expired',
+        'expiry_date' => today()->subDay()->toDateString(),
+    ]);
+    BenefitDocument::factory()->create([
+        'benefit_request_id' => $previousRequest->id,
+        'document_name' => 'passport',
+        'document_file' => 'benefits/requests/'.$previousRequest->id.'/passport.pdf',
+        'status' => 'approved',
+    ]);
+
+    $this->withToken($this->token)
+        ->post('/api/v1/benefits/requests', [
+            'benefit_type_id' => $this->benefitType->id,
+            'description' => 'Annual dependent benefit claim.',
+            'relationship' => 'wife',
+            'documents' => [
+                [
+                    'name' => 'approved claim form',
+                    'file' => UploadedFile::fake()->createWithContent('claim-form.pdf', '%PDF-1.4 claim form'),
+                ],
+                [
+                    'name' => 'passport',
+                    'file' => UploadedFile::fake()->createWithContent('passport.pdf', '%PDF-1.4 passport'),
+                ],
+            ],
+        ])
+        ->assertCreated();
+});
+
+test('completed imported claims without attachments satisfy previous document requirements', function () {
+    BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $this->employee->id,
+        'request_date' => today()->subDay()->toDateString(),
+        'status' => 'completed',
+        'is_imported' => true,
+    ]);
+
+    $this->withToken($this->token)
+        ->post('/api/v1/benefits/requests', [
+            'benefit_type_id' => $this->benefitType->id,
+            'description' => 'Annual dependent benefit claim.',
+            'relationship' => 'wife',
+            'documents' => [
+                [
+                    'name' => 'approved claim form',
+                    'file' => UploadedFile::fake()->createWithContent('claim-form.pdf', '%PDF-1.4 claim form'),
+                ],
+                [
+                    'name' => 'passport',
+                    'file' => UploadedFile::fake()->createWithContent('passport.pdf', '%PDF-1.4 passport'),
+                ],
+            ],
+        ])
+        ->assertCreated();
+});
+
+test('employee cannot submit an unallowed relationship or omit a required document', function () {
+    $payload = [
+        'benefit_type_id' => $this->benefitType->id,
+        'description' => 'Annual dependent benefit claim.',
+        'relationship' => 'father',
+        'documents' => [
+            [
+                'name' => 'approved claim form',
+                'file' => UploadedFile::fake()->createWithContent('claim-form.pdf', '%PDF-1.4 claim form'),
+            ],
+            [
+                'name' => 'passport',
+                'file' => UploadedFile::fake()->createWithContent('passport.pdf', '%PDF-1.4 passport'),
+            ],
+        ],
+    ];
+
+    $this->withToken($this->token)
+        ->post('/api/v1/benefits/requests', $payload)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('relationship');
+
+    unset($payload['documents'][1]);
+
+    $this->withToken($this->token)
+        ->post('/api/v1/benefits/requests', $payload)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('documents');
+});
+
+test('approved claim form must be uploaded as a PDF', function () {
+    $png = base64_decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/rXcAAAAASUVORK5CYII=',
+        true,
+    );
+    if ($png === false) {
+        throw new RuntimeException('The test PNG fixture could not be decoded.');
+    }
+
+    $this->withToken($this->token)
+        ->post('/api/v1/benefits/requests', [
+            'benefit_type_id' => $this->benefitType->id,
+            'description' => 'Annual dependent benefit claim.',
+            'relationship' => 'wife',
+            'documents' => [
+                [
+                    'name' => 'approved claim form',
+                    'file' => UploadedFile::fake()->createWithContent('claim-form.png', $png),
+                ],
+                [
+                    'name' => 'passport',
+                    'file' => UploadedFile::fake()->createWithContent('passport.pdf', '%PDF-1.4 passport'),
+                ],
+            ],
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('documents');
+});
+
+test('employee cannot read another employees benefit request', function () {
+    $otherRequest = BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $this->employee->id + 1,
+    ]);
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/benefits/requests/'.$otherRequest->id)
+        ->assertNotFound();
+});
+
+test('benefits that fail marital status or annual claim count are not listed', function () {
+    $marriedOnlyBenefit = BenefitType::factory()->create([
+        'organisation_id' => $this->organisation->id,
+        'code' => 'BEN-MARRIED',
+        'marital_status' => 'married',
+    ]);
+
+    BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $this->employee->id,
+        'status' => 'completed',
+        'request_date' => today()->toDateString(),
+    ]);
+    BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $this->employee->id,
+        'status' => 'submitted',
+        'request_date' => today()->toDateString(),
+    ]);
+
+    $response = $this->withToken($this->token)->getJson('/api/v1/benefits');
+
+    $response->assertOk()
+        ->assertJsonMissing(['id' => $this->benefitType->id])
+        ->assertJsonMissing(['id' => $marriedOnlyBenefit->id]);
+});

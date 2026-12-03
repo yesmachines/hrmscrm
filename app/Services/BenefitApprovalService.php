@@ -1,0 +1,139 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\BenefitRequest;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+class BenefitApprovalService
+{
+    public function __construct(
+        private BenefitPdfWatermarkService $watermarkService,
+    ) {}
+
+    public function approve(
+        BenefitRequest $benefitRequest,
+        int $userId,
+        string $amount,
+        string $currency,
+        ?string $comments,
+    ): void {
+        $originalFilePath = null;
+        $watermarkedFilePath = null;
+
+        try {
+            DB::transaction(function () use (
+                $benefitRequest,
+                $userId,
+                $amount,
+                $currency,
+                $comments,
+                &$originalFilePath,
+                &$watermarkedFilePath,
+            ): void {
+                $lockedRequest = BenefitRequest::query()
+                    ->with(['benefitType', 'documents'])
+                    ->lockForUpdate()
+                    ->findOrFail($benefitRequest->id);
+
+                $this->assertSubmitted($lockedRequest);
+
+                $claimForm = $lockedRequest->documents->first(
+                    fn ($document): bool => strtolower(trim($document->document_name)) === 'approved claim form',
+                );
+                $claimFormIsRequired = collect($lockedRequest->benefitType->allowed_documents ?? [])
+                    ->contains(fn (string $name): bool => strtolower(trim($name)) === 'approved claim form');
+
+                if ($claimFormIsRequired && $claimForm === null) {
+                    throw ValidationException::withMessages([
+                        'documents' => ['The required approved claim form is missing.'],
+                    ]);
+                }
+
+                if ($claimForm !== null) {
+                    $originalFilePath = $claimForm->document_file;
+                    $watermarkedFilePath = $this->watermarkService->watermark($claimForm);
+                    $claimForm->update(['document_file' => $watermarkedFilePath]);
+                }
+
+                $lockedRequest->documents()->update(['status' => 'approved']);
+                $lockedRequest->update([
+                    'status' => 'approved',
+                    'amount' => $amount,
+                    'currency' => strtoupper($currency),
+                ]);
+                $lockedRequest->approvalStatuses()->create([
+                    'done_by' => $userId,
+                    'done_on' => now(),
+                    'comments' => $comments,
+                    'status' => 'approved',
+                ]);
+            });
+        } catch (Throwable $exception) {
+            if (
+                $watermarkedFilePath !== null
+                && ! Storage::disk('local')->delete($watermarkedFilePath)
+            ) {
+                Log::warning('Failed to remove a benefit claim PDF after approval rolled back.');
+            }
+
+            throw $exception;
+        }
+
+        if (
+            $originalFilePath !== null
+            && $watermarkedFilePath !== null
+            && ! Storage::disk('local')->delete($originalFilePath)
+        ) {
+            Log::warning('Failed to remove the original benefit claim PDF after approval.');
+        }
+    }
+
+    public function reject(BenefitRequest $benefitRequest, int $userId, string $comments): void
+    {
+        DB::transaction(function () use ($benefitRequest, $userId, $comments): void {
+            $lockedRequest = BenefitRequest::query()
+                ->lockForUpdate()
+                ->findOrFail($benefitRequest->id);
+
+            $this->assertSubmitted($lockedRequest);
+            $lockedRequest->update(['status' => 'rejected']);
+            $lockedRequest->approvalStatuses()->create([
+                'done_by' => $userId,
+                'done_on' => now(),
+                'comments' => $comments,
+                'status' => 'rejected',
+            ]);
+        });
+    }
+
+    public function complete(BenefitRequest $benefitRequest): void
+    {
+        DB::transaction(function () use ($benefitRequest): void {
+            $lockedRequest = BenefitRequest::query()
+                ->lockForUpdate()
+                ->findOrFail($benefitRequest->id);
+
+            if ($lockedRequest->status !== 'approved') {
+                throw ValidationException::withMessages([
+                    'status' => ['Only approved benefit requests can be marked completed.'],
+                ]);
+            }
+
+            $lockedRequest->update(['status' => 'completed']);
+        });
+    }
+
+    private function assertSubmitted(BenefitRequest $benefitRequest): void
+    {
+        if ($benefitRequest->status !== 'submitted') {
+            throw ValidationException::withMessages([
+                'status' => ['Only submitted benefit requests can be reviewed.'],
+            ]);
+        }
+    }
+}

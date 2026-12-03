@@ -287,6 +287,316 @@
                 ]
             }
         },
+        "/api/v1/benefits": {
+            "get": {
+                "tags": [
+                    "Benefits"
+                ],
+                "summary": "List benefits eligible for the authenticated employee",
+                "description": "Returns active benefits available to the employee based on their eligibility.",
+                "operationId": "75bb56aec73459976689723c44e555d5",
+                "responses": {
+                    "200": {
+                        "description": "Eligible benefits fetched successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "404": {
+                        "description": "Employee record not found"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/benefits/requests": {
+            "get": {
+                "tags": [
+                    "Benefits"
+                ],
+                "summary": "List the authenticated employee’s benefit requests",
+                "operationId": "82bb6b040f172c03c29193a7c9cad051",
+                "parameters": [
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "description": "Filter by request status.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "draft",
+                                "submitted",
+                                "approved",
+                                "rejected",
+                                "completed",
+                                "cancelled"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "description": "Number of requests per page (1–100, default 15).",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 15,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Pagination page number.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1,
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Benefit requests fetched successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "404": {
+                        "description": "Employee record not found"
+                    },
+                    "422": {
+                        "description": "Invalid query parameters"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Benefits"
+                ],
+                "summary": "Submit a benefit request",
+                "description": "Submit a claim with every document required by the selected benefit. The approved claim form, when required, must be a PDF.",
+                "operationId": "58e6d3e6c39ef163789289cfd05d7cb9",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "required": [
+                                    "benefit_type_id",
+                                    "description",
+                                    "documents"
+                                ],
+                                "properties": {
+                                    "benefit_type_id": {
+                                        "type": "integer",
+                                        "example": 1
+                                    },
+                                    "relationship": {
+                                        "description": "Required for dependent benefits; must be an allowed relationship.",
+                                        "type": "string",
+                                        "example": "wife"
+                                    },
+                                    "description": {
+                                        "type": "string",
+                                        "example": "Annual benefit claim."
+                                    },
+                                    "documents": {
+                                        "description": "Include all documents configured as required for the selected benefit.",
+                                        "type": "array",
+                                        "items": {
+                                            "required": [
+                                                "name",
+                                                "file"
+                                            ],
+                                            "properties": {
+                                                "name": {
+                                                    "description": "A document name configured for the selected benefit.",
+                                                    "type": "string",
+                                                    "example": "approved claim form"
+                                                },
+                                                "file": {
+                                                    "description": "PDF, JPG, JPEG, or PNG file up to 10 MB.",
+                                                    "type": "string",
+                                                    "format": "binary"
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "minItems": 1
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Benefit request submitted successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "404": {
+                        "description": "Employee record or benefit type not found"
+                    },
+                    "422": {
+                        "description": "Validation or eligibility requirements were not met"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/benefits/requests/{id}": {
+            "get": {
+                "tags": [
+                    "Benefits"
+                ],
+                "summary": "Get a benefit request",
+                "operationId": "7a13462d53679118ccdbba3a149968ab",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Benefit request ID.",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Benefit request fetched successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "404": {
+                        "description": "Benefit request not found"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/benefits/types/{benefitType}/claim-form": {
+            "get": {
+                "tags": [
+                    "Benefits"
+                ],
+                "summary": "Download an eligible benefit’s claim form",
+                "operationId": "15f22b58bd4c5ecbc0201663ff912b50",
+                "parameters": [
+                    {
+                        "name": "benefitType",
+                        "in": "path",
+                        "description": "Benefit type ID.",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Claim form downloaded successfully",
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "404": {
+                        "description": "Benefit is ineligible or its claim form is unavailable"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/benefits/requests/{benefitRequest}/documents/{benefitDocument}": {
+            "get": {
+                "tags": [
+                    "Benefits"
+                ],
+                "summary": "Download a document attached to the authenticated employee’s benefit request",
+                "operationId": "9fc81716fd05f60fe102406b836e6773",
+                "parameters": [
+                    {
+                        "name": "benefitRequest",
+                        "in": "path",
+                        "description": "Benefit request ID.",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "benefitDocument",
+                        "in": "path",
+                        "description": "Benefit document ID.",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Benefit document downloaded successfully",
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "404": {
+                        "description": "Benefit document not found or unavailable"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/v1/dashboard": {
             "get": {
                 "tags": [
@@ -1183,6 +1493,66 @@
                     },
                     "401": {
                         "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/leave-balances": {
+            "post": {
+                "tags": [
+                    "HR Leave Balance"
+                ],
+                "summary": "Add leave balance for an employee (HR only)",
+                "description": "Adds the given quantity to allocated and balance for the employee, leave type and year. Creates the balance row if it does not exist yet. If the leave type's policy (for the employee's organisation) has carry_forward_weeks configured, leave_validity is set automatically to now plus that many weeks.",
+                "operationId": "935401f30b9fabffbed5c441b02976d9",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "employee_id",
+                                    "leave_type_id",
+                                    "year",
+                                    "allocated"
+                                ],
+                                "properties": {
+                                    "employee_id": {
+                                        "type": "integer"
+                                    },
+                                    "leave_type_id": {
+                                        "type": "integer"
+                                    },
+                                    "year": {
+                                        "type": "integer",
+                                        "example": 2026
+                                    },
+                                    "allocated": {
+                                        "description": "Quantity to add",
+                                        "type": "number",
+                                        "format": "float",
+                                        "example": 2
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Leave balance added successfully"
+                    },
+                    "403": {
+                        "description": "HR role required"
+                    },
+                    "422": {
+                        "description": "Invalid request"
                     }
                 },
                 "security": [
@@ -2256,6 +2626,91 @@
                 ]
             }
         },
+        "/api/v1/rewards/achievers": {
+            "get": {
+                "tags": [
+                    "Rewards"
+                ],
+                "summary": "List achieved (approved/paid) rewards across all employees",
+                "description": "Get list of other employees' achieved rewards (approved/paid only), visible to all employees.",
+                "operationId": "47d8d6140d6c1e9705e64b2d63034c5a",
+                "parameters": [
+                    {
+                        "name": "category_id",
+                        "in": "query",
+                        "description": "Filter by category ID",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "year",
+                        "in": "query",
+                        "description": "Filter by submission year (e.g. 2026)",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 2026
+                        }
+                    },
+                    {
+                        "name": "month",
+                        "in": "query",
+                        "description": "Filter by submission month number 1-12",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 11
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "description": "Filter by achieved status (approved or paid). Defaults to both.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "approved",
+                                "paid"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "description": "Pagination page size (default 15)",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Page number",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Achievers list retrieved successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/v1/rewards": {
             "get": {
                 "tags": [
@@ -2476,6 +2931,26 @@
                         "required": false,
                         "schema": {
                             "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "year",
+                        "in": "query",
+                        "description": "Filter by submission year (e.g. 2026)",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 2026
+                        }
+                    },
+                    {
+                        "name": "month",
+                        "in": "query",
+                        "description": "Filter by submission month number 1-12",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 11
                         }
                     },
                     {
@@ -3793,6 +4268,10 @@
     },
     "tags": [
         {
+            "name": "Benefits",
+            "description": "Employee benefit eligibility, claims, and documents."
+        },
+        {
             "name": "Leave Management",
             "description": "Employee leave application and request APIs."
         },
@@ -3831,6 +4310,10 @@
         {
             "name": "Events",
             "description": "Events"
+        },
+        {
+            "name": "HR Leave Balance",
+            "description": "HR Leave Balance"
         },
         {
             "name": "Ideas",

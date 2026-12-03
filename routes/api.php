@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AssetController;
 use App\Http\Controllers\Api\V1\AssetDashboardController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\BenefitController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DepartmentController;
 use App\Http\Controllers\Api\V1\DocumentController;
@@ -28,6 +29,19 @@ Route::prefix('v1')->group(function () {
         Route::get('dashboard', [DashboardController::class, 'index'])->name('api.v1.dashboard');
         Route::get('me', [AuthController::class, 'me'])->name('api.v1.me');
         Route::post('logout', [AuthController::class, 'logout'])->name('api.v1.logout');
+
+        // Benefits Endpoints (Employee Mobile App)
+        Route::get('benefits', [BenefitController::class, 'index'])->name('api.v1.benefits.index');
+        Route::get('benefits/types/{benefitType}/claim-form', [BenefitController::class, 'claimForm'])
+            ->name('api.v1.benefits.types.claim-form');
+        Route::get('benefits/requests', [BenefitController::class, 'requests'])->name('api.v1.benefits.requests.index');
+        Route::post('benefits/requests', [BenefitController::class, 'store'])->name('api.v1.benefits.requests.store');
+        Route::get('benefits/requests/{id}', [BenefitController::class, 'show'])
+            ->whereNumber('id')
+            ->name('api.v1.benefits.requests.show');
+        Route::get('benefits/requests/{benefitRequest}/documents/{benefitDocument}', [BenefitController::class, 'downloadDocument'])
+            ->whereNumber(['benefitRequest', 'benefitDocument'])
+            ->name('api.v1.benefits.documents.download');
 
         // Departments Endpoints
         Route::get('departments', [DepartmentController::class, 'index'])->name('api.v1.departments.index');

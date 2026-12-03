@@ -1,0 +1,187 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\BenefitRequest;
+use App\Models\BenefitType;
+use App\Models\SalesCrm\Employee;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
+use Throwable;
+
+class BenefitRequestService
+{
+    public function __construct(
+        private BenefitEligibilityService $eligibilityService,
+    ) {}
+
+    public function submitFromRequest(
+        Request $request,
+        Employee $employee,
+        int $actorId,
+    ): BenefitRequest {
+        $benefitTypeId = $request->input('benefit_type_id');
+        if (! is_numeric($benefitTypeId)) {
+            throw ValidationException::withMessages([
+                'benefit_type_id' => ['Select a valid benefit type.'],
+            ]);
+        }
+
+        $benefitType = BenefitType::query()->find((int) $benefitTypeId);
+
+        if ($benefitType === null) {
+            throw ValidationException::withMessages([
+                'benefit_type_id' => ['The selected benefit type does not exist.'],
+            ]);
+        }
+
+        $allowedDocuments = $benefitType->allowed_documents ?? [];
+        $validated = $request->validate([
+            'benefit_type_id' => ['required', 'integer'],
+            'description' => ['required', 'string'],
+            'relationship' => [
+                $benefitType->applies_to === 'dependent' ? 'required' : 'nullable',
+                'string',
+                'max:100',
+            ],
+            'documents' => ['required', 'array', 'min:1'],
+            'documents.*.name' => [
+                'required',
+                'string',
+                'distinct:ignore_case',
+                Rule::in($allowedDocuments),
+            ],
+            'documents.*.file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
+        ]);
+
+        /** @var list<array{name: string, file: UploadedFile}> $documents */
+        $documents = $validated['documents'];
+
+        foreach ($documents as $document) {
+            if (
+                strtolower(trim($document['name'])) === 'approved claim form'
+                && strtolower((string) $document['file']->guessExtension()) !== 'pdf'
+            ) {
+                throw ValidationException::withMessages([
+                    'documents' => ['The approved claim form must be uploaded as a PDF.'],
+                ]);
+            }
+        }
+
+        $submittedDocumentNames = collect($documents)
+            ->pluck('name')
+            ->map(fn (string $name): string => strtolower(trim($name)));
+        $requiredDocumentNames = collect($allowedDocuments)
+            ->map(fn (string $name): string => strtolower(trim($name)));
+        $missingDocumentNames = $requiredDocumentNames->diff($submittedDocumentNames);
+
+        if ($missingDocumentNames->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'documents' => ['Upload every required document for this benefit.'],
+            ]);
+        }
+
+        return $this->submit(
+            $employee,
+            $benefitType,
+            $actorId,
+            $validated['description'],
+            $validated['relationship'] ?? null,
+            $documents,
+        );
+    }
+
+    /**
+     * @param  list<array{name: string, file: UploadedFile}>  $documents
+     */
+    public function submit(
+        Employee $employee,
+        BenefitType $benefitType,
+        int $userId,
+        string $description,
+        ?string $relationship,
+        array $documents,
+    ): BenefitRequest {
+        $storedPaths = [];
+
+        try {
+            return DB::transaction(function () use (
+                $employee,
+                $benefitType,
+                $userId,
+                $description,
+                $relationship,
+                $documents,
+                &$storedPaths,
+            ): BenefitRequest {
+                $lockedBenefitType = BenefitType::query()
+                    ->lockForUpdate()
+                    ->findOrFail($benefitType->id);
+
+                $this->eligibilityService->assertCanApply(
+                    $employee,
+                    $lockedBenefitType,
+                    $relationship,
+                );
+
+                $benefitRequest = BenefitRequest::query()->create([
+                    'benefit_type_id' => $lockedBenefitType->id,
+                    'employee_id' => $employee->id,
+                    'request_no' => 'BEN-'.today()->format('Y').'-'.Str::upper(Str::random(12)),
+                    'request_date' => today()->toDateString(),
+                    'remarks' => $description,
+                    'status' => 'submitted',
+                    'amount' => null,
+                    'currency' => null,
+                    'relationship' => $relationship,
+                ]);
+
+                foreach ($documents as $document) {
+                    $filePath = $document['file']->store(
+                        'benefits/requests/'.$benefitRequest->id,
+                        'local',
+                    );
+
+                    if (! is_string($filePath) || $filePath === '') {
+                        throw new RuntimeException('Failed to store a benefit request document.');
+                    }
+
+                    $storedPaths[] = $filePath;
+                    $isClaimForm = strtolower(trim($document['name'])) === 'approved claim form';
+
+                    $benefitRequest->documents()->create([
+                        'document_name' => trim($document['name']),
+                        'document_file' => $filePath,
+                        'status' => 'submitted',
+                        'expiry_date' => $isClaimForm ? today()->endOfYear()->toDateString() : null,
+                    ]);
+                }
+
+                $benefitRequest->approvalStatuses()->create([
+                    'done_by' => $userId,
+                    'done_on' => now(),
+                    'comments' => null,
+                    'status' => 'submitted',
+                ]);
+
+                return $benefitRequest->load([
+                    'benefitType',
+                    'documents',
+                    'approvalStatuses.doneByUser:id,name',
+                ]);
+            });
+        } catch (Throwable $exception) {
+            if ($storedPaths !== []) {
+                Storage::disk('local')->delete($storedPaths);
+            }
+
+            throw $exception;
+        }
+    }
+}

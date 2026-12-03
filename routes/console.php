@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('events:sync-system')->dailyAt('00:05');
+Schedule::command('benefits:expire-claim-forms')->dailyAt('00:10');

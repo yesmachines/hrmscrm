@@ -5,6 +5,7 @@ namespace App;
 use OpenApi\Attributes as OA;
 
 #[OA\OpenApi(tags: [
+    new OA\Tag(name: 'Benefits', description: 'Employee benefit eligibility, claims, and documents.'),
     new OA\Tag(name: 'Leave Management', description: 'Employee leave application and request APIs.'),
     new OA\Tag(name: 'HR Leave', description: 'HR leave application, listing, and decision APIs.'),
 ])]

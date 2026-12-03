@@ -1,0 +1,428 @@
+<?php
+
+namespace App\Http\Controllers\Benefits;
+
+use App\Http\Controllers\Controller;
+use App\Models\BenefitApprovalStatus;
+use App\Models\BenefitDocument;
+use App\Models\BenefitRequest;
+use App\Models\BenefitType;
+use App\Models\SalesCrm\Employee;
+use App\Models\SalesCrm\User as SalesCrmUser;
+use App\Services\BenefitApprovalService;
+use App\Services\BenefitEligibilityService;
+use App\Services\BenefitRequestImportService;
+use App\Services\BenefitRequestService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class BenefitRequestController extends Controller
+{
+    public function create(
+        Request $request,
+        BenefitEligibilityService $eligibilityService,
+    ): Response {
+        $validated = $request->validate([
+            'employee_id' => ['nullable', 'integer', 'exists:salescrm.employees,id'],
+        ]);
+
+        $selectedEmployeeId = isset($validated['employee_id'])
+            ? (int) $validated['employee_id']
+            : null;
+        $selectedEmployee = null;
+        $benefitTypes = [];
+
+        if ($selectedEmployeeId !== null) {
+            $selectedEmployee = Employee::query()
+                ->where('status', 1)
+                ->find($selectedEmployeeId);
+
+            if ($selectedEmployee === null) {
+                throw ValidationException::withMessages([
+                    'employee_id' => ['Select an active employee.'],
+                ]);
+            }
+
+            $benefitTypes = $eligibilityService->eligibleTypesFor($selectedEmployee)
+                ->map(fn (BenefitType $benefitType): array => [
+                    'id' => $benefitType->id,
+                    'name' => $benefitType->name,
+                    'code' => $benefitType->code,
+                    'applies_to' => $benefitType->applies_to,
+                    'allowed_relationships' => $benefitType->allowed_relationships ?? [],
+                    'allowed_documents' => $benefitType->allowed_documents ?? [],
+                    'claim_form_url' => $benefitType->claim_form_file === null
+                        ? null
+                        : route('benefit-types.claim-form', $benefitType),
+                ])
+                ->all();
+        }
+
+        $employees = Employee::query()
+            ->with('user:id,name')
+            ->where('status', 1)
+            ->orderBy('id')
+            ->get(['id', 'user_id', 'emp_num', 'employee_code'])
+            ->map(function (Employee $employee): array {
+                $user = $employee->getRelation('user');
+
+                return [
+                    'id' => $employee->id,
+                    'name' => $user instanceof SalesCrmUser ? $user->name : 'Employee',
+                    'code' => $employee->employee_code ?? $employee->emp_num,
+                ];
+            })
+            ->all();
+
+        return Inertia::render('benefits/requests/create', [
+            'employees' => $employees,
+            'selectedEmployeeId' => $selectedEmployeeId,
+            'benefitTypes' => $benefitTypes,
+        ]);
+    }
+
+    public function import(): Response
+    {
+        return Inertia::render('benefits/requests/import');
+    }
+
+    public function downloadImportTemplate(
+        Request $request,
+        BenefitRequestImportService $importService,
+    ): HttpResponse {
+        $format = strtolower((string) $request->query('format', 'xls'));
+
+        if ($format === 'csv') {
+            return response($importService->generateTemplateCsv(), 200, [
+                'Content-Type' => 'text/csv; charset=UTF-8',
+                'Content-Disposition' => 'attachment; filename="benefit_requests_import_template.csv"',
+            ]);
+        }
+
+        abort_unless($format === 'xls', 404);
+
+        return response($importService->generateTemplateExcel(), 200, [
+            'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="benefit_requests_import_template.xls"',
+        ]);
+    }
+
+    public function storeImport(
+        Request $request,
+        BenefitRequestImportService $importService,
+    ): RedirectResponse {
+        $request->validate([
+            'file' => [
+                'required',
+                'file',
+                'mimes:csv,txt,xls,xml',
+                'extensions:csv,txt,xls',
+                'max:5120',
+            ],
+        ]);
+
+        $file = $request->file('file');
+
+        if (! $file instanceof UploadedFile) {
+            throw ValidationException::withMessages([
+                'file' => 'Choose a CSV or XLS file to import.',
+            ]);
+        }
+
+        $importedCount = $importService->importFile($file, $this->actorId($request));
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => "Successfully imported {$importedCount} benefit requests.",
+        ]);
+
+        return to_route('benefit-requests.index');
+    }
+
+    public function index(Request $request): Response
+    {
+        $filters = $request->validate([
+            'status' => [
+                'nullable',
+                Rule::in(['submitted', 'approved', 'rejected', 'completed', 'cancelled']),
+            ],
+            'search' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $requests = BenefitRequest::query()
+            ->with([
+                'benefitType:id,name,code',
+                'employee:id,user_id,emp_num,employee_code',
+                'employee.user:id,name',
+            ])
+            ->when(
+                isset($filters['status']),
+                fn ($query) => $query->where('status', $filters['status']),
+            )
+            ->when(
+                filled($filters['search'] ?? null),
+                function ($query) use ($filters): void {
+                    $search = trim((string) $filters['search']);
+                    $employeeIds = Employee::query()
+                        ->where(function (Builder $employeeQuery) use ($search): void {
+                            $employeeQuery->where('emp_num', 'like', "%{$search}%")
+                                ->orWhere('employee_code', 'like', "%{$search}%")
+                                ->orWhereHas('user', fn (Builder $userQuery) => $userQuery->where('name', 'like', "%{$search}%"));
+                        })
+                        ->pluck('id');
+
+                    $query->where(function (Builder $query) use ($search, $employeeIds): void {
+                        $query->where('request_no', 'like', "%{$search}%")
+                            ->orWhereHas('benefitType', function (Builder $benefitTypeQuery) use ($search): void {
+                                $benefitTypeQuery->where('name', 'like', "%{$search}%")
+                                    ->orWhere('code', 'like', "%{$search}%");
+                            })
+                            ->orWhereIn('employee_id', $employeeIds);
+                    });
+                },
+            )
+            ->orderByDesc('request_date')
+            ->orderByDesc('id')
+            ->paginate(15)
+            ->withQueryString()
+            ->through(function (BenefitRequest $benefitRequest): array {
+                $employee = $this->employeeDetails($benefitRequest);
+
+                return [
+                    'id' => $benefitRequest->id,
+                    'request_no' => $benefitRequest->request_no,
+                    'request_date' => $benefitRequest->request_date->toDateString(),
+                    'status' => $benefitRequest->status,
+                    'amount' => $benefitRequest->amount,
+                    'currency' => $benefitRequest->currency,
+                    'is_imported' => $benefitRequest->is_imported,
+                    'benefit_type' => [
+                        'name' => $benefitRequest->benefitType?->name,
+                        'code' => $benefitRequest->benefitType?->code,
+                    ],
+                    'employee' => [
+                        'name' => $employee['name'],
+                        'code' => $employee['code'],
+                    ],
+                ];
+            });
+
+        return Inertia::render('benefits/requests/index', [
+            'requests' => $requests,
+            'filters' => [
+                'status' => $filters['status'] ?? '',
+                'search' => $filters['search'] ?? '',
+            ],
+        ]);
+    }
+
+    public function store(
+        Request $request,
+        BenefitRequestService $benefitRequestService,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'employee_id' => ['required', 'integer', 'exists:salescrm.employees,id'],
+        ]);
+        $employee = Employee::query()
+            ->where('status', 1)
+            ->find((int) $validated['employee_id']);
+
+        if ($employee === null) {
+            throw ValidationException::withMessages([
+                'employee_id' => ['Select an active employee.'],
+            ]);
+        }
+
+        $benefitRequest = $benefitRequestService->submitFromRequest(
+            $request,
+            $employee,
+            $this->actorId($request),
+        );
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => __('Benefit request submitted on behalf of employee.'),
+        ]);
+
+        return to_route('benefit-requests.show', $benefitRequest);
+    }
+
+    public function show(BenefitRequest $benefit_request): Response
+    {
+        $benefit_request->load([
+            'benefitType:id,name,code',
+            'employee:id,user_id,emp_num,employee_code,designation',
+            'employee.user:id,name,email',
+            'importedByUser:id,name',
+            'documents',
+            'approvalStatuses.doneByUser:id,name',
+        ]);
+
+        return Inertia::render('benefits/requests/show', [
+            'benefitRequest' => [
+                'id' => $benefit_request->id,
+                'request_no' => $benefit_request->request_no,
+                'request_date' => $benefit_request->request_date->toDateString(),
+                'remarks' => $benefit_request->remarks,
+                'status' => $benefit_request->status,
+                'amount' => $benefit_request->amount,
+                'currency' => $benefit_request->currency,
+                'relationship' => $benefit_request->relationship,
+                'is_imported' => $benefit_request->is_imported,
+                'imported_by' => $benefit_request->importedByUser?->name,
+                'benefit_type' => [
+                    'name' => $benefit_request->benefitType?->name,
+                    'code' => $benefit_request->benefitType?->code,
+                ],
+                'employee' => $this->employeeDetails($benefit_request),
+                'documents' => $benefit_request->documents->map(fn (BenefitDocument $document): array => [
+                    'id' => $document->id,
+                    'name' => $document->document_name,
+                    'status' => $document->status,
+                    'expiry_date' => $document->expiry_date?->toDateString(),
+                    'download_url' => route('benefit-requests.documents.download', [
+                        'benefit_request' => $benefit_request->id,
+                        'benefit_document' => $document->id,
+                    ]),
+                ])->all(),
+                'history' => $benefit_request->approvalStatuses->map(fn ($status): array => [
+                    'status' => $status->status,
+                    'comments' => $status->comments,
+                    'done_on' => $status->done_on->toDateTimeString(),
+                    'done_by' => $this->reviewerName($status),
+                ])->all(),
+            ],
+        ]);
+    }
+
+    public function approve(
+        Request $request,
+        BenefitRequest $benefit_request,
+        BenefitApprovalService $approvalService,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'amount' => ['required', 'numeric', 'gt:0', 'decimal:0,2', 'max:9999999999.99'],
+            'currency' => ['required', 'string', 'size:3', 'alpha'],
+            'comments' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $approvalService->approve(
+            $benefit_request,
+            $this->actorId($request),
+            (string) $validated['amount'],
+            $validated['currency'],
+            $validated['comments'] ?? null,
+        );
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => __('Benefit request approved.'),
+        ]);
+
+        return to_route('benefit-requests.show', $benefit_request);
+    }
+
+    public function reject(
+        Request $request,
+        BenefitRequest $benefit_request,
+        BenefitApprovalService $approvalService,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'comments' => ['required', 'string', 'max:2000'],
+        ]);
+
+        $approvalService->reject(
+            $benefit_request,
+            $this->actorId($request),
+            $validated['comments'],
+        );
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => __('Benefit request rejected.'),
+        ]);
+
+        return to_route('benefit-requests.show', $benefit_request);
+    }
+
+    public function complete(
+        BenefitRequest $benefit_request,
+        BenefitApprovalService $approvalService,
+    ): RedirectResponse {
+        $approvalService->complete($benefit_request);
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => __('Benefit request marked completed.'),
+        ]);
+
+        return to_route('benefit-requests.show', $benefit_request);
+    }
+
+    public function downloadDocument(
+        int $benefit_request,
+        int $benefit_document,
+    ): StreamedResponse {
+        $document = BenefitDocument::query()
+            ->where('benefit_request_id', $benefit_request)
+            ->findOrFail($benefit_document);
+
+        abort_unless(Storage::disk('local')->exists($document->document_file), 404);
+
+        return Storage::disk('local')->download(
+            $document->document_file,
+            basename($document->document_file),
+        );
+    }
+
+    private function actorId(Request $request): int
+    {
+        $user = $request->user();
+
+        abort_unless($user !== null, 401);
+
+        return (int) $user->getAuthIdentifier();
+    }
+
+    /**
+     * @return array{name: string, code: string|null, designation: string|null, email: string|null}
+     */
+    private function employeeDetails(BenefitRequest $benefitRequest): array
+    {
+        $employee = $benefitRequest->getRelation('employee');
+
+        if (! $employee instanceof Employee) {
+            return [
+                'name' => 'Employee',
+                'code' => null,
+                'designation' => null,
+                'email' => null,
+            ];
+        }
+
+        $user = $employee->getRelation('user');
+
+        return [
+            'name' => $user instanceof SalesCrmUser ? $user->name : 'Employee',
+            'code' => $employee->employee_code ?? $employee->emp_num,
+            'designation' => $employee->designation,
+            'email' => $user instanceof SalesCrmUser ? $user->email : null,
+        ];
+    }
+
+    private function reviewerName(BenefitApprovalStatus $approvalStatus): string
+    {
+        $user = $approvalStatus->getRelation('doneByUser');
+
+        return $user instanceof SalesCrmUser ? $user->name : 'HR';
+    }
+}

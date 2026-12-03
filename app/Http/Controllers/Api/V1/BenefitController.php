@@ -1,0 +1,379 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Models\BenefitDocument;
+use App\Models\BenefitRequest;
+use App\Models\BenefitType;
+use App\Models\SalesCrm\Employee;
+use App\Services\BenefitEligibilityService;
+use App\Services\BenefitRequestService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use OpenApi\Attributes as OA;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class BenefitController extends Controller
+{
+    #[OA\Get(
+        path: '/api/v1/benefits',
+        summary: 'List benefits eligible for the authenticated employee',
+        description: 'Returns active benefits available to the employee based on their eligibility.',
+        security: [['sanctum' => []]],
+        tags: ['Benefits'],
+        responses: [
+            new OA\Response(response: 200, description: 'Eligible benefits fetched successfully'),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+            new OA\Response(response: 404, description: 'Employee record not found'),
+        ]
+    )]
+    public function index(Request $request, BenefitEligibilityService $eligibilityService): JsonResponse
+    {
+        $employee = $this->employeeFor($request);
+
+        if ($employee instanceof JsonResponse) {
+            return $employee;
+        }
+
+        return $this->successResponse(
+            $eligibilityService->eligibleTypesFor($employee),
+            'Eligible benefits fetched successfully.',
+        );
+    }
+
+    #[OA\Get(
+        path: '/api/v1/benefits/requests',
+        summary: 'List the authenticated employee’s benefit requests',
+        security: [['sanctum' => []]],
+        tags: ['Benefits'],
+        parameters: [
+            new OA\Parameter(
+                name: 'status',
+                in: 'query',
+                description: 'Filter by request status.',
+                required: false,
+                schema: new OA\Schema(
+                    type: 'string',
+                    enum: ['draft', 'submitted', 'approved', 'rejected', 'completed', 'cancelled'],
+                ),
+            ),
+            new OA\Parameter(
+                name: 'per_page',
+                in: 'query',
+                description: 'Number of requests per page (1–100, default 15).',
+                required: false,
+                schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 100, default: 15),
+            ),
+            new OA\Parameter(
+                name: 'page',
+                in: 'query',
+                description: 'Pagination page number.',
+                required: false,
+                schema: new OA\Schema(type: 'integer', minimum: 1, default: 1),
+            ),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Benefit requests fetched successfully'),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+            new OA\Response(response: 404, description: 'Employee record not found'),
+            new OA\Response(response: 422, description: 'Invalid query parameters'),
+        ]
+    )]
+    public function requests(Request $request): JsonResponse
+    {
+        $employee = $this->employeeFor($request);
+
+        if ($employee instanceof JsonResponse) {
+            return $employee;
+        }
+
+        $validated = $request->validate([
+            'status' => ['nullable', Rule::in(['draft', 'submitted', 'approved', 'rejected', 'completed', 'cancelled'])],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        $query = BenefitRequest::query()
+            ->with([
+                'benefitType:id,name,code,applies_to',
+                'documents',
+                'approvalStatuses.doneByUser:id,name',
+            ])
+            ->where('employee_id', $employee->id)
+            ->orderByDesc('request_date')
+            ->orderByDesc('id');
+
+        if (isset($validated['status'])) {
+            $query->where('status', $validated['status']);
+        }
+
+        return $this->successPaginatedResponse(
+            $query->paginate((int) ($validated['per_page'] ?? 15)),
+            'requests',
+            'Benefit requests fetched successfully.',
+        );
+    }
+
+    #[OA\Post(
+        path: '/api/v1/benefits/requests',
+        summary: 'Submit a benefit request',
+        description: 'Submit a claim with every document required by the selected benefit. The approved claim form, when required, must be a PDF.',
+        security: [['sanctum' => []]],
+        tags: ['Benefits'],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\MediaType(
+                mediaType: 'multipart/form-data',
+                schema: new OA\Schema(
+                    required: ['benefit_type_id', 'description', 'documents'],
+                    properties: [
+                        new OA\Property(property: 'benefit_type_id', type: 'integer', example: 1),
+                        new OA\Property(
+                            property: 'relationship',
+                            type: 'string',
+                            description: 'Required for dependent benefits; must be an allowed relationship.',
+                            example: 'wife',
+                        ),
+                        new OA\Property(property: 'description', type: 'string', example: 'Annual benefit claim.'),
+                        new OA\Property(
+                            property: 'documents',
+                            type: 'array',
+                            minItems: 1,
+                            description: 'Include all documents configured as required for the selected benefit.',
+                            items: new OA\Items(
+                                type: 'object',
+                                required: ['name', 'file'],
+                                properties: [
+                                    new OA\Property(
+                                        property: 'name',
+                                        type: 'string',
+                                        description: 'A document name configured for the selected benefit.',
+                                        example: 'approved claim form',
+                                    ),
+                                    new OA\Property(
+                                        property: 'file',
+                                        type: 'string',
+                                        format: 'binary',
+                                        description: 'PDF, JPG, JPEG, or PNG file up to 10 MB.',
+                                    ),
+                                ],
+                            ),
+                        ),
+                    ],
+                ),
+            ),
+        ),
+        responses: [
+            new OA\Response(response: 201, description: 'Benefit request submitted successfully'),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+            new OA\Response(response: 404, description: 'Employee record or benefit type not found'),
+            new OA\Response(response: 422, description: 'Validation or eligibility requirements were not met'),
+        ]
+    )]
+    public function store(
+        Request $request,
+        BenefitRequestService $benefitRequestService,
+    ): JsonResponse {
+        $employee = $this->employeeFor($request);
+
+        if ($employee instanceof JsonResponse) {
+            return $employee;
+        }
+
+        $benefitRequest = $benefitRequestService->submitFromRequest(
+            $request,
+            $employee,
+            (int) $request->user()->getAuthIdentifier(),
+        );
+
+        return $this->successResponse([
+            'request' => $benefitRequest,
+        ], 'Benefit request submitted successfully.', 201);
+    }
+
+    #[OA\Get(
+        path: '/api/v1/benefits/requests/{id}',
+        summary: 'Get a benefit request',
+        security: [['sanctum' => []]],
+        tags: ['Benefits'],
+        parameters: [
+            new OA\Parameter(
+                name: 'id',
+                in: 'path',
+                description: 'Benefit request ID.',
+                required: true,
+                schema: new OA\Schema(type: 'integer'),
+            ),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Benefit request fetched successfully'),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+            new OA\Response(response: 404, description: 'Benefit request not found'),
+        ]
+    )]
+    public function show(Request $request, int $id): JsonResponse
+    {
+        $employee = $this->employeeFor($request);
+
+        if ($employee instanceof JsonResponse) {
+            return $employee;
+        }
+
+        $benefitRequest = BenefitRequest::query()
+            ->with([
+                'benefitType:id,name,code,applies_to',
+                'documents',
+                'approvalStatuses.doneByUser:id,name',
+            ])
+            ->where('employee_id', $employee->id)
+            ->find($id);
+
+        if ($benefitRequest === null) {
+            return $this->errorResponse('Benefit request not found.', 404);
+        }
+
+        return $this->successResponse([
+            'request' => $benefitRequest,
+        ], 'Benefit request fetched successfully.');
+    }
+
+    #[OA\Get(
+        path: '/api/v1/benefits/types/{benefitType}/claim-form',
+        summary: 'Download an eligible benefit’s claim form',
+        security: [['sanctum' => []]],
+        tags: ['Benefits'],
+        parameters: [
+            new OA\Parameter(
+                name: 'benefitType',
+                in: 'path',
+                description: 'Benefit type ID.',
+                required: true,
+                schema: new OA\Schema(type: 'integer'),
+            ),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Claim form downloaded successfully',
+                content: new OA\MediaType(
+                    mediaType: 'application/octet-stream',
+                    schema: new OA\Schema(type: 'string', format: 'binary'),
+                ),
+            ),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+            new OA\Response(response: 404, description: 'Benefit is ineligible or its claim form is unavailable'),
+        ]
+    )]
+    public function claimForm(
+        Request $request,
+        BenefitType $benefitType,
+        BenefitEligibilityService $eligibilityService,
+    ): StreamedResponse|JsonResponse {
+        $employee = $this->employeeFor($request);
+
+        if ($employee instanceof JsonResponse) {
+            return $employee;
+        }
+
+        $eligibleType = $eligibilityService->eligibleTypesFor($employee)
+            ->firstWhere('id', $benefitType->id);
+
+        if ($eligibleType === null || $benefitType->claim_form_file === null) {
+            return $this->errorResponse('Claim form not found.', 404);
+        }
+
+        if (! Storage::disk('local')->exists($benefitType->claim_form_file)) {
+            return $this->errorResponse('Claim form file is not available.', 404);
+        }
+
+        return Storage::disk('local')->download(
+            $benefitType->claim_form_file,
+            basename($benefitType->claim_form_file),
+        );
+    }
+
+    #[OA\Get(
+        path: '/api/v1/benefits/requests/{benefitRequest}/documents/{benefitDocument}',
+        summary: 'Download a document attached to the authenticated employee’s benefit request',
+        security: [['sanctum' => []]],
+        tags: ['Benefits'],
+        parameters: [
+            new OA\Parameter(
+                name: 'benefitRequest',
+                in: 'path',
+                description: 'Benefit request ID.',
+                required: true,
+                schema: new OA\Schema(type: 'integer'),
+            ),
+            new OA\Parameter(
+                name: 'benefitDocument',
+                in: 'path',
+                description: 'Benefit document ID.',
+                required: true,
+                schema: new OA\Schema(type: 'integer'),
+            ),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Benefit document downloaded successfully',
+                content: new OA\MediaType(
+                    mediaType: 'application/octet-stream',
+                    schema: new OA\Schema(type: 'string', format: 'binary'),
+                ),
+            ),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+            new OA\Response(response: 404, description: 'Benefit document not found or unavailable'),
+        ]
+    )]
+    public function downloadDocument(
+        Request $request,
+        int $benefitRequest,
+        int $benefitDocument,
+    ): StreamedResponse|JsonResponse {
+        $employee = $this->employeeFor($request);
+
+        if ($employee instanceof JsonResponse) {
+            return $employee;
+        }
+
+        $document = BenefitDocument::query()
+            ->where('benefit_request_id', $benefitRequest)
+            ->whereHas('benefitRequest', fn ($query) => $query->where('employee_id', $employee->id))
+            ->find($benefitDocument);
+
+        if ($document === null) {
+            return $this->errorResponse('Benefit document not found.', 404);
+        }
+
+        if (! Storage::disk('local')->exists($document->document_file)) {
+            return $this->errorResponse('Benefit document file is not available.', 404);
+        }
+
+        return Storage::disk('local')->download(
+            $document->document_file,
+            basename($document->document_file),
+        );
+    }
+
+    private function employeeFor(Request $request): Employee|JsonResponse
+    {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->errorResponse('Unauthenticated.', 401);
+        }
+
+        $employee = Employee::query()
+            ->where('user_id', $user->getAuthIdentifier())
+            ->first();
+
+        if ($employee === null) {
+            return $this->errorResponse('Employee record not found.', 404);
+        }
+
+        return $employee;
+    }
+}
