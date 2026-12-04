@@ -55,7 +55,7 @@ test('api login returns a sanctum token for valid credentials', function () {
     expect(PersonalAccessToken::query()->where('tokenable_id', $user->id)->count())->toBe(1);
 });
 
-test('api login accepts any common format of the stored mobile number', function (string $storedPhone, string $loginPhone) {
+test('api login matches the stored phone number across common formats', function (string $storedPhone, string $loginPhone) {
     $user = SalesCrmUser::query()->create([
         'name' => 'Mobile User',
         'email' => 'mobile.user@example.com',
@@ -80,6 +80,7 @@ test('api login accepts any common format of the stored mobile number', function
     'local stored, international entered' => ['0542791582', '+971 54 279 1582'],
     'spaced stored, local entered' => ['+971 56 538 8501', '0565388501'],
     'no prefix stored, 971 entered' => ['507438990', '971507438990'],
+    'matching 971 number with an unrecognised UAE prefix' => ['971858585858', '+971 85 8585 858'],
 ]);
 
 test('api login rejects invalid credentials', function () {
@@ -105,7 +106,7 @@ test('api login rejects invalid credentials', function () {
         ->assertJsonValidationErrors(['phone']);
 });
 
-test('api login rejects unknown, invalid, and shared mobile numbers', function () {
+test('api login rejects unknown and shared mobile numbers', function () {
     foreach (['EMP-SHARED-1', 'EMP-SHARED-2'] as $empNum) {
         $user = SalesCrmUser::query()->create([
             'name' => $empNum,

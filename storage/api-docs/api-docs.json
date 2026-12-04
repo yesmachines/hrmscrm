@@ -133,7 +133,7 @@
                     "Authentication"
                 ],
                 "summary": "Employee login with mobile number",
-                "description": "Log in with the UAE mobile number stored on the employee record. Accepted formats include 0542791582, 542791582, 971542791582, and +971542791582.",
+                "description": "Log in with the phone number stored on the employee record. Punctuation is ignored, and common UAE local and international formats are also recognized.",
                 "operationId": "bae68d1c55329ecb6e41f48285840c8f",
                 "requestBody": {
                     "required": true,

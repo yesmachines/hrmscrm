@@ -23,7 +23,7 @@ class AuthController extends Controller
     #[OA\Post(
         path: '/api/v1/login',
         summary: 'Employee login with mobile number',
-        description: 'Log in with the UAE mobile number stored on the employee record. Accepted formats include 0542791582, 542791582, 971542791582, and +971542791582.',
+        description: 'Log in with the phone number stored on the employee record. Punctuation is ignored, and common UAE local and international formats are also recognized.',
         tags: ['Authentication'],
         requestBody: new OA\RequestBody(
             required: true,
@@ -107,25 +107,34 @@ class AuthController extends Controller
     }
 
     /**
-     * Find the single employee whose stored phone matches the given UAE mobile number.
-     * Unrecognised or ambiguous (shared) numbers return null.
+     * Find the single employee matching the supplied phone number.
+     * Ambiguous (shared) numbers return null.
      */
     private function employeeForPhone(string $phone): ?Employee
     {
-        $normalized = UaeMobileNumber::normalize($phone);
+        $phoneDigits = preg_replace('/\D/', '', $phone) ?? '';
 
-        if ($normalized === null) {
+        if ($phoneDigits === '') {
             return null;
         }
 
+        $normalizedPhone = UaeMobileNumber::normalize($phone);
         $strippedPhone = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '(', ''), ')', ''), '+', '')";
 
         $matches = Employee::query()
             ->with('user')
             ->whereNotNull('phone')
-            ->whereRaw("RIGHT({$strippedPhone}, 9) = ?", [substr($normalized, -9)])
+            ->whereRaw("RIGHT({$strippedPhone}, 9) = ?", [substr($phoneDigits, -9)])
             ->get()
-            ->filter(fn (Employee $employee): bool => UaeMobileNumber::normalize($employee->phone) === $normalized);
+            ->filter(function (Employee $employee) use ($phoneDigits, $normalizedPhone): bool {
+                $employeeDigits = preg_replace('/\D/', '', (string) $employee->phone) ?? '';
+
+                return $employeeDigits === $phoneDigits
+                    || (
+                        $normalizedPhone !== null
+                        && UaeMobileNumber::normalize($employee->phone) === $normalizedPhone
+                    );
+            });
 
         return $matches->count() === 1 ? $matches->first() : null;
     }
