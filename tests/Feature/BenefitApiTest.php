@@ -93,6 +93,41 @@ test('employee can list eligible benefits and submit a request with all required
     Storage::disk('local')->assertExists($passport->document_file);
 });
 
+test('documents without names are matched in order to the required documents', function () {
+    $this->withToken($this->token)
+        ->post('/api/v1/benefits/requests', [
+            'benefit_type_id' => $this->benefitType->id,
+            'description' => 'Annual dependent benefit claim.',
+            'relationship' => 'wife',
+            'documents' => [
+                ['file' => UploadedFile::fake()->createWithContent('claim-form.pdf', '%PDF-1.4 claim form')],
+                ['file' => UploadedFile::fake()->createWithContent('passport.pdf', '%PDF-1.4 passport')],
+            ],
+        ])
+        ->assertCreated();
+
+    $documents = BenefitRequest::query()->firstOrFail()->documents;
+
+    expect($documents->pluck('document_name')->all())->toBe(['approved claim form', 'passport'])
+        ->and($documents->firstWhere('document_name', 'approved claim form')->expiry_date)->not->toBeNull();
+});
+
+test('unnamed documents beyond the required documents are rejected', function () {
+    $this->withToken($this->token)
+        ->post('/api/v1/benefits/requests', [
+            'benefit_type_id' => $this->benefitType->id,
+            'description' => 'Annual dependent benefit claim.',
+            'relationship' => 'wife',
+            'documents' => [
+                ['file' => UploadedFile::fake()->createWithContent('claim-form.pdf', '%PDF-1.4 claim form')],
+                ['file' => UploadedFile::fake()->createWithContent('passport.pdf', '%PDF-1.4 passport')],
+                ['file' => UploadedFile::fake()->createWithContent('extra.pdf', '%PDF-1.4 extra')],
+            ],
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('documents.2.name');
+});
+
 test('employee cannot submit a duplicate benefit request on the same day', function () {
     $payload = fn (): array => [
         'benefit_type_id' => $this->benefitType->id,

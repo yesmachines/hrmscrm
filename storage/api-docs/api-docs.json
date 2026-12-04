@@ -418,12 +418,11 @@
                                         "type": "array",
                                         "items": {
                                             "required": [
-                                                "name",
                                                 "file"
                                             ],
                                             "properties": {
                                                 "name": {
-                                                    "description": "A document name configured for the selected benefit.",
+                                                    "description": "Optional. A document name configured for the selected benefit. When omitted, files are matched in order to the benefit's required documents (allowed_documents).",
                                                     "type": "string",
                                                     "example": "approved claim form"
                                                 },

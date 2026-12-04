@@ -42,6 +42,8 @@ class BenefitRequestService
         }
 
         $allowedDocuments = $benefitType->allowed_documents ?? [];
+        $this->fillMissingDocumentNames($request, $allowedDocuments);
+
         $validated = $request->validate([
             'benefit_type_id' => ['required', 'integer'],
             'description' => ['required', 'string'],
@@ -95,6 +97,42 @@ class BenefitRequestService
             $validated['relationship'] ?? null,
             $documents,
         );
+    }
+
+    /**
+     * Unnamed documents are matched, in order, to the benefit's required documents.
+     *
+     * @param  list<string>  $allowedDocuments
+     */
+    private function fillMissingDocumentNames(Request $request, array $allowedDocuments): void
+    {
+        $documents = $request->all()['documents'] ?? null;
+
+        if (! is_array($documents)) {
+            return;
+        }
+
+        $names = [];
+        $position = 0;
+
+        foreach ($documents as $key => $document) {
+            if (! is_array($document)) {
+                $position++;
+
+                continue;
+            }
+
+            $name = $document['name'] ?? null;
+
+            $names[$key] = [
+                'name' => is_string($name) && trim($name) !== ''
+                    ? $name
+                    : ($allowedDocuments[$position] ?? null),
+            ];
+            $position++;
+        }
+
+        $request->merge(['documents' => $names]);
     }
 
     /**

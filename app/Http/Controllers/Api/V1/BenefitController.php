@@ -144,12 +144,12 @@ class BenefitController extends Controller
                             description: 'Include all documents configured as required for the selected benefit.',
                             items: new OA\Items(
                                 type: 'object',
-                                required: ['name', 'file'],
+                                required: ['file'],
                                 properties: [
                                     new OA\Property(
                                         property: 'name',
                                         type: 'string',
-                                        description: 'A document name configured for the selected benefit.',
+                                        description: 'Optional. A document name configured for the selected benefit. When omitted, files are matched in order to the benefit\'s required documents (allowed_documents).',
                                         example: 'approved claim form',
                                     ),
                                     new OA\Property(
