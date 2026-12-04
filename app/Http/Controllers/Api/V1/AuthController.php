@@ -7,12 +7,13 @@ use App\Http\Requests\Api\V1\LoginRequest;
 use App\Http\Resources\Api\V1\UserResource;
 use App\Models\EmployeeProfile;
 use App\Models\SalesCrm\Division;
+use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User;
+use App\Support\UaeMobileNumber;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\PersonalAccessToken as SanctumToken;
 use OpenApi\Attributes as OA;
@@ -21,14 +22,15 @@ class AuthController extends Controller
 {
     #[OA\Post(
         path: '/api/v1/login',
-        summary: 'User login',
+        summary: 'Employee login with mobile number',
+        description: 'Log in with the UAE mobile number stored on the employee record. Accepted formats include 0542791582, 542791582, 971542791582, and +971542791582.',
         tags: ['Authentication'],
         requestBody: new OA\RequestBody(
             required: true,
             content: new OA\JsonContent(
-                required: ['email', 'password'],
+                required: ['phone', 'password'],
                 properties: [
-                    new OA\Property(property: 'email', type: 'string', format: 'email', example: 'user@example.com'),
+                    new OA\Property(property: 'phone', type: 'string', example: '+971542791582'),
                     new OA\Property(property: 'password', type: 'string', format: 'password', example: 'password123'),
                     new OA\Property(property: 'device_name', type: 'string', example: 'mobile'),
                 ]
@@ -59,30 +61,24 @@ class AuthController extends Controller
     )]
     public function login(LoginRequest $request): JsonResponse
     {
-        $email = Str::lower($request->string('email')->toString());
+        $employee = $this->employeeForPhone($request->string('phone')->toString());
 
         /** @var User|null $user */
-        $user = User::query()->where('email', $email)->first();
+        $user = $employee?->user;
 
-        if ($user === null || ! Hash::check($request->string('password')->toString(), $user->password)) {
+        if ($employee === null || $user === null || ! Hash::check($request->string('password')->toString(), $user->password)) {
             throw ValidationException::withMessages([
-                'email' => [__('These credentials do not match our records.')],
+                'phone' => [__('These credentials do not match our records.')],
             ]);
         }
 
-        $user->load('employee');
-
-        if ($user->employee === null) {
+        if ($employee->status !== 1) {
             throw ValidationException::withMessages([
-                'email' => [__('These credentials do not match our records.')],
+                'phone' => [__('Your employee account is inactive.')],
             ]);
         }
 
-        if ($user->employee->status !== 1) {
-            throw ValidationException::withMessages([
-                'email' => [__('Your employee account is inactive.')],
-            ]);
-        }
+        $user->setRelation('employee', $employee);
 
         $deviceName = $request->string('device_name')->toString();
         $deviceName = $deviceName !== '' ? $deviceName : 'mobile';
@@ -108,6 +104,30 @@ class AuthController extends Controller
         ];
 
         return $this->successResponse($data);
+    }
+
+    /**
+     * Find the single employee whose stored phone matches the given UAE mobile number.
+     * Unrecognised or ambiguous (shared) numbers return null.
+     */
+    private function employeeForPhone(string $phone): ?Employee
+    {
+        $normalized = UaeMobileNumber::normalize($phone);
+
+        if ($normalized === null) {
+            return null;
+        }
+
+        $strippedPhone = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '(', ''), ')', ''), '+', '')";
+
+        $matches = Employee::query()
+            ->with('user')
+            ->whereNotNull('phone')
+            ->whereRaw("RIGHT({$strippedPhone}, 9) = ?", [substr($normalized, -9)])
+            ->get()
+            ->filter(fn (Employee $employee): bool => UaeMobileNumber::normalize($employee->phone) === $normalized);
+
+        return $matches->count() === 1 ? $matches->first() : null;
     }
 
     #[OA\Get(

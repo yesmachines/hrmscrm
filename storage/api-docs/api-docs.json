@@ -132,7 +132,8 @@
                 "tags": [
                     "Authentication"
                 ],
-                "summary": "User login",
+                "summary": "Employee login with mobile number",
+                "description": "Log in with the UAE mobile number stored on the employee record. Accepted formats include 0542791582, 542791582, 971542791582, and +971542791582.",
                 "operationId": "bae68d1c55329ecb6e41f48285840c8f",
                 "requestBody": {
                     "required": true,
@@ -140,14 +141,13 @@
                         "application/json": {
                             "schema": {
                                 "required": [
-                                    "email",
+                                    "phone",
                                     "password"
                                 ],
                                 "properties": {
-                                    "email": {
+                                    "phone": {
                                         "type": "string",
-                                        "format": "email",
-                                        "example": "user@example.com"
+                                        "example": "+971542791582"
                                     },
                                     "password": {
                                         "type": "string",
@@ -2277,7 +2277,7 @@
                                         "type": "string"
                                     },
                                     "local_contact_no": {
-                                        "description": "Optional for Annual Leave. If provided, must be 7-20 characters, digits only with an optional leading +.",
+                                        "description": "Required for Annual Leave. Must be 7-20 characters, digits only with an optional leading +.",
                                         "type": "string"
                                     },
                                     "traveling_outside_country": {

@@ -27,13 +27,14 @@ test('api login returns a sanctum token for valid credentials', function () {
     Employee::query()->create([
         'user_id' => $user->id,
         'emp_num' => 'EMP-LOGIN',
+        'phone' => '+971542791582',
         'designation' => 'Analyst',
         'division' => 'Engineering',
         'status' => 1,
     ]);
 
     $response = $this->postJson('/api/v1/login', [
-        'email' => 'mobile.user@example.com',
+        'phone' => '+971542791582',
         'password' => 'Password123!',
         'device_name' => 'pixel-8',
     ]);
@@ -54,19 +55,81 @@ test('api login returns a sanctum token for valid credentials', function () {
     expect(PersonalAccessToken::query()->where('tokenable_id', $user->id)->count())->toBe(1);
 });
 
-test('api login rejects invalid credentials', function () {
-    SalesCrmUser::query()->create([
+test('api login accepts any common format of the stored mobile number', function (string $storedPhone, string $loginPhone) {
+    $user = SalesCrmUser::query()->create([
         'name' => 'Mobile User',
         'email' => 'mobile.user@example.com',
         'password' => Hash::make('Password123!'),
         'email_verified_at' => now(),
     ]);
+    Employee::query()->create([
+        'user_id' => $user->id,
+        'emp_num' => 'EMP-FORMAT',
+        'phone' => $storedPhone,
+        'designation' => 'Analyst',
+        'division' => 'Engineering',
+        'status' => 1,
+    ]);
 
     $this->postJson('/api/v1/login', [
+        'phone' => $loginPhone,
+        'password' => 'Password123!',
+    ])->assertOk();
+})->with([
+    'local stored, local entered' => ['0542791582', '0542791582'],
+    'local stored, international entered' => ['0542791582', '+971 54 279 1582'],
+    'spaced stored, local entered' => ['+971 56 538 8501', '0565388501'],
+    'no prefix stored, 971 entered' => ['507438990', '971507438990'],
+]);
+
+test('api login rejects invalid credentials', function () {
+    $user = SalesCrmUser::query()->create([
+        'name' => 'Mobile User',
         'email' => 'mobile.user@example.com',
+        'password' => Hash::make('Password123!'),
+        'email_verified_at' => now(),
+    ]);
+    Employee::query()->create([
+        'user_id' => $user->id,
+        'emp_num' => 'EMP-WRONG',
+        'phone' => '+971542791582',
+        'designation' => 'Analyst',
+        'division' => 'Engineering',
+        'status' => 1,
+    ]);
+
+    $this->postJson('/api/v1/login', [
+        'phone' => '+971542791582',
         'password' => 'wrong-password',
     ])->assertUnprocessable()
-        ->assertJsonValidationErrors(['email']);
+        ->assertJsonValidationErrors(['phone']);
+});
+
+test('api login rejects unknown, invalid, and shared mobile numbers', function () {
+    foreach (['EMP-SHARED-1', 'EMP-SHARED-2'] as $empNum) {
+        $user = SalesCrmUser::query()->create([
+            'name' => $empNum,
+            'email' => strtolower($empNum).'@example.com',
+            'password' => Hash::make('Password123!'),
+            'email_verified_at' => now(),
+        ]);
+        Employee::query()->create([
+            'user_id' => $user->id,
+            'emp_num' => $empNum,
+            'phone' => '+971 50 954 0389',
+            'designation' => 'Analyst',
+            'division' => 'Engineering',
+            'status' => 1,
+        ]);
+    }
+
+    foreach (['+971509540389', '+971559999999', '12345', '+14165550100'] as $phone) {
+        $this->postJson('/api/v1/login', [
+            'phone' => $phone,
+            'password' => 'Password123!',
+        ])->assertUnprocessable()
+            ->assertJsonPath('errors.phone.0', 'These credentials do not match our records.');
+    }
 });
 
 test('api login rejects users without an employee record as invalid credentials', function () {
@@ -78,11 +141,11 @@ test('api login rejects users without an employee record as invalid credentials'
     ]);
 
     $this->postJson('/api/v1/login', [
-        'email' => 'unlinked.mobile.user@example.com',
+        'phone' => '+971542791582',
         'password' => 'Password123!',
     ])->assertUnprocessable()
-        ->assertJsonValidationErrors(['email'])
-        ->assertJsonPath('errors.email.0', 'These credentials do not match our records.');
+        ->assertJsonValidationErrors(['phone'])
+        ->assertJsonPath('errors.phone.0', 'These credentials do not match our records.');
 });
 
 test('inactive employees cannot log in to the api', function () {
@@ -96,17 +159,18 @@ test('inactive employees cannot log in to the api', function () {
     Employee::query()->create([
         'user_id' => $user->id,
         'emp_num' => 'EMP-INACTIVE',
+        'phone' => '+971542791582',
         'designation' => 'Analyst',
         'division' => 'Engineering',
         'status' => 0,
     ]);
 
     $this->postJson('/api/v1/login', [
-        'email' => 'inactive.mobile.user@example.com',
+        'phone' => '+971542791582',
         'password' => 'Password123!',
     ])->assertUnprocessable()
-        ->assertJsonValidationErrors(['email'])
-        ->assertJsonPath('errors.email.0', 'Your employee account is inactive.');
+        ->assertJsonValidationErrors(['phone'])
+        ->assertJsonPath('errors.phone.0', 'Your employee account is inactive.');
 
     expect(PersonalAccessToken::query()->where('tokenable_id', $user->id)->count())->toBe(0);
 });
