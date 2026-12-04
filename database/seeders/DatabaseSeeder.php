@@ -24,6 +24,7 @@ class DatabaseSeeder extends Seeder
 
         $this->call([
             OrganisationSeeder::class,
+            BenefitTypeSeeder::class,
             EventSeeder::class,
             WorkFromHomeSeeder::class,
             LeaveTemplateSeeder::class,
