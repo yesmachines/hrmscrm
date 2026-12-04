@@ -28,6 +28,7 @@ class CreateEmployee
         array $crmEmployee,
         array $profile,
         array $roles = [],
+        bool $verifyEmail = true,
     ): Employee {
         $sales = DB::connection('salescrm');
         $hrms = DB::connection();
@@ -40,7 +41,7 @@ class CreateEmployee
                 'name' => $crmUser['name'],
                 'email' => $crmUser['email'],
                 'password' => $crmUser['password'],
-                'email_verified_at' => now(),
+                'email_verified_at' => $verifyEmail ? now() : null,
             ]);
 
             SalesCrmRoles::assignRoles($user->id, $roles);

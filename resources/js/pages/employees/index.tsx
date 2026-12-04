@@ -1,12 +1,30 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import {
+    ChevronDown,
+    Download,
+    FileSpreadsheet,
+    Plus,
+    UploadCloud,
+} from 'lucide-react';
 import { useState } from 'react';
 import EmployeeController from '@/actions/App/Http/Controllers/Employees/EmployeeController';
+import {
+    create as importProfiles,
+    template as importTemplate,
+} from '@/actions/App/Http/Controllers/Employees/EmployeeProfileImportController';
 import Heading from '@/components/heading';
 import RowActionsMenu from '@/components/row-actions-menu';
 import SearchInput from '@/components/search-input';
 import StatusToggle from '@/components/status-toggle';
 import { Button } from '@/components/ui/button';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { formatDate } from '@/lib/date-format';
 import { dashboard } from '@/routes';
 
@@ -38,6 +56,10 @@ export default function EmployeesIndex({
         typeof window !== 'undefined' ? window.location.search : '',
     );
     const [search, setSearch] = useState(searchParams.get('search') || '');
+    const { auth } = usePage<{ auth: { roles: string[] } }>().props;
+    const canImportProfiles = auth.roles.some((role) =>
+        ['hr', 'admin'].includes(role.toLowerCase()),
+    );
 
     return (
         <>
@@ -62,6 +84,52 @@ export default function EmployeesIndex({
                             }}
                             placeholder="Search employees..."
                         />
+                        {canImportProfiles && (
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button
+                                        className="gap-2 shadow-2xs"
+                                        type="button"
+                                        variant="outline"
+                                    >
+                                        <FileSpreadsheet className="size-4 text-emerald-600" />
+                                        Import &amp; Template
+                                        <ChevronDown className="size-3.5 text-muted-foreground" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent
+                                    align="end"
+                                    className="w-56"
+                                >
+                                    <DropdownMenuItem asChild>
+                                        <Link href={importProfiles.url()}>
+                                            <UploadCloud className="size-4 text-primary" />
+                                            Upload employee profiles
+                                        </Link>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+                                        Download formats
+                                    </DropdownMenuLabel>
+                                    <DropdownMenuItem asChild>
+                                        <a
+                                            href={importTemplate.url({
+                                                query: { format: 'xls' },
+                                            })}
+                                        >
+                                            <FileSpreadsheet className="size-4 text-emerald-600" />
+                                            Excel template (.xls)
+                                        </a>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem asChild>
+                                        <a href={importTemplate.url()}>
+                                            <Download className="size-4 text-muted-foreground" />
+                                            CSV template (.csv)
+                                        </a>
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        )}
                         <Button asChild>
                             <Link
                                 href={EmployeeController.create.url()}

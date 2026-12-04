@@ -175,7 +175,7 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
                     <div className="max-w-2xl">
                         <h2 className="font-semibold" id="salary-import-heading">Bulk import</h2>
                         <p className="mt-1 text-sm text-muted-foreground">Choose a salary month, then upload a file or copy eligible salaries from the previous month.</p>
-                        <p className="mt-2 text-sm text-muted-foreground">Use the Sales CRM employee number (emp_num), not the employee code. Include the salary month, gross salary, net salary, and optional remarks. Deductions are calculated automatically.</p>
+                        <p className="mt-2 text-sm text-muted-foreground">Enter the employee number, salary month, gross salary, and net salary. Remarks are optional. Deductions are calculated automatically.</p>
                     </div>
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -279,7 +279,7 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
                         )}
                         {targetMonth && mode === 'upload' && (
                             <div className="space-y-3 rounded-lg border border-dashed bg-muted/20 p-4">
-                                <p className="text-sm text-muted-foreground">Upload CSV, text, or the downloaded Excel template (.xls), up to 5 MB. Save regular Excel workbooks as CSV. One currency applies to every row.</p>
+                                <p className="text-sm text-muted-foreground">Upload the completed Excel template or a CSV file (up to 5 MB). The selected currency applies to every row.</p>
                                 <div className="flex flex-wrap gap-2">
                                     <Button asChild size="sm" variant="outline"><a href={templateUrl(targetMonth, 'xls')}>Excel template</a></Button>
                                     <Button asChild size="sm" variant="outline"><a href={templateUrl(targetMonth, 'csv')}>CSV template</a></Button>

@@ -33,7 +33,7 @@ class MonthlySalaryController extends Controller
         $month = $validated['month'] ?? now()->format('Y-m');
         $monthDate = $month.'-01';
         $activeEmployeeNumbers = Employee::query()->where('status', 1)->pluck('emp_num');
-        $activeEmployeeCount = $activeEmployeeCodes->count();
+        $activeEmployeeCount = $activeEmployeeNumbers->count();
         $monthSalaries = MonthlySalary::query()->active()->forMonth($monthDate);
         $enteredCount = $monthSalaries->whereIn('employee_id', $activeEmployeeNumbers->filter(fn (?string $number): bool => filled($number)))->count();
         $totals = $this->currencyTotals($monthDate);

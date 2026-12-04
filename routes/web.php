@@ -15,6 +15,7 @@ use App\Http\Controllers\Documents\HrPolicyController;
 use App\Http\Controllers\Documents\LetterRequestController;
 use App\Http\Controllers\Employees\EmployeeController;
 use App\Http\Controllers\Employees\EmployeeManagerController;
+use App\Http\Controllers\Employees\EmployeeProfileImportController;
 use App\Http\Controllers\Events\EventController;
 use App\Http\Controllers\Events\EventTypeController;
 use App\Http\Controllers\IdeaController;
@@ -46,6 +47,14 @@ Route::get('/', function () {
 
 Route::middleware(['auth', EnsureHrmsLoginRole::class])->group(function () {
     Route::inertia('dashboard', 'dashboard')->name('dashboard');
+    Route::middleware('role:hr,admin')->prefix('employees/import')->name('employees.import.')->group(function () {
+        Route::get('/', [EmployeeProfileImportController::class, 'create'])->name('create');
+        Route::get('template', [EmployeeProfileImportController::class, 'template'])->name('template');
+        Route::post('/', [EmployeeProfileImportController::class, 'store'])->name('store');
+        Route::post('confirm', [EmployeeProfileImportController::class, 'confirm'])->name('confirm');
+        Route::get('errors', [EmployeeProfileImportController::class, 'errors'])->name('errors');
+        Route::delete('/', [EmployeeProfileImportController::class, 'discard'])->name('discard');
+    });
     Route::resource('employees', EmployeeController::class);
     Route::patch('employees/{employee}/status', [EmployeeController::class, 'updateStatus'])->name('employees.update-status');
     Route::resource('employee-managers', EmployeeManagerController::class)->only(['index', 'store', 'update', 'destroy']);

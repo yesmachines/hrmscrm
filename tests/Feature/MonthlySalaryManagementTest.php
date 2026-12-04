@@ -132,9 +132,13 @@ test('excel import preserves the employee number, derives deductions and rejects
     $employee = createSalaryEmployee($actor, 'SAL-EXCEL');
     $employee->update(['emp_num' => '000'.random_int(10000000, 99999999), 'employee_code' => null]);
     $importService = app(MonthlySalaryBulkImportService::class);
+    $template = $importService->generateTemplateExcel('2026-12');
+
+    expect($template)->not->toContain('<Column ', 'ss:WrapText');
+
     $file = UploadedFile::fake()->createWithContent(
         'salary.xls',
-        str_replace('YOUR_EMPLOYEE_NUMBER', $employee->emp_num, $importService->generateTemplateExcel('2026-12')),
+        str_replace('YOUR_EMPLOYEE_NUMBER', $employee->emp_num, $template),
     );
 
     $preview = $importService->preview($file, '2026-12', 'AED');

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\MonthlySalary;
 use App\Models\SalesCrm\Employee;
+use App\Support\SpreadsheetXml;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -19,6 +20,8 @@ class MonthlySalaryBulkImportService
         'remark',
     ];
 
+    private const TEMPLATE_HEADERS = ['Employee Number', 'Salary Month', 'Gross Salary', 'Net Salary', 'Remark'];
+
     public function generateTemplateCsv(string $month): string
     {
         $handle = fopen('php://temp', 'r+');
@@ -26,7 +29,7 @@ class MonthlySalaryBulkImportService
             throw new \RuntimeException('Could not create the salary import template.');
         }
 
-        fputcsv($handle, self::HEADERS);
+        fputcsv($handle, self::TEMPLATE_HEADERS);
         fputcsv($handle, ['YOUR_EMPLOYEE_NUMBER', $month, '5000.00', '4500.00', 'Sample monthly salary']);
         rewind($handle);
         $csv = stream_get_contents($handle);
@@ -41,23 +44,10 @@ class MonthlySalaryBulkImportService
 
     public function generateTemplateExcel(string $month): string
     {
-        $rows = [
-            self::HEADERS,
+        return SpreadsheetXml::template('Salary Import', [
+            self::TEMPLATE_HEADERS,
             ['YOUR_EMPLOYEE_NUMBER', $month, '5000.00', '4500.00', 'Sample monthly salary'],
-        ];
-        $xml = '<?xml version="1.0" encoding="UTF-8"?>'."\n";
-        $xml .= '<?mso-application progid="Excel.Sheet"?>'."\n";
-        $xml .= '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Salary Import"><Table>';
-
-        foreach ($rows as $row) {
-            $xml .= '<Row>';
-            foreach ($row as $value) {
-                $xml .= '<Cell><Data ss:Type="String">'.htmlspecialchars((string) $value, ENT_XML1, 'UTF-8').'</Data></Cell>';
-            }
-            $xml .= '</Row>';
-        }
-
-        return $xml.'</Table></Worksheet></Workbook>';
+        ]);
     }
 
     /**
@@ -221,11 +211,10 @@ class MonthlySalaryBulkImportService
             throw new InvalidArgumentException('The salary import file is empty.');
         }
         $headers[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $headers[0]) ?? (string) $headers[0];
-        $headers = array_map(fn ($header): string => strtolower(trim((string) $header)), $headers);
-        $missing = array_diff(self::HEADERS, $headers);
-        if ($missing !== []) {
+        $headers = array_map($this->normalizeHeader(...), $headers);
+        if (array_diff(self::HEADERS, $headers) !== []) {
             fclose($handle);
-            throw new InvalidArgumentException('Missing required columns: '.implode(', ', $missing).'.');
+            throw new InvalidArgumentException('Use the template columns: '.implode(', ', self::TEMPLATE_HEADERS).'.');
         }
 
         $rows = [];
@@ -269,15 +258,14 @@ class MonthlySalaryBulkImportService
             throw new InvalidArgumentException('The Excel salary file has no data rows.');
         }
 
-        $headers = array_map(fn (string $header): string => strtolower(trim($header)), $this->spreadsheetRowValues($rows[0]));
-        $missing = array_diff(self::HEADERS, $headers);
-        if ($missing !== []) {
-            throw new InvalidArgumentException('Missing required columns: '.implode(', ', $missing).'.');
+        $headers = array_map($this->normalizeHeader(...), SpreadsheetXml::rowValues($rows[0]));
+        if (array_diff(self::HEADERS, $headers) !== []) {
+            throw new InvalidArgumentException('Use the template columns: '.implode(', ', self::TEMPLATE_HEADERS).'.');
         }
 
         $parsed = [];
         foreach (array_slice($rows, 1) as $row) {
-            $values = array_map('trim', $this->spreadsheetRowValues($row));
+            $values = array_map('trim', SpreadsheetXml::rowValues($row));
             if (array_filter($values, fn (string $value): bool => $value !== '') === []) {
                 continue;
             }
@@ -291,34 +279,11 @@ class MonthlySalaryBulkImportService
         return $parsed;
     }
 
-    /**
-     * Cell values by zero-based column position, honouring ss:Index (skipped empty cells)
-     * and ss:MergeAcross (merged cells).
-     *
-     * @return array<int, string>
-     */
-    private function spreadsheetRowValues(SimpleXMLElement $row): array
+    private function normalizeHeader(?string $header): string
     {
-        $values = [];
-        $position = 0;
-        foreach ($row->xpath('ss:Cell') ?: [] as $cell) {
-            $attributes = $cell->attributes('urn:schemas-microsoft-com:office:spreadsheet');
-            if (isset($attributes['Index'])) {
-                $position = max(0, (int) $attributes['Index'] - 1);
-            }
+        $header = str_replace(' ', '_', strtolower(trim($header ?? '')));
 
-            $values[$position] = $this->spreadsheetCellValue($cell);
-            $position += 1 + (isset($attributes['MergeAcross']) ? (int) $attributes['MergeAcross'] : 0);
-        }
-
-        return $values;
-    }
-
-    private function spreadsheetCellValue(SimpleXMLElement $cell): string
-    {
-        $data = $cell->xpath('ss:Data') ?: [];
-
-        return isset($data[0]) ? (string) $data[0] : '';
+        return $header === 'employee_number' ? 'emp_num' : $header;
     }
 
     private function normalizeNumber(string $number): string

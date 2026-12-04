@@ -1,0 +1,166 @@
+<?php
+
+namespace App\Http\Controllers\Employees;
+
+use App\Actions\CreateEmployee;
+use App\Http\Controllers\Controller;
+use App\Models\SalesCrm\User;
+use App\Services\EmployeeProfileImportService;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class EmployeeProfileImportController extends Controller
+{
+    public function create(Request $request): Response
+    {
+        $token = $request->query('preview');
+        $preview = is_string($token) ? $this->activePreview($request, $token) : null;
+
+        return Inertia::render('employees/import', [
+            'preview' => $preview === null ? null : [
+                'token' => $token,
+                'valid' => $preview['valid'],
+                'errors' => $preview['errors'],
+                'warnings' => $preview['warnings'],
+            ],
+            'previewExpired' => $token !== null && $preview === null,
+        ]);
+    }
+
+    public function template(Request $request, EmployeeProfileImportService $importService): HttpResponse
+    {
+        $format = $request->query('format', 'csv');
+        abort_unless(in_array($format, ['csv', 'xls'], true), 404);
+        $excel = $format === 'xls';
+
+        return response($importService->template($excel), 200, [
+            'Content-Type' => $excel ? 'application/vnd.ms-excel; charset=UTF-8' : 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="employee_profile_import_template.'.$format.'"',
+        ]);
+    }
+
+    public function store(Request $request, EmployeeProfileImportService $importService): RedirectResponse
+    {
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'mimes:csv,txt,xls,xml', 'extensions:csv,xls,xml', 'max:5120'],
+        ], [
+            'file.mimes' => 'Upload the completed Excel template or a CSV file.',
+            'file.extensions' => 'Upload the completed Excel template or a CSV file.',
+        ]);
+
+        $token = Str::random(40);
+        $request->session()->put($this->sessionKey($request), [
+            ...$importService->preview($validated['file']),
+            'token' => $token,
+            'created_at' => now()->getTimestamp(),
+        ]);
+
+        return to_route('employees.import.create', ['preview' => $token]);
+    }
+
+    public function confirm(Request $request, EmployeeProfileImportService $importService, CreateEmployee $createEmployee): RedirectResponse
+    {
+        $token = $request->validate(['token' => ['required', 'string', 'size:40']])['token'];
+        $preview = $this->activePreview($request, $token);
+        if ($preview === null) {
+            throw ValidationException::withMessages(['token' => 'This preview has expired. Upload the file again.']);
+        }
+
+        try {
+            $count = $importService->confirm($preview['rows'], $createEmployee);
+        } catch (LockTimeoutException) {
+            throw ValidationException::withMessages(['token' => 'Another employee import is in progress. Try again shortly.']);
+        }
+
+        $request->session()->forget($this->sessionKey($request));
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => trans_choice('Imported :count employee.|Imported :count employees.', $count),
+        ]);
+
+        return to_route('employees.index');
+    }
+
+    public function errors(Request $request): StreamedResponse
+    {
+        $token = $request->validate(['token' => ['required', 'string', 'size:40']])['token'];
+        $preview = $this->activePreview($request, $token);
+        abort_if($preview === null, 404);
+
+        return response()->streamDownload(function () use ($preview): void {
+            $file = fopen('php://output', 'w');
+            if ($file === false) {
+                throw new \RuntimeException('Could not open the import error report.');
+            }
+            fputcsv($file, ['Row', 'Employee Number', 'Error'], escape: '');
+            foreach ($preview['errors'] as $error) {
+                $number = $error['number'];
+                if (preg_match('/^[\t\r\n]|^\s*[=+@-]/', $number)) {
+                    $number = "'".$number;
+                }
+                fputcsv($file, [$error['row'], $number, $error['message']], escape: '');
+            }
+            fclose($file);
+        }, 'employee_import_errors.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function discard(Request $request): RedirectResponse
+    {
+        $token = $request->validate(['token' => ['required', 'string', 'size:40']])['token'];
+        if ($this->activePreview($request, $token) !== null) {
+            $request->session()->forget($this->sessionKey($request));
+        }
+
+        return to_route('employees.import.create');
+    }
+
+    private function sessionKey(Request $request): string
+    {
+        return 'employee_import.'.$this->actorId($request);
+    }
+
+    private function actorId(Request $request): int
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+
+        return (int) $user->getAuthIdentifier();
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function activePreview(Request $request, string $token): ?array
+    {
+        $key = $this->sessionKey($request);
+        $preview = $request->session()->get($key);
+        if (! is_array($preview) || ! is_string($preview['token'] ?? null)
+            || ! is_int($preview['created_at'] ?? null) || ! is_array($preview['rows'] ?? null)
+            || ! is_array($preview['valid'] ?? null) || ! is_array($preview['errors'] ?? null)) {
+            return null;
+        }
+        if (now()->getTimestamp() - $preview['created_at'] > 3600) {
+            $request->session()->forget($key);
+
+            return null;
+        }
+
+        if (! hash_equals($preview['token'], $token)) {
+            return null;
+        }
+
+        return [
+            'rows' => $preview['rows'],
+            'valid' => $preview['valid'],
+            'errors' => $preview['errors'],
+            'warnings' => is_array($preview['warnings'] ?? null) ? $preview['warnings'] : [],
+        ];
+    }
+}
