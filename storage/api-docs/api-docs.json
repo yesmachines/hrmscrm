@@ -1502,6 +1502,1091 @@
                 ]
             }
         },
+        "/api/v1/hr/benefits/organisations": {
+            "get": {
+                "tags": [
+                    "HR Benefits"
+                ],
+                "summary": "List organisations for benefit type forms",
+                "operationId": "41b8cd3f5cd30e4fe2638e8b4f26c33c",
+                "responses": {
+                    "200": {
+                        "description": "Organisations fetched successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden (HR or admin required)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/benefits/types": {
+            "get": {
+                "tags": [
+                    "HR Benefits"
+                ],
+                "summary": "List benefit types",
+                "operationId": "bb3f4d4320eb873e2da718a0df55ebe2",
+                "parameters": [
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "description": "Match the benefit name or code.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 100
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "description": "1 for active, 0 for inactive.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ]
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "description": "Number of benefit types per page (1–100, default 15).",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 15,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Pagination page number.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1,
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Benefit types fetched successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden (HR or admin required)"
+                    },
+                    "422": {
+                        "description": "Invalid query parameters"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "HR Benefits"
+                ],
+                "summary": "Create a benefit type",
+                "description": "Configure eligibility, allowed relationships, required documents and an optional PDF claim form. allowed_relationships and allowed_documents accept either an array or a comma/newline separated string. Relationships are required for dependent benefits and must be child, wife, father or mother.",
+                "operationId": "3486a136b0423acf9c68d5e6c13506b1",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "required": [
+                                    "organisation_id",
+                                    "name",
+                                    "code",
+                                    "applies_to",
+                                    "claim_count",
+                                    "minimum_service_year",
+                                    "marital_status",
+                                    "allowed_documents",
+                                    "status"
+                                ],
+                                "properties": {
+                                    "organisation_id": {
+                                        "type": "integer",
+                                        "example": 1
+                                    },
+                                    "name": {
+                                        "type": "string",
+                                        "example": "Medical Reimbursement"
+                                    },
+                                    "code": {
+                                        "type": "string",
+                                        "example": "MEDICAL"
+                                    },
+                                    "applies_to": {
+                                        "type": "string",
+                                        "enum": [
+                                            "employee",
+                                            "dependent"
+                                        ]
+                                    },
+                                    "claim_count": {
+                                        "description": "Claims allowed per calendar year.",
+                                        "type": "integer",
+                                        "example": 1,
+                                        "maximum": 255,
+                                        "minimum": 1
+                                    },
+                                    "minimum_service_year": {
+                                        "type": "integer",
+                                        "example": 0,
+                                        "minimum": 0
+                                    },
+                                    "marital_status": {
+                                        "type": "string",
+                                        "enum": [
+                                            "married",
+                                            "unmarried",
+                                            "any"
+                                        ]
+                                    },
+                                    "allowed_relationships": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "enum": [
+                                                "child",
+                                                "wife",
+                                                "father",
+                                                "mother"
+                                            ]
+                                        }
+                                    },
+                                    "allowed_documents": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        },
+                                        "example": [
+                                            "approved claim form",
+                                            "passport"
+                                        ]
+                                    },
+                                    "status": {
+                                        "type": "integer",
+                                        "enum": [
+                                            0,
+                                            1
+                                        ]
+                                    },
+                                    "claim_form": {
+                                        "description": "Optional PDF claim form up to 10 MB.",
+                                        "type": "string",
+                                        "format": "binary"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Benefit type created successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden (HR or admin required)"
+                    },
+                    "422": {
+                        "description": "Validation error"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/benefits/types/{benefitType}": {
+            "get": {
+                "tags": [
+                    "HR Benefits"
+                ],
+                "summary": "Get a benefit type",
+                "operationId": "53e94d3432fb7f87eb0f2f1064009f20",
+                "parameters": [
+                    {
+                        "name": "benefitType",
+                        "in": "path",
+                        "description": "Benefit type ID.",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Benefit type fetched successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden (HR or admin required)"
+                    },
+                    "404": {
+                        "description": "Benefit type not found"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "HR Benefits"
+                ],
+                "summary": "Update a benefit type",
+                "description": "Accepts PUT, PATCH or POST (use POST for multipart uploads). All fields are required, as when creating. Uploading a new claim_form replaces the current one.",
+                "operationId": "ae820a66cd0d924d1dc10bf25e557732",
+                "parameters": [
+                    {
+                        "name": "benefitType",
+                        "in": "path",
+                        "description": "Benefit type ID.",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "required": [
+                                    "organisation_id",
+                                    "name",
+                                    "code",
+                                    "applies_to",
+                                    "claim_count",
+                                    "minimum_service_year",
+                                    "marital_status",
+                                    "allowed_documents",
+                                    "status"
+                                ],
+                                "properties": {
+                                    "organisation_id": {
+                                        "type": "integer",
+                                        "example": 1
+                                    },
+                                    "name": {
+                                        "type": "string",
+                                        "example": "Medical Reimbursement"
+                                    },
+                                    "code": {
+                                        "type": "string",
+                                        "example": "MEDICAL"
+                                    },
+                                    "applies_to": {
+                                        "type": "string",
+                                        "enum": [
+                                            "employee",
+                                            "dependent"
+                                        ]
+                                    },
+                                    "claim_count": {
+                                        "type": "integer",
+                                        "example": 1,
+                                        "maximum": 255,
+                                        "minimum": 1
+                                    },
+                                    "minimum_service_year": {
+                                        "type": "integer",
+                                        "example": 0,
+                                        "minimum": 0
+                                    },
+                                    "marital_status": {
+                                        "type": "string",
+                                        "enum": [
+                                            "married",
+                                            "unmarried",
+                                            "any"
+                                        ]
+                                    },
+                                    "allowed_relationships": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "enum": [
+                                                "child",
+                                                "wife",
+                                                "father",
+                                                "mother"
+                                            ]
+                                        }
+                                    },
+                                    "allowed_documents": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        },
+                                        "example": [
+                                            "approved claim form",
+                                            "passport"
+                                        ]
+                                    },
+                                    "status": {
+                                        "type": "integer",
+                                        "enum": [
+                                            0,
+                                            1
+                                        ]
+                                    },
+                                    "claim_form": {
+                                        "description": "Optional PDF claim form up to 10 MB.",
+                                        "type": "string",
+                                        "format": "binary"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Benefit type updated successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden (HR or admin required)"
+                    },
+                    "404": {
+                        "description": "Benefit type not found"
+                    },
+                    "422": {
+                        "description": "Validation error"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/benefits/types/{benefitType}/status": {
+            "post": {
+                "tags": [
+                    "HR Benefits"
+                ],
+                "summary": "Activate or deactivate a benefit type",
+                "operationId": "4f09b1f49bc84841eefad115841b3651",
+                "parameters": [
+                    {
+                        "name": "benefitType",
+                        "in": "path",
+                        "description": "Benefit type ID.",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "status"
+                                ],
+                                "properties": {
+                                    "status": {
+                                        "description": "1 to activate, 0 to deactivate.",
+                                        "type": "integer",
+                                        "enum": [
+                                            0,
+                                            1
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Benefit type status updated successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden (HR or admin required)"
+                    },
+                    "404": {
+                        "description": "Benefit type not found"
+                    },
+                    "422": {
+                        "description": "Validation error"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/benefits/types/{benefitType}/claim-form": {
+            "get": {
+                "tags": [
+                    "HR Benefits"
+                ],
+                "summary": "Download a benefit type’s claim form",
+                "operationId": "6a34e9a755317ca79f3415cfc5acbeb2",
+                "parameters": [
+                    {
+                        "name": "benefitType",
+                        "in": "path",
+                        "description": "Benefit type ID.",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Claim form downloaded successfully",
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden (HR or admin required)"
+                    },
+                    "404": {
+                        "description": "Claim form not found"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/benefits/employees/{employee}/eligible-types": {
+            "get": {
+                "tags": [
+                    "HR Benefits"
+                ],
+                "summary": "List benefits an employee is currently eligible for",
+                "description": "Use this to choose a benefit before submitting a request on the employee’s behalf. The employee ID is the employees table ID, as returned by the HR employees API.",
+                "operationId": "42c9d06eb5d29f0e17c7143f61b36d51",
+                "parameters": [
+                    {
+                        "name": "employee",
+                        "in": "path",
+                        "description": "Employee ID.",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Eligible benefits fetched successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden (HR or admin required)"
+                    },
+                    "404": {
+                        "description": "Active employee not found"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/benefits/requests": {
+            "get": {
+                "tags": [
+                    "HR Benefits"
+                ],
+                "summary": "List all employee benefit requests",
+                "operationId": "f497b14842ae1a84c586425a276039d7",
+                "parameters": [
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "description": "Filter by request status.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "submitted",
+                                "approved",
+                                "rejected",
+                                "completed",
+                                "cancelled"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "description": "Match the request number, benefit name or code, or the employee name, number or code.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 100
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "description": "Number of requests per page (1–100, default 15).",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 15,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Pagination page number.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1,
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Benefit requests fetched successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden (HR or admin required)"
+                    },
+                    "422": {
+                        "description": "Invalid query parameters"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "HR Benefits"
+                ],
+                "summary": "Submit a benefit request on behalf of an employee",
+                "description": "Applies the same eligibility, document and duplicate checks as the employee API. The request is submitted for normal review and HR is recorded as the submitter. Choose benefits from the employee’s eligible-types endpoint.",
+                "operationId": "3468014bbb7981a0115c248f2bdc5802",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "required": [
+                                    "employee_id",
+                                    "benefit_type_id",
+                                    "description",
+                                    "documents"
+                                ],
+                                "properties": {
+                                    "employee_id": {
+                                        "description": "Active employee ID.",
+                                        "type": "integer",
+                                        "example": 1
+                                    },
+                                    "benefit_type_id": {
+                                        "type": "integer",
+                                        "example": 1
+                                    },
+                                    "relationship": {
+                                        "description": "Required for dependent benefits; must be an allowed relationship.",
+                                        "type": "string",
+                                        "example": "wife"
+                                    },
+                                    "description": {
+                                        "type": "string",
+                                        "example": "Annual benefit claim."
+                                    },
+                                    "documents": {
+                                        "description": "Include all documents configured as required for the selected benefit.",
+                                        "type": "array",
+                                        "items": {
+                                            "required": [
+                                                "name",
+                                                "file"
+                                            ],
+                                            "properties": {
+                                                "name": {
+                                                    "description": "A document name configured for the selected benefit.",
+                                                    "type": "string",
+                                                    "example": "approved claim form"
+                                                },
+                                                "file": {
+                                                    "description": "PDF, JPG, JPEG, or PNG file up to 10 MB. The approved claim form must be a PDF.",
+                                                    "type": "string",
+                                                    "format": "binary"
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "minItems": 1
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Benefit request submitted successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden (HR or admin required)"
+                    },
+                    "422": {
+                        "description": "Validation or eligibility requirements were not met"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/benefits/requests/{benefitRequest}": {
+            "get": {
+                "tags": [
+                    "HR Benefits"
+                ],
+                "summary": "Get a benefit request",
+                "description": "Returns the employee, documents with download URLs, and the full review history.",
+                "operationId": "41d46b889b8dcb29607eb4474a57f620",
+                "parameters": [
+                    {
+                        "name": "benefitRequest",
+                        "in": "path",
+                        "description": "Benefit request ID.",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Benefit request fetched successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden (HR or admin required)"
+                    },
+                    "404": {
+                        "description": "Benefit request not found"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/benefits/requests/{benefitRequest}/approve": {
+            "post": {
+                "tags": [
+                    "HR Benefits"
+                ],
+                "summary": "Approve a submitted benefit request",
+                "description": "Records the approved amount and currency, approves the documents, and adds an approved watermark to the claim form PDF.",
+                "operationId": "966b495c9b8cd08d0c79278b46be3a48",
+                "parameters": [
+                    {
+                        "name": "benefitRequest",
+                        "in": "path",
+                        "description": "Benefit request ID.",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "amount",
+                                    "currency"
+                                ],
+                                "properties": {
+                                    "amount": {
+                                        "type": "number",
+                                        "format": "float",
+                                        "example": 1500.5,
+                                        "minimum": 0.01
+                                    },
+                                    "currency": {
+                                        "type": "string",
+                                        "example": "AED",
+                                        "maxLength": 3,
+                                        "minLength": 3
+                                    },
+                                    "comments": {
+                                        "type": "string",
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Benefit request approved successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden (HR or admin required)"
+                    },
+                    "404": {
+                        "description": "Benefit request not found"
+                    },
+                    "422": {
+                        "description": "Validation error or the request is not awaiting review"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/benefits/requests/{benefitRequest}/reject": {
+            "post": {
+                "tags": [
+                    "HR Benefits"
+                ],
+                "summary": "Reject a submitted benefit request",
+                "operationId": "ca582d4a7d6204e1257fa8a8fc40a271",
+                "parameters": [
+                    {
+                        "name": "benefitRequest",
+                        "in": "path",
+                        "description": "Benefit request ID.",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "comments"
+                                ],
+                                "properties": {
+                                    "comments": {
+                                        "description": "Reason for rejecting the request.",
+                                        "type": "string",
+                                        "example": "Documents are not legible."
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Benefit request rejected successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden (HR or admin required)"
+                    },
+                    "404": {
+                        "description": "Benefit request not found"
+                    },
+                    "422": {
+                        "description": "Validation error or the request is not awaiting review"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/benefits/requests/{benefitRequest}/complete": {
+            "post": {
+                "tags": [
+                    "HR Benefits"
+                ],
+                "summary": "Mark an approved benefit request as completed (paid)",
+                "operationId": "f9b25a096fe3c04460bbf082fd70c3e5",
+                "parameters": [
+                    {
+                        "name": "benefitRequest",
+                        "in": "path",
+                        "description": "Benefit request ID.",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Benefit request marked completed successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden (HR or admin required)"
+                    },
+                    "404": {
+                        "description": "Benefit request not found"
+                    },
+                    "422": {
+                        "description": "Only approved requests can be completed"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/benefits/requests/{benefitRequest}/documents/{benefitDocument}": {
+            "get": {
+                "tags": [
+                    "HR Benefits"
+                ],
+                "summary": "Download a document attached to a benefit request",
+                "operationId": "aef131605f9c2fa3f949bf6e413b4e5b",
+                "parameters": [
+                    {
+                        "name": "benefitRequest",
+                        "in": "path",
+                        "description": "Benefit request ID.",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "benefitDocument",
+                        "in": "path",
+                        "description": "Benefit document ID.",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Benefit document downloaded successfully",
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden (HR or admin required)"
+                    },
+                    "404": {
+                        "description": "Benefit document not found or unavailable"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/benefits/requests/import/template": {
+            "get": {
+                "tags": [
+                    "HR Benefits"
+                ],
+                "summary": "Download the current-year benefit history import template",
+                "operationId": "764b6ac581df60b4afefe1df5e6c7e27",
+                "parameters": [
+                    {
+                        "name": "format",
+                        "in": "query",
+                        "description": "Template format: xls (default) or csv.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "xls",
+                            "enum": [
+                                "xls",
+                                "csv"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Template download (.xls or .csv)"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden (HR or admin required)"
+                    },
+                    "404": {
+                        "description": "Unsupported format"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/benefits/requests/import": {
+            "post": {
+                "tags": [
+                    "HR Benefits"
+                ],
+                "summary": "Bulk import current-year benefit history",
+                "description": "Upload a CSV file or the provided XLS template. The import is all-or-nothing: if any row is invalid or a duplicate, nothing is imported and the row errors are returned. Attachments are not imported.",
+                "operationId": "493368428efc7aa29aab82c61aa20e4f",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "required": [
+                                    "file"
+                                ],
+                                "properties": {
+                                    "file": {
+                                        "description": "CSV or XLS file up to 5 MB.",
+                                        "type": "string",
+                                        "format": "binary"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Benefit requests imported successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden (HR or admin required)"
+                    },
+                    "422": {
+                        "description": "File or row validation errors; nothing was imported"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/v1/hr/leave-balances": {
             "post": {
                 "tags": [
@@ -2277,7 +3362,7 @@
                                         "type": "string"
                                     },
                                     "local_contact_no": {
-                                        "description": "Optional for Annual Leave. If provided, must be 7-20 characters, digits only with an optional leading +.",
+                                        "description": "Required for Annual Leave. Must be 7-20 characters, digits only with an optional leading +.",
                                         "type": "string"
                                     },
                                     "traveling_outside_country": {
@@ -4270,6 +5355,10 @@
         {
             "name": "Benefits",
             "description": "Employee benefit eligibility, claims, and documents."
+        },
+        {
+            "name": "HR Benefits",
+            "description": "HR benefit type configuration, request review, apply-on-behalf, and bulk import APIs."
         },
         {
             "name": "Leave Management",

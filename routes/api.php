@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\DepartmentController;
 use App\Http\Controllers\Api\V1\DocumentController;
 use App\Http\Controllers\Api\V1\EmployeeController;
 use App\Http\Controllers\Api\V1\EventController;
+use App\Http\Controllers\Api\V1\HrBenefitController;
 use App\Http\Controllers\Api\V1\HrLeaveBalanceController;
 use App\Http\Controllers\Api\V1\HrLeaveController;
 use App\Http\Controllers\Api\V1\HrLetterRequestController;
@@ -125,6 +126,54 @@ Route::prefix('v1')->group(function () {
         Route::delete('socials/{post}/react', [SocialController::class, 'unreact'])->name('api.v1.socials.react.destroy');
     });
 });
+
+// HR benefits administration (HR and admin only, matching the web module)
+Route::middleware(['auth:sanctum', 'role:hr,admin'])
+    ->prefix('v1/hr/benefits')
+    ->name('api.v1.hr.benefits.')
+    ->group(function () {
+        Route::get('organisations', [HrBenefitController::class, 'organisations'])->name('organisations');
+
+        Route::get('types', [HrBenefitController::class, 'types'])->name('types.index');
+        Route::post('types', [HrBenefitController::class, 'storeType'])->name('types.store');
+        Route::get('types/{benefitType}', [HrBenefitController::class, 'showType'])
+            ->whereNumber('benefitType')
+            ->name('types.show');
+        Route::match(['put', 'patch', 'post'], 'types/{benefitType}', [HrBenefitController::class, 'updateType'])
+            ->whereNumber('benefitType')
+            ->name('types.update');
+        Route::post('types/{benefitType}/status', [HrBenefitController::class, 'updateTypeStatus'])
+            ->whereNumber('benefitType')
+            ->name('types.status');
+        Route::get('types/{benefitType}/claim-form', [HrBenefitController::class, 'downloadClaimForm'])
+            ->whereNumber('benefitType')
+            ->name('types.claim-form');
+
+        Route::get('employees/{employee}/eligible-types', [HrBenefitController::class, 'eligibleTypes'])
+            ->whereNumber('employee')
+            ->name('employees.eligible-types');
+
+        Route::get('requests/import/template', [HrBenefitController::class, 'downloadImportTemplate'])
+            ->name('requests.import.template');
+        Route::post('requests/import', [HrBenefitController::class, 'import'])->name('requests.import');
+        Route::get('requests', [HrBenefitController::class, 'requests'])->name('requests.index');
+        Route::post('requests', [HrBenefitController::class, 'storeRequest'])->name('requests.store');
+        Route::get('requests/{benefitRequest}', [HrBenefitController::class, 'showRequest'])
+            ->whereNumber('benefitRequest')
+            ->name('requests.show');
+        Route::post('requests/{benefitRequest}/approve', [HrBenefitController::class, 'approve'])
+            ->whereNumber('benefitRequest')
+            ->name('requests.approve');
+        Route::post('requests/{benefitRequest}/reject', [HrBenefitController::class, 'reject'])
+            ->whereNumber('benefitRequest')
+            ->name('requests.reject');
+        Route::post('requests/{benefitRequest}/complete', [HrBenefitController::class, 'complete'])
+            ->whereNumber('benefitRequest')
+            ->name('requests.complete');
+        Route::get('requests/{benefitRequest}/documents/{benefitDocument}', [HrBenefitController::class, 'downloadDocument'])
+            ->whereNumber(['benefitRequest', 'benefitDocument'])
+            ->name('requests.documents.download');
+    });
 
 Route::middleware(['auth:sanctum', 'role:hr,admin'])->prefix('v1/hr/wfh')->group(function () {
     Route::get('schedules', [WorkFromHomeController::class, 'hrIndex'])->name('api.v1.hr.wfh.schedules.index');
