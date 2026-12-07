@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 #[Fillable([
     'employee_id',
     'gross_salary',
+    'deduction_type',
     'total_deductions',
     'net_salary',
     'currency',
@@ -20,17 +21,24 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'remark',
     'remark_visible_to_employee',
     'status',
+    'import_batch_id',
 ])]
 class MonthlySalary extends Model
 {
     use SoftDeletes;
+
+    public const STATUS_DRAFT = 0;
+
+    public const STATUS_ACTIVE = 1;
+
+    public const DEDUCTION_TYPES = ['LOAN', 'SHORTAGE HOURS'];
 
     /** @var array<string, mixed> */
     protected $attributes = [
         'total_deductions' => 0,
         'currency' => 'AED',
         'remark_visible_to_employee' => false,
-        'status' => 1,
+        'status' => self::STATUS_ACTIVE,
     ];
 
     /**
@@ -71,6 +79,14 @@ class MonthlySalary extends Model
      */
     public function scopeActive(Builder $query): void
     {
-        $query->where('status', 1);
+        $query->where('status', self::STATUS_ACTIVE);
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     */
+    public function scopeDraft(Builder $query): void
+    {
+        $query->where('status', self::STATUS_DRAFT);
     }
 }

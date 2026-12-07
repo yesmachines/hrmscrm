@@ -3,7 +3,7 @@ import EmployeeCombobox from '@/components/employee-combobox';
 import Pagination from '@/components/pagination';
 import type { PaginationLink } from '@/components/pagination';
 import { Button } from '@/components/ui/button';
-import { changes, comparison, employeeHistory, index, records } from '@/routes/salaries';
+import { changes, comparison, employeeHistory, index, pending, records } from '@/routes/salaries';
 
 export interface EmployeeOption {
     code: string;
@@ -15,12 +15,16 @@ export interface Salary {
     id: number;
     employee_id: string;
     gross_salary: string;
+    deduction_type: string | null;
     total_deductions: string;
     net_salary: string;
     currency: string;
     salary_month: string;
     remark: string | null;
     remark_visible_to_employee: boolean;
+    status: number;
+    import_batch_id: string | null;
+    created_at: string;
     employee?: { user?: { name: string } | null } | null;
 }
 
@@ -40,11 +44,12 @@ export const salaryFields = [
 
 export type Amounts<T = number> = Record<(typeof salaryFields)[number]['key'], T>;
 
-export function SalaryNavigation({ month, current }: { month: string; current: 'overview' | 'records' | 'history' | 'comparison' | 'changes' }) {
+export function SalaryNavigation({ month, current }: { month: string; current: 'overview' | 'records' | 'history' | 'comparison' | 'changes' | 'pending' }) {
     const options = { query: { month } };
     const links = [
         ['overview', 'Overview', index.url(options)],
         ['records', 'Salary records', records.url(options)],
+        ['pending', 'Pending drafts', pending.url(options)],
         ['history', 'Employee salary history', employeeHistory.url(options)],
         ['comparison', 'Comparison', comparison.url()],
         ['changes', 'Salary changes', changes.url(options)],
@@ -76,12 +81,13 @@ export function SalaryTable({ list, actions }: { list: SalaryList; actions?: (sa
     return (
         <>
             <div className="overflow-x-auto">
-                <table className="w-full min-w-[700px] text-left text-sm">
+                <table className="w-full min-w-[800px] text-left text-sm">
                     <thead>
                         <tr className="border-b text-muted-foreground">
                             {actions && <th className="p-3">Employee</th>}
                             <th className="p-3">Month</th>
                             <th className="p-3">Gross</th>
+                            <th className="p-3">Deduction type</th>
                             <th className="p-3">Deductions</th>
                             <th className="p-3">Net</th>
                             <th className="p-3">Remark</th>
@@ -94,6 +100,7 @@ export function SalaryTable({ list, actions }: { list: SalaryList; actions?: (sa
                                 {actions && <td className="p-3"><div className="font-medium">{salary.employee?.user?.name ?? 'Employee'}</div><div className="text-xs text-muted-foreground">{salary.employee_id}</div></td>}
                                 <td className="p-3">{salary.salary_month.slice(0, 7)}</td>
                                 <td className="p-3">{money(salary.gross_salary, salary.currency)}</td>
+                                <td className="p-3">{salary.deduction_type ?? '—'}</td>
                                 <td className="p-3">{money(salary.total_deductions, salary.currency)}</td>
                                 <td className="p-3 font-medium">{money(salary.net_salary, salary.currency)}</td>
                                 <td className="p-3">{salary.remark ?? '—'}{salary.remark && actions && salary.remark_visible_to_employee ? ' (visible)' : ''}</td>
@@ -101,7 +108,7 @@ export function SalaryTable({ list, actions }: { list: SalaryList; actions?: (sa
                             </tr>
                         ))}
                         {list.data.length === 0 && (
-                            <tr><td className="p-8 text-center text-muted-foreground" colSpan={actions ? 7 : 5}>No salary records found.</td></tr>
+                            <tr><td className="p-8 text-center text-muted-foreground" colSpan={actions ? 8 : 6}>No salary records found.</td></tr>
                         )}
                     </tbody>
                 </table>

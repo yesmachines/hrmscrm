@@ -1500,6 +1500,35 @@ test('employees cannot access the HR letter request review queue', function () {
         ->assertForbidden();
 });
 
+test('admin letter request history timestamps include their timezone', function () {
+    $nocType = DocumentType::query()->where('document_code', 'noc')->firstOrFail();
+    $letterRequest = EmployeeDocument::query()->create([
+        'employee_id' => 101,
+        'document_type_id' => $nocType->id,
+        'document_title' => 'NOC Request',
+        'status' => 'approved',
+    ]);
+    $letterRequest->histories()->createMany([
+        [
+            'action_type' => 'submitted',
+            'action_on' => '2026-12-07 10:15:00',
+        ],
+        [
+            'action_type' => 'approved',
+            'action_on' => '2026-12-07 10:45:00',
+        ],
+    ]);
+
+    $hrUser = createHrmsLoginUser('hr');
+
+    $this->actingAs($hrUser)
+        ->get("/letter-requests/{$letterRequest->id}")
+        ->assertInertia(fn ($page) => $page
+            ->component('letter-requests/show')
+            ->where('request.histories.0.action_on', '2026-12-07T10:45:00+00:00')
+            ->where('request.histories.1.action_on', '2026-12-07T10:15:00+00:00'));
+});
+
 test('admin letter approval keeps employee fields read-only and saves HR details', function () {
     $nocType = DocumentType::query()->where('document_code', 'noc')->firstOrFail();
     $nocTemplate = DocumentTemplate::query()->create([

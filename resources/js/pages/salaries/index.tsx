@@ -17,7 +17,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { copyConfirm, copyPreview, importConfirm, importDiscard, importErrors, importPreview as importPreviewRoute, index, template } from '@/routes/salaries';
 
-type PreviewRow = Amounts<number | string> & { employee_id: string; employee_name: string | null; currency: string };
+type PreviewRow = Amounts<number | string> & { employee_id: string; employee_name: string | null; deduction_type: string | null; currency: string };
 type ImportMode = 'upload' | 'copy';
 
 interface Props {
@@ -30,6 +30,7 @@ interface Props {
     };
     currencies: string[];
     defaultCurrency: string;
+    canManageSalaryStatus: boolean;
     importPreview: { total_rows: number; valid_rows: PreviewRow[]; invalid_rows: { row: number; error: string }[] } | null;
     importToken: string | null;
     importExpired: boolean;
@@ -44,13 +45,14 @@ const totalCardStyles = {
     net_salary: 'border-teal-200/60 from-teal-500/5 to-teal-500/15 text-teal-800 dark:border-teal-900/50 dark:text-teal-300',
 };
 
-export default function SalariesIndex({ month, summary, currencies, defaultCurrency, importPreview, importToken, importExpired, errors }: Props) {
+export default function SalariesIndex({ month, summary, currencies, defaultCurrency, canManageSalaryStatus, importPreview, importToken, importExpired, errors }: Props) {
     const [open, setOpen] = useState(false);
     const [targetMonth, setTargetMonth] = useState(month);
     const [mode, setMode] = useState<ImportMode>('upload');
     const [busy, setBusy] = useState(false);
     const [copyRows, setCopyRows] = useState<PreviewRow[] | null>(null);
     const [selected, setSelected] = useState<string[]>([]);
+    const [salaryStatus, setSalaryStatus] = useState('1');
     const [error, setError] = useState('');
     const [reviewBusy, setReviewBusy] = useState(false);
 
@@ -63,6 +65,7 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
     const openDialog = () => {
         setTargetMonth(month);
         setMode('upload');
+        setSalaryStatus('1');
         resetCopy();
         setOpen(true);
     };
@@ -113,7 +116,11 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
             data.set('month', targetMonth);
             router.post(importPreviewRoute.url(), data, options);
         } else {
-            router.post(copyConfirm.url(), { month: targetMonth, employee_ids: selected }, options);
+            router.post(copyConfirm.url(), {
+                month: targetMonth,
+                employee_ids: selected,
+                status: canManageSalaryStatus ? Number(salaryStatus) : 0,
+            }, options);
         }
     };
 
@@ -215,18 +222,32 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
                         </div>
                         {importPreview.valid_rows.length > 0 && (
                             <div className="max-h-60 overflow-auto rounded-md border bg-card">
-                                <table className="w-full min-w-[32rem] text-left text-sm">
-                                    <thead className="sticky top-0 bg-muted"><tr><th className="p-3">Employee</th>{salaryFields.map(({ key, label }) => <th className="p-3" key={key}>{label}</th>)}</tr></thead>
+                                <table className="w-full min-w-[40rem] text-left text-sm">
+                                    <thead className="sticky top-0 bg-muted"><tr><th className="p-3">Employee</th><th className="p-3">Deduction type</th>{salaryFields.map(({ key, label }) => <th className="p-3" key={key}>{label}</th>)}</tr></thead>
                                     <tbody>
                                         {importPreview.valid_rows.map((row) => (
                                             <tr className="border-t" key={row.employee_id}>
                                                 <td className="p-3">{row.employee_name ?? 'Employee'} ({row.employee_id})</td>
+                                                <td className="p-3">{row.deduction_type ?? '—'}</td>
                                                 {salaryFields.map(({ key }) => <td className="p-3" key={key}>{money(row[key], row.currency)}</td>)}
                                             </tr>
                                         ))}
                                     </tbody>
                                 </table>
                             </div>
+                        )}
+                        {importPreview.valid_rows.length > 0 && (
+                            canManageSalaryStatus ? (
+                                <label className="grid w-fit gap-1 text-sm">
+                                    Save imported salaries as
+                                    <select className="rounded-md border bg-background px-3 py-2" onChange={(event) => setSalaryStatus(event.target.value)} value={salaryStatus}>
+                                        <option value="0">Draft — requires approval</option>
+                                        <option value="1">Active</option>
+                                    </select>
+                                </label>
+                            ) : (
+                                <p className="text-sm text-muted-foreground">These salaries will be imported as drafts and require Finance/Admin approval.</p>
+                            )
                         )}
                         {importPreview.invalid_rows.length > 0 && (
                             <ul className="max-h-48 divide-y overflow-auto rounded-md border bg-card px-4 text-sm">
@@ -237,7 +258,10 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
                         )}
                         <div className="flex flex-wrap gap-2 border-t pt-4">
                             {importPreview.valid_rows.length > 0 && importToken && (
-                                <Button disabled={reviewBusy} onClick={() => router.post(importConfirm.url(), { token: importToken }, reviewOptions)} type="button">Confirm import ({importPreview.valid_rows.length})</Button>
+                                <Button disabled={reviewBusy} onClick={() => router.post(importConfirm.url(), {
+                                    token: importToken,
+                                    status: canManageSalaryStatus ? Number(salaryStatus) : 0,
+                                }, reviewOptions)} type="button">Confirm import ({importPreview.valid_rows.length})</Button>
                             )}
                             <Button disabled={reviewBusy} onClick={() => router.delete(importDiscard.url(), { ...reviewOptions, data: { month } })} type="button" variant="outline">Discard preview</Button>
                         </div>
@@ -279,7 +303,7 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
                         )}
                         {targetMonth && mode === 'upload' && (
                             <div className="space-y-3 rounded-lg border border-dashed bg-muted/20 p-4">
-                                <p className="text-sm text-muted-foreground">Upload the completed Excel template or a CSV file (up to 5 MB). The selected currency applies to every row.</p>
+                                <p className="text-sm text-muted-foreground">Upload the completed CSV or Excel template (.xls) (up to 5 MB). The selected currency applies to every row. Employee name is for reference; employee ID is used to match records.</p>
                                 <div className="flex flex-wrap gap-2">
                                     <Button asChild size="sm" variant="outline"><a href={templateUrl(targetMonth, 'xls')}>Excel template</a></Button>
                                     <Button asChild size="sm" variant="outline"><a href={templateUrl(targetMonth, 'csv')}>CSV template</a></Button>
@@ -313,6 +337,19 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
                                         ))}
                                     </div>
                                 </div>
+                            )
+                        )}
+                        {mode === 'copy' && copyRows && copyRows.length > 0 && (
+                            canManageSalaryStatus ? (
+                                <label className="grid w-fit gap-1 text-sm">
+                                    Save copied salaries as
+                                    <select className="rounded-md border bg-background px-3 py-2" disabled={busy} onChange={(event) => setSalaryStatus(event.target.value)} value={salaryStatus}>
+                                        <option value="0">Draft — requires approval</option>
+                                        <option value="1">Active</option>
+                                    </select>
+                                </label>
+                            ) : (
+                                <p className="text-sm text-muted-foreground">Copied salaries will be saved as drafts and require Finance/Admin approval.</p>
                             )
                         )}
                         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}

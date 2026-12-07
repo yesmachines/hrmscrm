@@ -14,13 +14,27 @@ class MonthlySalaryBulkImportService
 {
     public const HEADERS = [
         'emp_num',
+        'employee_name',
         'salary_month',
         'gross_salary',
+        'deduction_type',
+        'total_deductions',
         'net_salary',
         'remark',
     ];
 
-    private const TEMPLATE_HEADERS = ['Employee Number', 'Salary Month', 'Gross Salary', 'Net Salary', 'Remark'];
+    private const REQUIRED_HEADERS = ['emp_num', 'salary_month', 'gross_salary'];
+
+    private const TEMPLATE_HEADERS = [
+        'EMP ID',
+        'NAME',
+        'MONTH',
+        'GROSS SALARY',
+        'DEDUCTION TYPE',
+        'DEDUCTIONS',
+        'NET SALARY',
+        'REMARK',
+    ];
 
     public function generateTemplateCsv(string $month): string
     {
@@ -30,7 +44,7 @@ class MonthlySalaryBulkImportService
         }
 
         fputcsv($handle, self::TEMPLATE_HEADERS);
-        fputcsv($handle, ['YOUR_EMPLOYEE_NUMBER', $month, '5000.00', '4500.00', 'Sample monthly salary']);
+        fputcsv($handle, ['YOUR_EMPLOYEE_NUMBER', 'Sample Employee', $month, '5000.00', 'LOAN', '500.00', '4500.00', 'Sample monthly salary']);
         rewind($handle);
         $csv = stream_get_contents($handle);
         fclose($handle);
@@ -46,7 +60,7 @@ class MonthlySalaryBulkImportService
     {
         return SpreadsheetXml::template('Salary Import', [
             self::TEMPLATE_HEADERS,
-            ['YOUR_EMPLOYEE_NUMBER', $month, '5000.00', '4500.00', 'Sample monthly salary'],
+            ['YOUR_EMPLOYEE_NUMBER', 'Sample Employee', $month, '5000.00', 'LOAN', '500.00', '4500.00', 'Sample monthly salary'],
         ]);
     }
 
@@ -102,6 +116,14 @@ class MonthlySalaryBulkImportService
             $employee = $employeeMatches->count() === 1 ? $employeeMatches->first() : null;
             $gross = $this->parseAmount($row['gross_salary']);
             $net = $this->parseAmount($row['net_salary']);
+            $deductions = $this->parseAmount($row['total_deductions']);
+            $deductionType = strtoupper(trim($row['deduction_type']));
+
+            if ($gross !== null && $deductions === null && $net !== null) {
+                $deductions = round($gross - $net, 2);
+            } elseif ($gross !== null && $net === null && $deductions !== null) {
+                $net = round($gross - $deductions, 2);
+            }
 
             if ($employeeNumber === '') {
                 $error = 'Employee number is required.';
@@ -119,17 +141,23 @@ class MonthlySalaryBulkImportService
                 $error = "Salary month must match the selected month {$selectedMonth}.";
             } elseif ($gross === null || $gross <= 0) {
                 $error = 'Gross salary must be a positive amount.';
+            } elseif ($deductions === null || $deductions < 0) {
+                $error = 'Deductions must be a non-negative amount.';
             } elseif ($net === null || $net < 0) {
                 $error = 'Net salary must be a non-negative amount.';
-            } elseif ($gross > 9999999999.99 || $net > 9999999999.99) {
+            } elseif ($deductionType !== '' && ! in_array($deductionType, MonthlySalary::DEDUCTION_TYPES, true)) {
+                $error = 'Deduction type must be one of: '.implode(', ', MonthlySalary::DEDUCTION_TYPES).'.';
+            } elseif ($gross > 9999999999.99 || $deductions > 9999999999.99 || $net > 9999999999.99) {
                 $error = 'Salary amounts are outside the supported range.';
-            } elseif ($net > $gross) {
-                $error = 'Net salary cannot exceed gross salary.';
+            } elseif ($deductions > $gross) {
+                $error = 'Deductions cannot exceed gross salary.';
+            } elseif (round($gross - $deductions, 2) !== round($net, 2)) {
+                $error = 'Net salary must equal gross salary minus deductions.';
             } elseif (isset($existingEmployeeNumbers[$numberKey])) {
                 $error = "A salary record already exists for employee '{$employeeNumber}' in {$selectedMonth}.";
             }
 
-            if ($error !== null || $employee === null || $gross === null || $net === null) {
+            if ($error !== null || $employee === null || $gross === null || $deductions === null || $net === null) {
                 $invalidRows[] = ['row' => $line, 'error' => $error ?? 'Invalid row.', 'data' => $row];
 
                 continue;
@@ -142,7 +170,8 @@ class MonthlySalaryBulkImportService
                 'employee_name' => $employee->user?->name,
                 'salary_month' => $selectedMonth.'-01',
                 'gross_salary' => $gross,
-                'total_deductions' => round($gross - $net, 2),
+                'deduction_type' => $deductionType !== '' ? $deductionType : null,
+                'total_deductions' => $deductions,
                 'net_salary' => $net,
                 'currency' => $currency,
                 'remark' => $row['remark'] !== '' ? $row['remark'] : null,
@@ -212,7 +241,7 @@ class MonthlySalaryBulkImportService
         }
         $headers[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $headers[0]) ?? (string) $headers[0];
         $headers = array_map($this->normalizeHeader(...), $headers);
-        if (array_diff(self::HEADERS, $headers) !== []) {
+        if (! $this->hasRequiredHeaders($headers)) {
             fclose($handle);
             throw new InvalidArgumentException('Use the template columns: '.implode(', ', self::TEMPLATE_HEADERS).'.');
         }
@@ -259,7 +288,7 @@ class MonthlySalaryBulkImportService
         }
 
         $headers = array_map($this->normalizeHeader(...), SpreadsheetXml::rowValues($rows[0]));
-        if (array_diff(self::HEADERS, $headers) !== []) {
+        if (! $this->hasRequiredHeaders($headers)) {
             throw new InvalidArgumentException('Use the template columns: '.implode(', ', self::TEMPLATE_HEADERS).'.');
         }
 
@@ -281,9 +310,26 @@ class MonthlySalaryBulkImportService
 
     private function normalizeHeader(?string $header): string
     {
-        $header = str_replace(' ', '_', strtolower(trim($header ?? '')));
+        $header = trim(preg_replace('/[^a-z0-9]+/', '_', strtolower(trim($header ?? ''))) ?? '', '_');
 
-        return $header === 'employee_number' ? 'emp_num' : $header;
+        return match ($header) {
+            'emp_id', 'employee_id', 'employee_number', 'employee_no' => 'emp_num',
+            'name' => 'employee_name',
+            'month' => 'salary_month',
+            'gross_salary_aed' => 'gross_salary',
+            'deductions', 'deductions_aed', 'deduction_amount', 'deduction_amount_aed' => 'total_deductions',
+            'net_salary_aed' => 'net_salary',
+            default => $header,
+        };
+    }
+
+    /**
+     * @param  list<string>  $headers
+     */
+    private function hasRequiredHeaders(array $headers): bool
+    {
+        return array_diff(self::REQUIRED_HEADERS, $headers) === []
+            && (in_array('net_salary', $headers, true) || in_array('total_deductions', $headers, true));
     }
 
     private function normalizeNumber(string $number): string

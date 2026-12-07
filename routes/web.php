@@ -196,6 +196,14 @@ Route::middleware(['auth', EnsureHrmsLoginRole::class])->group(function () {
     Route::delete('salaries/import-preview', [MonthlySalaryController::class, 'importDiscard'])->name('salaries.import-discard');
     Route::get('salaries/copy-preview', [MonthlySalaryController::class, 'copyPreview'])->name('salaries.copy-preview');
     Route::post('salaries/copy-confirm', [MonthlySalaryController::class, 'copyConfirm'])->name('salaries.copy-confirm');
+    Route::get('salaries/pending', [MonthlySalaryController::class, 'pending'])->name('salaries.pending');
+    Route::post('salaries/drafts/activate', [MonthlySalaryController::class, 'activateDrafts'])
+        ->middleware('role:finance,admin')
+        ->name('salaries.drafts.activate');
+    Route::post('salaries/import-batches/{batchId}/activate', [MonthlySalaryController::class, 'activateImportBatch'])
+        ->middleware('role:finance,admin')
+        ->whereUuid('batchId')
+        ->name('salaries.import-batches.activate');
     Route::get('salaries/records', [MonthlySalaryController::class, 'records'])->name('salaries.records');
     Route::get('salaries/employee-history', [MonthlySalaryController::class, 'employeeHistory'])->name('salaries.employee-history');
     Route::get('salaries/comparison', [MonthlySalaryController::class, 'comparison'])->name('salaries.comparison');

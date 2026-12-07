@@ -14,9 +14,16 @@ class MonthlySalaryService
     /**
      * @param  array<string, mixed>  $values
      */
-    public function save(array $values, int $actorId, ?string $actorName, string $action = 'created', bool $updateExisting = false): MonthlySalary
-    {
-        return DB::transaction(function () use ($values, $actorId, $actorName, $action, $updateExisting): MonthlySalary {
+    public function save(
+        array $values,
+        int $actorId,
+        ?string $actorName,
+        string $action = 'created',
+        bool $updateExisting = false,
+        ?int $status = null,
+        ?string $importBatchId = null,
+    ): MonthlySalary {
+        return DB::transaction(function () use ($values, $actorId, $actorName, $action, $updateExisting, $status, $importBatchId): MonthlySalary {
             $matches = Employee::query()->where('emp_num', $values['employee_id'])->limit(2)->get();
             if ($matches->count() > 1) {
                 throw ValidationException::withMessages([
@@ -51,6 +58,7 @@ class MonthlySalaryService
             $oldValues = $salary?->only([
                 'employee_id',
                 'gross_salary',
+                'deduction_type',
                 'total_deductions',
                 'net_salary',
                 'currency',
@@ -58,6 +66,7 @@ class MonthlySalaryService
                 'remark',
                 'remark_visible_to_employee',
                 'status',
+                'import_batch_id',
             ]);
 
             $gross = round((float) $values['gross_salary'], 2);
@@ -78,16 +87,22 @@ class MonthlySalaryService
                 ]);
             }
 
+            $deductionType = array_key_exists('deduction_type', $values)
+                ? (filled($values['deduction_type']) ? trim((string) $values['deduction_type']) : null)
+                : $salary?->deduction_type;
+
             $attributes = [
                 'employee_id' => $employee->emp_num,
                 'gross_salary' => $gross,
+                'deduction_type' => $deductionType,
                 'total_deductions' => $deductions,
                 'net_salary' => round($gross - $deductions, 2),
                 'currency' => $currency,
                 'salary_month' => $month,
                 'remark' => $values['remark'] ?? null,
                 'remark_visible_to_employee' => (bool) ($values['remark_visible_to_employee'] ?? false),
-                'status' => 1,
+                'status' => $salary?->status ?? $status ?? MonthlySalary::STATUS_ACTIVE,
+                'import_batch_id' => $salary?->import_batch_id ?? $importBatchId,
             ];
 
             if ($salary) {
@@ -138,6 +153,7 @@ class MonthlySalaryService
             'employee_id' => $salary->employee_id,
             'employee_name' => $salary->employee?->user?->name,
             'gross_salary' => $salary->gross_salary,
+            'deduction_type' => $salary->deduction_type,
             'total_deductions' => $salary->total_deductions,
             'net_salary' => $salary->net_salary,
             'currency' => $salary->currency,
@@ -149,19 +165,94 @@ class MonthlySalaryService
     /**
      * @param  list<array<string, mixed>>  $records
      */
-    public function copyPreviousMonth(string $targetMonth, array $records, int $actorId, ?string $actorName): int
-    {
-        return DB::transaction(function () use ($targetMonth, $records, $actorId, $actorName): int {
+    public function copyPreviousMonth(
+        string $targetMonth,
+        array $records,
+        int $actorId,
+        ?string $actorName,
+        int $status = MonthlySalary::STATUS_ACTIVE,
+    ): int {
+        return DB::transaction(function () use ($targetMonth, $records, $actorId, $actorName, $status): int {
             $copied = 0;
             foreach ($records as $record) {
                 $this->save([
                     ...$record,
                     'salary_month' => $targetMonth,
-                ], $actorId, $actorName, 'copied');
+                ], $actorId, $actorName, 'copied', status: $status);
                 $copied++;
             }
 
             return $copied;
+        });
+    }
+
+    /**
+     * @param  list<int>  $salaryIds
+     */
+    public function activateDrafts(array $salaryIds, int $actorId, ?string $actorName): int
+    {
+        $salaryIds = array_values(array_unique(array_map('intval', $salaryIds)));
+        if ($salaryIds === []) {
+            throw ValidationException::withMessages([
+                'ids' => 'Select at least one draft salary to activate.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($salaryIds, $actorId, $actorName): int {
+            $salaries = MonthlySalary::query()
+                ->whereIn('id', $salaryIds)
+                ->lockForUpdate()
+                ->get();
+
+            if ($salaries->count() !== count($salaryIds)
+                || $salaries->contains(fn (MonthlySalary $salary): bool => $salary->status !== MonthlySalary::STATUS_DRAFT)) {
+                throw ValidationException::withMessages([
+                    'ids' => 'One or more selected salary records are no longer drafts. Refresh and try again.',
+                ]);
+            }
+
+            foreach ($salaries as $salary) {
+                $oldValues = $salary->only([
+                    'employee_id',
+                    'gross_salary',
+                    'deduction_type',
+                    'total_deductions',
+                    'net_salary',
+                    'currency',
+                    'salary_month',
+                    'remark',
+                    'remark_visible_to_employee',
+                    'status',
+                    'import_batch_id',
+                ]);
+
+                $salary->status = MonthlySalary::STATUS_ACTIVE;
+                $salary->save();
+
+                MonthlySalaryHistory::query()->create([
+                    'monthly_salary_id' => $salary->id,
+                    'employee_id' => $salary->employee_id,
+                    'actor_id' => $actorId,
+                    'actor_name' => $actorName,
+                    'action' => 'activated',
+                    'old_values' => $oldValues,
+                    'new_values' => $salary->only([
+                        'employee_id',
+                        'gross_salary',
+                        'deduction_type',
+                        'total_deductions',
+                        'net_salary',
+                        'currency',
+                        'salary_month',
+                        'remark',
+                        'remark_visible_to_employee',
+                        'status',
+                        'import_batch_id',
+                    ]),
+                ]);
+            }
+
+            return $salaries->count();
         });
     }
 
@@ -170,6 +261,7 @@ class MonthlySalaryService
         $values = $salary->only([
             'employee_id',
             'gross_salary',
+            'deduction_type',
             'total_deductions',
             'net_salary',
             'currency',

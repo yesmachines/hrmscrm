@@ -30,6 +30,7 @@ class SalaryController extends Controller
                 'id' => $salary->id,
                 'salary_month' => $salary->salary_month->format('Y-m'),
                 'gross_salary' => $salary->gross_salary,
+                'deduction_type' => $salary->deduction_type,
                 'total_deductions' => $salary->total_deductions,
                 'net_salary' => $salary->net_salary,
                 'currency' => $salary->currency,

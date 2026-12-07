@@ -325,6 +325,8 @@ export default function LeaveRequestsCreate({
             'handover_other_contact_number',
             'child_birth_date',
             'due_date',
+            'festival_id',
+            'family_relationship',
             'local_contact_no',
             'traveling_outside_country',
             'destination',

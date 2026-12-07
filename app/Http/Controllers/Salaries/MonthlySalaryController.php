@@ -49,6 +49,7 @@ class MonthlySalaryController extends Controller
                 'salary_pending' => $activeEmployeeCount - $enteredCount,
                 'totals' => $totals ?: [config('params.salary.default_currency') => $this->zeroTotals()],
             ],
+            'canManageSalaryStatus' => $this->canManageSalaryStatus($request),
             'currencies' => config('params.salary.currencies'),
             'defaultCurrency' => config('params.salary.default_currency'),
             'importPreview' => $activeImport === null ? null : [
@@ -134,7 +135,80 @@ class MonthlySalaryController extends Controller
                 ->withQueryString(),
             'currencies' => config('params.salary.currencies'),
             'defaultCurrency' => config('params.salary.default_currency'),
+            'canManageSalaryStatus' => $this->canManageSalaryStatus($request),
+            'deductionTypes' => MonthlySalary::DEDUCTION_TYPES,
         ]);
+    }
+
+    public function pending(Request $request): InertiaResponse
+    {
+        $month = $request->validate([
+            'month' => ['nullable', 'date_format:Y-m'],
+        ])['month'] ?? null;
+
+        $salaries = MonthlySalary::query()
+            ->draft()
+            ->with(['employee:emp_num,user_id', 'employee.user:id,name'])
+            ->when($month !== null, fn ($query) => $query->forMonth($month.'-01'))
+            ->latest('id')
+            ->paginate(50)
+            ->withQueryString();
+        $batchIds = $salaries->getCollection()
+            ->pluck('import_batch_id')
+            ->filter()
+            ->unique()
+            ->values();
+        $batchCounts = $batchIds->isEmpty()
+            ? []
+            : MonthlySalary::query()
+                ->draft()
+                ->whereIn('import_batch_id', $batchIds)
+                ->selectRaw('import_batch_id, COUNT(*) as salary_count')
+                ->groupBy('import_batch_id')
+                ->pluck('salary_count', 'import_batch_id')
+                ->all();
+
+        return Inertia::render('salaries/pending', [
+            'month' => $month,
+            'salaries' => $salaries,
+            'batchCounts' => $batchCounts,
+            'canApprove' => $this->canManageSalaryStatus($request),
+        ]);
+    }
+
+    public function activateDrafts(Request $request, MonthlySalaryService $salaryService): RedirectResponse
+    {
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:500'],
+            'ids.*' => ['required', 'integer', 'distinct'],
+        ]);
+        $salaryIds = array_map('intval', $validated['ids']);
+        $count = $salaryService->activateDrafts(
+            $salaryIds,
+            (int) $request->user()->id,
+            $request->user()->name,
+        );
+
+        return back()->with('success', "{$count} salary drafts activated.");
+    }
+
+    public function activateImportBatch(
+        Request $request,
+        string $batchId,
+        MonthlySalaryService $salaryService,
+    ): RedirectResponse {
+        $salaryIds = MonthlySalary::query()
+            ->draft()
+            ->where('import_batch_id', $batchId)
+            ->pluck('id')
+            ->all();
+        $count = $salaryService->activateDrafts(
+            $salaryIds,
+            (int) $request->user()->id,
+            $request->user()->name,
+        );
+
+        return back()->with('success', "{$count} salary drafts from this import batch activated.");
     }
 
     public function employeeHistory(Request $request): InertiaResponse
@@ -182,9 +256,11 @@ class MonthlySalaryController extends Controller
     {
         $validated = $this->validatedSalary($request);
         $validated['salary_month'] = $validated['salary_month'].'-01';
-        $salaryService->save($validated, (int) $request->user()->id, $request->user()->name, 'created');
+        $status = $this->newSalaryStatus($request);
+        $salaryService->save($validated, (int) $request->user()->id, $request->user()->name, 'created', status: $status);
+        $route = $status === MonthlySalary::STATUS_DRAFT ? 'salaries.pending' : 'salaries.records';
 
-        return redirect()->route('salaries.records', ['month' => substr($validated['salary_month'], 0, 7)])
+        return redirect()->route($route, ['month' => substr($validated['salary_month'], 0, 7)])
             ->with('success', 'Monthly salary saved.');
     }
 
@@ -224,6 +300,7 @@ class MonthlySalaryController extends Controller
             'employee_ids.*' => ['required', 'string', 'max:255'],
         ]);
         $selectedIds = array_values(array_unique($validated['employee_ids']));
+        $status = $this->newSalaryStatus($request);
         $records = $salaryService->previousMonthRecords(
             $validated['month'].'-01',
             $selectedIds,
@@ -237,6 +314,7 @@ class MonthlySalaryController extends Controller
             $records,
             (int) $request->user()->id,
             $request->user()->name,
+            $status,
         );
 
         $skipped = count($selectedIds) - $count;
@@ -245,7 +323,9 @@ class MonthlySalaryController extends Controller
             $message .= " {$skipped} skipped (inactive, missing, or already entered).";
         }
 
-        return redirect()->route('salaries.index', ['month' => $validated['month']])
+        $route = $status === MonthlySalary::STATUS_DRAFT ? 'salaries.pending' : 'salaries.index';
+
+        return redirect()->route($route, ['month' => $validated['month']])
             ->with('success', $message);
     }
 
@@ -255,7 +335,7 @@ class MonthlySalaryController extends Controller
         $validated = $request->validate([
             'month' => ['required', 'date_format:Y-m'],
             'currency' => ['required', Rule::in(config('params.salary.currencies'))],
-            'file' => ['required', 'file', 'mimes:csv,txt,xls,xlsx', 'max:5120'],
+            'file' => ['required', 'file', 'mimes:csv,txt,xls', 'max:5120'],
         ]);
         try {
             $preview = $importService->preview($request->file('file'), $validated['month'], $validated['currency']);
@@ -294,8 +374,10 @@ class MonthlySalaryController extends Controller
         if ($preview === null) {
             throw ValidationException::withMessages(['token' => 'This import preview has expired. Upload the file again.']);
         }
+        $status = $this->newSalaryStatus($request);
+        $importBatchId = (string) Str::uuid();
 
-        DB::transaction(function () use ($preview, $salaryService, $request): void {
+        DB::transaction(function () use ($preview, $salaryService, $request, $status, $importBatchId): void {
             foreach ($preview['valid_rows'] as $row) {
                 if (MonthlySalary::query()
                     ->where('employee_id', $row['employee_id'])
@@ -308,12 +390,21 @@ class MonthlySalaryController extends Controller
             }
 
             foreach ($preview['valid_rows'] as $row) {
-                $salaryService->save($row, (int) $request->user()->id, $request->user()->name, 'imported');
+                $salaryService->save(
+                    $row,
+                    (int) $request->user()->id,
+                    $request->user()->name,
+                    'imported',
+                    status: $status,
+                    importBatchId: $importBatchId,
+                );
             }
         });
         $request->session()->forget($this->importSessionKey($request));
 
-        return redirect()->route('salaries.index', ['month' => $preview['month']])
+        $route = $status === MonthlySalary::STATUS_DRAFT ? 'salaries.pending' : 'salaries.index';
+
+        return redirect()->route($route, ['month' => $preview['month']])
             ->with('success', count($preview['valid_rows']).' salary records imported.');
     }
 
@@ -367,10 +458,32 @@ class MonthlySalaryController extends Controller
             'salary_month' => ['required', 'date_format:Y-m'],
             'gross_salary' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99'],
             'total_deductions' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+            'deduction_type' => ['nullable', 'string', Rule::in(MonthlySalary::DEDUCTION_TYPES)],
             'currency' => ['nullable', Rule::in(config('params.salary.currencies'))],
             'remark' => ['nullable', 'string'],
             'remark_visible_to_employee' => ['nullable', 'boolean'],
         ]);
+    }
+
+    private function newSalaryStatus(Request $request): int
+    {
+        if (! $this->canManageSalaryStatus($request)) {
+            return MonthlySalary::STATUS_DRAFT;
+        }
+
+        $status = $request->validate([
+            'status' => ['sometimes', 'required', 'integer', Rule::in([
+                MonthlySalary::STATUS_DRAFT,
+                MonthlySalary::STATUS_ACTIVE,
+            ])],
+        ])['status'] ?? MonthlySalary::STATUS_ACTIVE;
+
+        return (int) $status;
+    }
+
+    private function canManageSalaryStatus(Request $request): bool
+    {
+        return array_intersect(['admin', 'finance'], $request->user()->roleNames()) !== [];
     }
 
     private function importSessionKey(Request $request): string

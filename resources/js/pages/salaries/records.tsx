@@ -1,4 +1,4 @@
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import EmployeeCombobox from '@/components/employee-combobox';
 import { EmployeePicker, money, SalaryNavigation, SalaryTable } from '@/components/salary-list';
@@ -6,28 +6,30 @@ import type { EmployeeOption, Salary, SalaryList } from '@/components/salary-lis
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { destroy, records, store, update } from '@/routes/salaries';
+import { destroy, pending, records, store, update } from '@/routes/salaries';
 
 interface Props {
     month: string;
     filters: { employee: string; code: string };
     employees: EmployeeOption[];
     salaries: SalaryList;
+    deductionTypes: string[];
     currencies: string[];
     defaultCurrency: string;
+    canManageSalaryStatus: boolean;
 }
 
 export default function SalaryRecords(props: Props) {
     return <RecordsPage key={JSON.stringify([props.month, props.filters.employee, props.filters.code])} {...props} />;
 }
 
-function RecordsPage({ month, filters, employees, salaries, currencies, defaultCurrency }: Props) {
+function RecordsPage({ month, filters, employees, salaries, deductionTypes, currencies, defaultCurrency, canManageSalaryStatus }: Props) {
     const [filterMonth, setFilterMonth] = useState(month);
     const [employee, setEmployee] = useState(filters.employee);
     const [code, setCode] = useState(filters.code);
     const [open, setOpen] = useState(false);
     const [editing, setEditing] = useState<Salary | null>(null);
-    const form = useForm({ employee_id: '', salary_month: month, gross_salary: '', total_deductions: '0', currency: defaultCurrency, remark: '', remark_visible_to_employee: false });
+    const form = useForm({ employee_id: '', salary_month: month, gross_salary: '', deduction_type: '', total_deductions: '0', currency: defaultCurrency, remark: '', remark_visible_to_employee: false, status: '1' });
     const net = Math.max(0, Number(form.data.gross_salary) - Number(form.data.total_deductions));
 
     const openForm = (salary: Salary | null) => {
@@ -37,10 +39,12 @@ function RecordsPage({ month, filters, employees, salaries, currencies, defaultC
             employee_id: salary?.employee_id ?? '',
             salary_month: salary?.salary_month.slice(0, 7) ?? month,
             gross_salary: salary?.gross_salary ?? '',
+            deduction_type: salary?.deduction_type ?? '',
             total_deductions: salary?.total_deductions ?? '0',
             currency: salary?.currency ?? defaultCurrency,
             remark: salary?.remark ?? '',
             remark_visible_to_employee: salary?.remark_visible_to_employee ?? false,
+            status: salary?.status.toString() ?? (canManageSalaryStatus ? '1' : '0'),
         });
         setOpen(true);
     };
@@ -64,7 +68,10 @@ function RecordsPage({ month, filters, employees, salaries, currencies, defaultC
                     <h1 className="text-2xl font-semibold">Salary records</h1>
                     <p className="mt-1 text-sm text-muted-foreground">View and manage salaries for a selected month.</p>
                 </div>
-                <Button onClick={() => openForm(null)} type="button">Add salary</Button>
+                <div className="flex flex-wrap gap-2">
+                    <Button asChild type="button" variant="outline"><Link href={pending.url()}>Pending drafts</Link></Button>
+                    <Button onClick={() => openForm(null)} type="button">Add salary</Button>
+                </div>
             </header>
             <SalaryNavigation current="records" month={month} />
             <section className="space-y-4 rounded-lg border bg-card p-4 sm:p-6">
@@ -121,19 +128,39 @@ function RecordsPage({ month, filters, employees, salaries, currencies, defaultC
                             <Input disabled={Boolean(editing)} onChange={(event) => form.setData('salary_month', event.target.value)} required type="month" value={form.data.salary_month} />
                             {form.errors.salary_month && <span className="text-destructive">{form.errors.salary_month}</span>}
                         </label>
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <label className="grid gap-1 text-sm">Gross salary
+                        {!editing && (
+                            canManageSalaryStatus ? (
+                                <label className="grid gap-1 text-sm">Save salary as
+                                    <select className="w-full rounded-md border bg-background px-3 py-2" onChange={(event) => form.setData('status', event.target.value)} value={form.data.status}>
+                                        <option value="0">Draft — requires approval</option>
+                                        <option value="1">Active</option>
+                                    </select>
+                                    {form.errors.status && <span className="text-destructive">{form.errors.status}</span>}
+                                </label>
+                            ) : (
+                                <p className="rounded-md bg-muted/50 p-3 text-sm text-muted-foreground">This salary will be saved as a draft and require Finance/Admin approval.</p>
+                            )
+                        )}
+                        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                            <label className="grid min-w-0 gap-1 text-sm">Gross salary
                                 <Input min="0.01" onChange={(event) => form.setData('gross_salary', event.target.value)} required step="0.01" type="number" value={form.data.gross_salary} />
                                 {form.errors.gross_salary && <span className="text-destructive">{form.errors.gross_salary}</span>}
                             </label>
-                            <label className="grid gap-1 text-sm">Total deductions
+                            <label className="grid min-w-0 gap-1 text-sm">Deduction type
+                                <select className="w-full min-w-0 rounded-md border bg-background px-3 py-2" onChange={(event) => form.setData('deduction_type', event.target.value)} value={form.data.deduction_type}>
+                                    <option value="">Not specified</option>
+                                    {deductionTypes.map((type) => <option key={type} value={type}>{type}</option>)}
+                                </select>
+                                {form.errors.deduction_type && <span className="text-destructive">{form.errors.deduction_type}</span>}
+                            </label>
+                            <label className="grid min-w-0 gap-1 text-sm">Total deductions
                                 <Input min="0" onChange={(event) => form.setData('total_deductions', event.target.value)} step="0.01" type="number" value={form.data.total_deductions} />
                                 {form.errors.total_deductions && <span className="text-destructive">{form.errors.total_deductions}</span>}
                             </label>
                         </div>
                         <p className="text-sm">Calculated net salary: <strong>{money(net, form.data.currency)}</strong></p>
                         <label className="grid gap-1 text-sm">Currency
-                            <select className="rounded-md border bg-background px-3 py-2" onChange={(event) => form.setData('currency', event.target.value)} value={form.data.currency}>
+                            <select className="w-full min-w-0 rounded-md border bg-background px-3 py-2" onChange={(event) => form.setData('currency', event.target.value)} value={form.data.currency}>
                                 {[...new Set([...currencies, form.data.currency])].map((currency) => <option key={currency}>{currency}</option>)}
                             </select>
                             {form.errors.currency && <span className="text-destructive">{form.errors.currency}</span>}
