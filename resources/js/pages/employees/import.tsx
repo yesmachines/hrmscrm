@@ -1,5 +1,6 @@
 import { Form, Head, Link } from '@inertiajs/react';
 import { Download, FileSpreadsheet, Upload } from 'lucide-react';
+import { useState } from 'react';
 import EmployeeController from '@/actions/App/Http/Controllers/Employees/EmployeeController';
 import {
     confirm,
@@ -13,10 +14,18 @@ import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { dashboard } from '@/routes';
 
 type Preview = {
     token: string;
+    organisationId: number;
     valid: { row: number; number: string; name: string }[];
     errors: { row: number; number: string; message: string }[];
     warnings: {
@@ -28,13 +37,192 @@ type Preview = {
     }[];
 };
 
+const columnValidations = [
+    {
+        field: 'ID Card No',
+        requirement: 'Optional',
+        validation: 'Text, up to 255 characters; must be unique if provided.',
+    },
+    {
+        field: 'Employee Number',
+        requirement: 'Required',
+        validation:
+            'Text, up to 255 characters; must be unique. Keep leading zeros.',
+    },
+    {
+        field: 'Original Hire Date',
+        requirement: 'Optional',
+        validation: 'Date in DD/MM/YYYY format.',
+    },
+    {
+        field: 'Name',
+        requirement: 'Required',
+        validation: 'Text, up to 255 characters.',
+    },
+    {
+        field: 'Gender',
+        requirement: 'Optional',
+        validation: 'Male or Female (M/F also accepted).',
+    },
+    {
+        field: 'DOB (as per Passport)',
+        requirement: 'Optional',
+        validation: 'Date in DD/MM/YYYY format; cannot be in the future.',
+    },
+    {
+        field: 'Personal DOB',
+        requirement: 'Optional',
+        validation: 'Date in DD/MM/YYYY format; cannot be in the future.',
+    },
+    {
+        field: 'Department',
+        requirement: 'Required',
+        validation: 'Text, up to 255 characters.',
+    },
+    {
+        field: 'Designation',
+        requirement: 'Required',
+        validation: 'Text, up to 255 characters.',
+    },
+    {
+        field: 'Employment Status',
+        requirement: 'Optional',
+        validation: 'Use one of the values listed below.',
+    },
+    {
+        field: 'Marital Status',
+        requirement: 'Optional',
+        validation: 'Use one of the values listed below.',
+    },
+    {
+        field: 'Highest Educational Qualification',
+        requirement: 'Optional',
+        validation: 'Use one of the values listed below.',
+    },
+    {
+        field: 'Nationality',
+        requirement: 'Optional',
+        validation: 'Text, up to 255 characters.',
+    },
+    {
+        field: 'Years of Experience',
+        requirement: 'Optional',
+        validation:
+            'Number from 0 to 80; do not enter a duration such as “12 Years”.',
+    },
+    {
+        field: 'Personal Mail ID',
+        requirement: 'Optional',
+        validation:
+            'Valid email address, up to 255 characters; must be unique if provided.',
+    },
+    {
+        field: 'Home Country Mobile Number',
+        requirement: 'Optional',
+        validation: '7–20 digits, with an optional leading +.',
+    },
+    {
+        field: 'Office Mobile Number',
+        requirement: 'Required',
+        validation:
+            'International format: + followed by 8–15 digits. Must be unique.',
+    },
+    {
+        field: 'Personal Mobile Number (UAE)',
+        requirement: 'Optional',
+        validation: '7–20 digits, with an optional leading +.',
+    },
+    {
+        field: 'Address in UAE',
+        requirement: 'Optional',
+        validation: 'Text, up to 255 characters.',
+    },
+    {
+        field: 'Address in Home Country',
+        requirement: 'Optional',
+        validation: 'Text, up to 255 characters.',
+    },
+    {
+        field: 'Blood Group',
+        requirement: 'Optional',
+        validation: 'Text, up to 255 characters.',
+    },
+    {
+        field: 'Emergency Contact Person',
+        requirement: 'Optional',
+        validation: 'Text, up to 255 characters.',
+    },
+    {
+        field: 'UAE Emergency Contact Relationship with Employee',
+        requirement: 'Optional',
+        validation: 'Text, up to 255 characters.',
+    },
+    {
+        field: 'Emergency Contact Number UAE',
+        requirement: 'Optional',
+        validation: '7–20 digits, with an optional leading +.',
+    },
+    {
+        field: 'Home Country Emergency Contact Person Name',
+        requirement: 'Optional',
+        validation: 'Text, up to 255 characters.',
+    },
+    {
+        field: 'Home Country Emergency Contact Relationship with Employee',
+        requirement: 'Optional',
+        validation: 'Text, up to 255 characters.',
+    },
+    {
+        field: 'Home Country Emergency Contact Person Contact Number (Regional Code)',
+        requirement: 'Optional',
+        validation: '7–20 digits, with an optional leading +.',
+    },
+    {
+        field: 'Visa Unit',
+        requirement: 'Optional',
+        validation: 'Text, up to 255 characters.',
+    },
+    {
+        field: 'Under Visa/Work Permit',
+        requirement: 'Optional',
+        validation: 'Use one of the values listed below.',
+    },
+    {
+        field: 'Work Email',
+        requirement: 'Optional',
+        validation:
+            'Valid email address, up to 255 characters; must be unique if provided.',
+    },
+] as const;
+
+const allowedValues = [
+    { field: 'Gender', values: 'Male, Female, M, F' },
+    {
+        field: 'Employment Status',
+        values: 'Full Time, Part Time, Contract, Intern, Active, Inactive',
+    },
+    { field: 'Marital Status', values: 'Single, Married, Divorced, Widowed' },
+    {
+        field: 'Highest Educational Qualification',
+        values: 'Less than High School; High School/Diploma; Technical/Vocational Certificate; Bachelors Degree; Masters Degree; Doctorate',
+    },
+    { field: 'Under Visa/Work Permit', values: 'Visa, Work Permit' },
+] as const;
+
 export default function EmployeeProfileImport({
     preview,
     previewExpired,
+    organisations,
 }: {
     preview: Preview | null;
     previewExpired: boolean;
+    organisations: { id: number; name: string }[];
 }) {
+    const [organisationId, setOrganisationId] = useState(
+        preview?.organisationId.toString() ?? '',
+    );
+    const [showValidationOptions, setShowValidationOptions] = useState(false);
+
     return (
         <>
             <Head title="Import employee profiles" />
@@ -93,6 +281,43 @@ export default function EmployeeProfileImport({
                     {({ errors, processing }) => (
                         <>
                             <div className="space-y-2">
+                                <Label htmlFor="organisation_id">
+                                    Organization for this import
+                                </Label>
+                                <Select
+                                    value={organisationId}
+                                    onValueChange={setOrganisationId}
+                                    required
+                                >
+                                    <SelectTrigger
+                                        id="organisation_id"
+                                        className="w-full"
+                                    >
+                                        <SelectValue placeholder="Select an organization" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {organisations.map((organisation) => (
+                                            <SelectItem
+                                                key={organisation.id}
+                                                value={organisation.id.toString()}
+                                            >
+                                                {organisation.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <input
+                                    type="hidden"
+                                    name="organisation_id"
+                                    value={organisationId}
+                                />
+                                <InputError message={errors.organisation_id} />
+                                <p className="text-sm text-muted-foreground">
+                                    All employees in this file will be assigned
+                                    to this organization.
+                                </p>
+                            </div>
+                            <div className="space-y-2">
                                 <Label htmlFor="file">Spreadsheet</Label>
                                 <Input
                                     id="file"
@@ -106,7 +331,7 @@ export default function EmployeeProfileImport({
                                     className="whitespace-pre-line"
                                 />
                             </div>
-                            <div className="flex items-center gap-3">
+                            <div className="flex flex-wrap items-center gap-3">
                                 <Button type="submit" disabled={processing}>
                                     <Upload className="size-4" />
                                     {processing
@@ -117,6 +342,21 @@ export default function EmployeeProfileImport({
                                     <Link href={EmployeeController.index.url()}>
                                         Back to employees
                                     </Link>
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    aria-expanded={showValidationOptions}
+                                    aria-controls="employee-import-validation-options"
+                                    onClick={() =>
+                                        setShowValidationOptions(
+                                            !showValidationOptions,
+                                        )
+                                    }
+                                >
+                                    {showValidationOptions
+                                        ? 'Hide validation options'
+                                        : 'View validation options'}
                                 </Button>
                             </div>
                         </>
@@ -142,6 +382,14 @@ export default function EmployeeProfileImport({
                                     {preview.errors.length} with errors
                                     {preview.warnings.length > 0 &&
                                         ` · ${preview.warnings.length} with fields left blank`}
+                                </p>
+                                <p className="text-sm text-muted-foreground">
+                                    Organization:{' '}
+                                    {organisations.find(
+                                        (organisation) =>
+                                            organisation.id ===
+                                            preview.organisationId,
+                                    )?.name ?? 'Unavailable'}
                                 </p>
                             </div>
                             {preview.errors.length > 0 && (
@@ -299,6 +547,91 @@ export default function EmployeeProfileImport({
                                     </>
                                 )}
                             </Form>
+                        </div>
+                    </section>
+                )}
+
+                {showValidationOptions && (
+                    <section
+                        id="employee-import-validation-options"
+                        aria-labelledby="employee-import-validation-heading"
+                        className="space-y-6 rounded-xl border border-border p-6"
+                    >
+                        <div>
+                            <h2
+                                id="employee-import-validation-heading"
+                                className="font-semibold"
+                            >
+                                Import validation options
+                            </h2>
+                            <p className="text-sm text-muted-foreground">
+                                Organization selection is required and applies
+                                to every employee in this upload. Spreadsheet
+                                columns can be reordered; optional columns may
+                                be left out.
+                            </p>
+                        </div>
+                        <div className="space-y-2">
+                            <h3 className="font-medium">Column validations</h3>
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left text-sm">
+                                    <thead>
+                                        <tr className="border-b">
+                                            <th className="p-2">Field</th>
+                                            <th className="p-2">
+                                                Required / Optional
+                                            </th>
+                                            <th className="p-2">Validation</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {columnValidations.map((column) => (
+                                            <tr
+                                                key={column.field}
+                                                className="border-b"
+                                            >
+                                                <td className="p-2 font-medium">
+                                                    {column.field}
+                                                </td>
+                                                <td className="p-2">
+                                                    {column.requirement}
+                                                </td>
+                                                <td className="p-2">
+                                                    {column.validation}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <div className="space-y-2">
+                            <h3 className="font-medium">Allowed values</h3>
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left text-sm">
+                                    <thead>
+                                        <tr className="border-b">
+                                            <th className="p-2">Field</th>
+                                            <th className="p-2">Values</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {allowedValues.map((item) => (
+                                            <tr
+                                                key={item.field}
+                                                className="border-b"
+                                            >
+                                                <td className="p-2 font-medium">
+                                                    {item.field}
+                                                </td>
+                                                <td className="p-2">
+                                                    {item.values}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     </section>
                 )}

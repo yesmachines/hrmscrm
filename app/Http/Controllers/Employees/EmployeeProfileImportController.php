@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Employees;
 
 use App\Actions\CreateEmployee;
 use App\Http\Controllers\Controller;
+use App\Models\Organisation;
 use App\Models\SalesCrm\User;
 use App\Services\EmployeeProfileImportService;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -11,6 +12,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -24,8 +26,18 @@ class EmployeeProfileImportController extends Controller
         $preview = is_string($token) ? $this->activePreview($request, $token) : null;
 
         return Inertia::render('employees/import', [
+            'organisations' => Organisation::query()
+                ->where('status', 1)
+                ->orderBy('org_name')
+                ->get(['id', 'org_name'])
+                ->map(fn (Organisation $organisation): array => [
+                    'id' => $organisation->getKey(),
+                    'name' => $organisation->getAttribute('org_name'),
+                ])
+                ->values(),
             'preview' => $preview === null ? null : [
                 'token' => $token,
+                'organisationId' => $preview['organisation_id'],
                 'valid' => $preview['valid'],
                 'errors' => $preview['errors'],
                 'warnings' => $preview['warnings'],
@@ -50,6 +62,11 @@ class EmployeeProfileImportController extends Controller
     {
         $validated = $request->validate([
             'file' => ['required', 'file', 'mimes:csv,txt,xls,xml', 'extensions:csv,xls,xml', 'max:5120'],
+            'organisation_id' => [
+                'required',
+                'integer',
+                Rule::exists('organisations', 'id')->where('status', 1)->whereNull('deleted_at'),
+            ],
         ], [
             'file.mimes' => 'Upload the completed Excel template or a CSV file.',
             'file.extensions' => 'Upload the completed Excel template or a CSV file.',
@@ -57,7 +74,8 @@ class EmployeeProfileImportController extends Controller
 
         $token = Str::random(40);
         $request->session()->put($this->sessionKey($request), [
-            ...$importService->preview($validated['file']),
+            ...$importService->preview($validated['file'], (int) $validated['organisation_id']),
+            'organisation_id' => (int) $validated['organisation_id'],
             'token' => $token,
             'created_at' => now()->getTimestamp(),
         ]);
@@ -143,6 +161,7 @@ class EmployeeProfileImportController extends Controller
         $preview = $request->session()->get($key);
         if (! is_array($preview) || ! is_string($preview['token'] ?? null)
             || ! is_int($preview['created_at'] ?? null) || ! is_array($preview['rows'] ?? null)
+            || ! is_int($preview['organisation_id'] ?? null)
             || ! is_array($preview['valid'] ?? null) || ! is_array($preview['errors'] ?? null)) {
             return null;
         }
@@ -158,6 +177,7 @@ class EmployeeProfileImportController extends Controller
 
         return [
             'rows' => $preview['rows'],
+            'organisation_id' => $preview['organisation_id'],
             'valid' => $preview['valid'],
             'errors' => $preview['errors'],
             'warnings' => is_array($preview['warnings'] ?? null) ? $preview['warnings'] : [],

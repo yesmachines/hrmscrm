@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\EmployeeProfile;
+use App\Models\Organisation;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -42,6 +43,15 @@ function employeeImportDepartment(): string
     return $name;
 }
 
+function employeeImportOrganisation(): Organisation
+{
+    return Organisation::query()->create([
+        'org_name' => 'Import '.fake()->uuid(),
+        'short_name' => fake()->unique()->numerify('IMP####'),
+        'status' => 1,
+    ]);
+}
+
 function employeeImportToken($response): string
 {
     parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
@@ -52,6 +62,7 @@ function employeeImportToken($response): string
 test('hr previews duplicates and approves the import of only new employees and profile details', function () {
     $hr = createHrmsLoginUser('hr');
     $department = employeeImportDepartment();
+    $organisation = employeeImportOrganisation();
     $suffix = random_int(1000000, 9999999);
     $existing = createProfileImportEmployee('OLD-'.$suffix, "050 {$suffix}");
     $new = '00'.$suffix;
@@ -72,7 +83,10 @@ test('hr previews duplicates and approves the import of only new employees and p
     ]));
 
     $response = $this->actingAs($hr)->withoutVite()
-        ->post(route('employees.import.store'), ['file' => $file])
+        ->post(route('employees.import.store'), [
+            'file' => $file,
+            'organisation_id' => $organisation->id,
+        ])
         ->assertSessionDoesntHaveErrors()->assertRedirect();
     $token = employeeImportToken($response);
     expect(Employee::query()->where('emp_num', $new)->exists())->toBeFalse();
@@ -94,6 +108,7 @@ test('hr previews duplicates and approves the import of only new employees and p
     expect($employee->phone)->toBe("+97155{$suffix}")
         ->and($employee->designation)->toBe('')
         ->and($employee->designation_id)->toBeNull()
+        ->and($employee->organisation_id)->toBe($organisation->id)
         ->and($user->email)->toBe("new-{$suffix}@example.com")
         ->and($user->email_verified_at)->toBeNull()
         ->and($user->roleNames())->toBe([])
@@ -110,6 +125,7 @@ test('hr previews duplicates and approves the import of only new employees and p
 test('preview rejects duplicate phones in the file and rechecks pending rows before confirmation', function () {
     $hr = createHrmsLoginUser('hr');
     $department = employeeImportDepartment();
+    $organisation = employeeImportOrganisation();
     $suffix = random_int(1000000, 9999999);
     $file = UploadedFile::fake()->createWithContent('employees.csv', implode("\n", [
         'Employee Number,Name,Department,Designation,Office Mobile Number',
@@ -119,7 +135,10 @@ test('preview rejects duplicate phones in the file and rechecks pending rows bef
         "P4-{$suffix},New Person,{$department},Engineer,050{$suffix}",
     ]));
     $response = $this->actingAs($hr)->withoutVite()
-        ->post(route('employees.import.store'), ['file' => $file])->assertRedirect();
+        ->post(route('employees.import.store'), [
+            'file' => $file,
+            'organisation_id' => $organisation->id,
+        ])->assertRedirect();
     $token = employeeImportToken($response);
     $this->get(route('employees.import.create', ['preview' => $token]))
         ->assertInertia(fn ($page) => $page->has('preview.valid', 1)->has('preview.errors', 3)
@@ -139,12 +158,14 @@ test('only admin and hr can access the import and the client template keeps its 
     $this->actingAs(createHrmsLoginUser('admin'))
         ->withoutVite()
         ->get(route('employees.import.create'))
-        ->assertInertia(fn ($page) => $page->component('employees/import'));
+        ->assertInertia(fn ($page) => $page->component('employees/import')->has('organisations'));
 
+    $organisation = employeeImportOrganisation();
     $response = $this->get(route('employees.import.template'))->assertDownload('employee_profile_import_template.csv');
     expect($response->getContent())
         ->toStartWith('ID Card No,Employee Number,Original Hire Date,Name,')
         ->toContain('Work Email')
+        ->not->toContain('Company Name')
         ->not->toContain(
             'Salutation',
             'Password',
@@ -163,6 +184,7 @@ test('only admin and hr can access the import and the client template keeps its 
     expect(substr_count(trim($response->getContent()), "\r\n"))->toBe(0);
     $this->post(route('employees.import.store'), [
         'file' => UploadedFile::fake()->createWithContent('profiles.csv', $response->getContent()),
+        'organisation_id' => $organisation->id,
     ])->assertSessionHasErrors(['file']);
     expect(session('errors')->first('file'))->toContain('Add at least one employee row');
 });
@@ -170,6 +192,7 @@ test('only admin and hr can access the import and the client template keeps its 
 test('the downloadable employee Excel template has rewards styling and accepts data rows', function () {
     $hr = createHrmsLoginUser('hr');
     $department = employeeImportDepartment();
+    $organisation = employeeImportOrganisation();
     $suffix = random_int(1000000, 9999999);
     $number = '00'.$suffix;
     $this->actingAs($hr)->withoutVite();
@@ -189,7 +212,7 @@ test('the downloadable employee Excel template has rewards styling and accepts d
             'ss:StyleID="HeaderStyle"',
             '<Row ss:Height="72">',
         );
-    expect($columnMatches[1])->toHaveCount(31);
+    expect($columnMatches[1])->toHaveCount(30);
     expect(max(array_map('intval', $columnMatches[1])))->toBeLessThanOrEqual(165);
     expect($template)->not->toContain(
         'Sample Employee',
@@ -206,21 +229,23 @@ test('the downloadable employee Excel template has rewards styling and accepts d
 
     $this->post(route('employees.import.store'), [
         'file' => UploadedFile::fake()->createWithContent('profiles.xls', $template),
+        'organisation_id' => $organisation->id,
     ])->assertSessionHasErrors(['file']);
     expect(session('errors')->first('file'))->toContain('Add at least one employee row');
 
     $row = '<Row ss:Height="20">'
         .'<Cell ss:Index="2"><Data ss:Type="String">'.$number.'</Data></Cell>'
         .'<Cell ss:Index="4"><Data ss:Type="String">New Employee</Data></Cell>'
-        .'<Cell ss:Index="9"><Data ss:Type="String">'.$department.'</Data></Cell>'
+        .'<Cell ss:Index="8"><Data ss:Type="String">'.$department.'</Data></Cell>'
         .'<Cell><Data ss:Type="String">Engineer</Data></Cell>'
-        .'<Cell ss:Index="16"><Data ss:Type="String">profile@example.com</Data></Cell>'
-        .'<Cell ss:Index="18"><Data ss:Type="String">+97155'.$suffix.'</Data></Cell>'
+        .'<Cell ss:Index="15"><Data ss:Type="String">profile@example.com</Data></Cell>'
+        .'<Cell ss:Index="17"><Data ss:Type="String">+97155'.$suffix.'</Data></Cell>'
         .'</Row>';
     $sheet = str_replace('</Table>', $row.'</Table>', $template);
 
     $response = $this->post(route('employees.import.store'), [
         'file' => UploadedFile::fake()->createWithContent('profiles.xls', $sheet),
+        'organisation_id' => $organisation->id,
     ])->assertSessionDoesntHaveErrors()->assertRedirect();
     $token = employeeImportToken($response);
     $this->get(route('employees.import.create', ['preview' => $token]))

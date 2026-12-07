@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Actions\CreateEmployee;
 use App\Models\Designation;
-use App\Models\Organisation;
 use App\Models\SalesCrm\Department;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User;
@@ -32,7 +31,6 @@ class EmployeeProfileImportService
         'Gender' => 'gender',
         'DOB (as per Passport)' => 'dob_passport',
         'Personal DOB' => 'dob_personal',
-        'Company Name' => 'organisation',
         'Department' => 'department',
         'Designation' => 'designation',
         'Employment Status' => 'employment_status',
@@ -66,7 +64,6 @@ class EmployeeProfileImportService
         'Gender' => 65,
         'DOB (as per Passport)' => 110,
         'Personal DOB' => 90,
-        'Company Name' => 105,
         'Department' => 90,
         'Designation' => 95,
         'Employment Status' => 105,
@@ -144,9 +141,13 @@ class EmployeeProfileImportService
      *     warnings: list<array{row: int, number: string, name: string, column: string, reason: string}>
      * }
      */
-    public function preview(UploadedFile $file): array
+    public function preview(UploadedFile $file, int $organisationId): array
     {
         $rows = $this->readRows($file, array_values(self::TEMPLATE_COLUMNS));
+        foreach ($rows as &$row) {
+            $row['organisation_id'] = (string) $organisationId;
+        }
+        unset($row);
         [$valid, $errors, $warnings] = $this->validateRows($rows);
 
         return [
@@ -235,7 +236,11 @@ class EmployeeProfileImportService
             'name' => ['required', 'string', 'max:255'],
             'department' => ['required', 'string', 'max:255'],
             'designation' => ['required', 'string', 'max:255'],
-            'organisation' => ['sometimes', 'string', 'max:255'],
+            'organisation_id' => [
+                'required',
+                'integer',
+                Rule::exists('organisations', 'id')->where('status', 1)->whereNull('deleted_at'),
+            ],
             'employee_code' => ['sometimes', 'string', 'max:255', Rule::unique(Employee::class, 'employee_code')],
             'email' => ['sometimes', 'email', 'max:255', Rule::unique(User::class, 'email')],
             'joining_date' => ['sometimes', 'date_format:Y-m-d'],
@@ -251,9 +256,6 @@ class EmployeeProfileImportService
         $warnings = [];
         $departments = Department::query()->get(['id', 'name'])
             ->groupBy(fn (Department $department): string => Str::lower((string) $department->getAttribute('name')));
-        $organisations = Organisation::query()->get(['id', 'org_name'])
-            ->groupBy(fn (Organisation $organisation): string => Str::lower((string) $organisation->getAttribute('org_name')));
-
         foreach ($rows as $line => $row) {
             $number = $row['emp_num'] ?? '';
             $messages = [];
@@ -303,14 +305,7 @@ class EmployeeProfileImportService
                         ];
                     }
                 }
-                if (isset($row['organisation'])) {
-                    $organisation = $organisations->get(Str::lower($row['organisation']));
-                    if ($organisation === null || $organisation->count() !== 1) {
-                        $messages[] = 'Company Name must match one existing organisation.';
-                    } else {
-                        $data['organisation_id'] = $organisation->sole()->getKey();
-                    }
-                }
+                $data['organisation_id'] = (int) $row['organisation_id'];
             }
 
             if ($messages !== []) {
