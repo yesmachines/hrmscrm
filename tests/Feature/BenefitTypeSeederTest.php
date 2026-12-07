@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\BenefitRequest;
 use App\Models\BenefitType;
 use App\Models\EmployeeProfile;
 use App\Models\Organisation;
@@ -24,16 +25,23 @@ test('seeds universally eligible benefits for every organisation without overwri
             ->where('organisation_id', $organisation->id)
             ->get();
 
-        expect($benefitTypes)->toHaveCount(3);
+        expect($benefitTypes)->toHaveCount(9)
+            ->and($benefitTypes->where('applies_to', 'employee'))->toHaveCount(3)
+            ->and($benefitTypes->where('applies_to', 'dependent'))->toHaveCount(6);
 
         foreach ($benefitTypes as $benefitType) {
             expect($benefitType->status)->toBe(1)
-                ->and($benefitType->applies_to)->toBe('employee')
                 ->and($benefitType->claim_count)->toBe(1)
-                ->and($benefitType->minimum_service_year)->toBe(0)
                 ->and($benefitType->marital_status)->toBe('any')
-                ->and($benefitType->allowed_relationships)->toBe([])
-                ->and($benefitType->allowed_documents)->toHaveCount(1);
+                ->and($benefitType->allowed_documents)->toBe(['Supporting document']);
+
+            if ($benefitType->applies_to === 'dependent') {
+                expect($benefitType->minimum_service_year)->toBe(1)
+                    ->and($benefitType->allowed_relationships)->toBe(['child', 'wife', 'father', 'mother']);
+            } else {
+                expect($benefitType->minimum_service_year)->toBe(0)
+                    ->and($benefitType->allowed_relationships)->toBe([]);
+            }
         }
 
         $user = SalesCrmUser::factory()->create();
@@ -54,13 +62,37 @@ test('seeds universally eligible benefits for every organisation without overwri
         expect(app(BenefitEligibilityService::class)->eligibleTypesFor($employee))->toHaveCount(3);
     }
 
-    expect(BenefitType::query()->distinct()->count('code'))->toBe(6);
+    expect(BenefitType::query()->distinct()->count('code'))->toBe(18);
 
     $benefitType = BenefitType::query()->firstOrFail();
     $benefitType->update(['name' => 'HR configured benefit']);
 
     $this->seed(BenefitTypeSeeder::class);
 
-    expect(BenefitType::query()->count())->toBe(6)
+    expect(BenefitType::query()->count())->toBe(18)
         ->and($benefitType->fresh()->name)->toBe('HR configured benefit');
+});
+
+test('removes unused placeholder benefits and deactivates placeholders with existing claims', function () {
+    $organisation = Organisation::query()->create([
+        'org_name' => 'Legacy Benefit Organisation',
+        'short_name' => 'LEG-'.Str::upper(Str::random(5)),
+        'status' => 1,
+    ]);
+
+    $unusedPlaceholder = BenefitType::factory()->create([
+        'organisation_id' => $organisation->id,
+        'code' => 'ALL-MEDICAL-'.$organisation->id,
+    ]);
+    $usedPlaceholder = BenefitType::factory()->create([
+        'organisation_id' => $organisation->id,
+        'code' => 'ALL-WELLNESS-'.$organisation->id,
+    ]);
+    BenefitRequest::factory()->create(['benefit_type_id' => $usedPlaceholder->id]);
+
+    $this->seed(BenefitTypeSeeder::class);
+
+    expect(BenefitType::query()->find($unusedPlaceholder->id))->toBeNull()
+        ->and($usedPlaceholder->fresh()->status)->toBe(0)
+        ->and(BenefitType::query()->where('organisation_id', $organisation->id)->count())->toBe(10);
 });

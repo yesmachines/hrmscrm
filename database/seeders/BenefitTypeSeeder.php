@@ -10,23 +10,77 @@ use RuntimeException;
 class BenefitTypeSeeder extends Seeder
 {
     /**
-     * @var list<array{name: string, code: string, required_document: string}>
+     * @var list<array{
+     *     name: string,
+     *     code: string,
+     *     applies_to: 'employee'|'dependent',
+     *     minimum_service_year: int,
+     *     allowed_relationships: list<string>
+     * }>
      */
     private const BENEFIT_TYPES = [
         [
-            'name' => 'Medical Reimbursement',
-            'code' => 'MEDICAL',
-            'required_document' => 'Medical receipt',
+            'name' => 'Air Ticket Allowance Self',
+            'code' => 'AIR-TICKET-SELF',
+            'applies_to' => 'employee',
+            'minimum_service_year' => 0,
+            'allowed_relationships' => [],
         ],
         [
-            'name' => 'Employee Wellness Allowance',
-            'code' => 'WELLNESS',
-            'required_document' => 'Wellness receipt',
+            'name' => 'Medical Insurance Self',
+            'code' => 'MEDICAL-INSURANCE-SELF',
+            'applies_to' => 'employee',
+            'minimum_service_year' => 0,
+            'allowed_relationships' => [],
         ],
         [
-            'name' => 'General Employee Assistance',
-            'code' => 'ASSISTANCE',
-            'required_document' => 'Supporting document',
+            'name' => 'Birthday Voucher',
+            'code' => 'BIRTHDAY-VOUCHER',
+            'applies_to' => 'employee',
+            'minimum_service_year' => 0,
+            'allowed_relationships' => [],
+        ],
+        [
+            'name' => 'Air Ticket Allowance Dependents',
+            'code' => 'AIR-TICKET-DEPENDENTS',
+            'applies_to' => 'dependent',
+            'minimum_service_year' => 1,
+            'allowed_relationships' => ['child', 'wife', 'father', 'mother'],
+        ],
+        [
+            'name' => 'Education Allowance',
+            'code' => 'EDUCATION-ALLOWANCE',
+            'applies_to' => 'dependent',
+            'minimum_service_year' => 1,
+            'allowed_relationships' => ['child', 'wife', 'father', 'mother'],
+        ],
+        [
+            'name' => 'Marriage Allowance',
+            'code' => 'MARRIAGE-ALLOWANCE',
+            'applies_to' => 'dependent',
+            'minimum_service_year' => 1,
+            'allowed_relationships' => ['child', 'wife', 'father', 'mother'],
+        ],
+        [
+            'name' => 'Compassionate Ticket Allowance',
+            'code' => 'COMPASSIONATE-TICKET-ALLOWANCE',
+            'applies_to' => 'dependent',
+            'minimum_service_year' => 1,
+            'allowed_relationships' => ['child', 'wife', 'father', 'mother'],
+        ],
+        [
+            'name' => 'Child Birth Allowance',
+            'code' => 'CHILD-BIRTH-ALLOWANCE',
+            'applies_to' => 'dependent',
+            'minimum_service_year' => 1,
+            'allowed_relationships' => ['child', 'wife', 'father', 'mother'],
+        ],
+        [
+            'name' => 'Medical Insurance for 1 Dependent',
+            'code' => 'MEDICAL-INSURANCE-DEPENDENT',
+            'applies_to' => 'dependent',
+            'minimum_service_year' => 1,
+            'allowed_relationships' => ['child', 'wife', 'father', 'mother'],
         ],
     ];
 
@@ -48,16 +102,39 @@ class BenefitTypeSeeder extends Seeder
                     [
                         'organisation_id' => $organisation->id,
                         'name' => $benefitType['name'],
-                        'applies_to' => 'employee',
+                        'applies_to' => $benefitType['applies_to'],
                         'claim_count' => 1,
-                        'minimum_service_year' => 0,
+                        'minimum_service_year' => $benefitType['minimum_service_year'],
                         'marital_status' => 'any',
-                        'allowed_relationships' => [],
+                        'allowed_relationships' => $benefitType['allowed_relationships'],
                         'status' => 1,
-                        'allowed_documents' => [$benefitType['required_document']],
+                        'allowed_documents' => ['Supporting document'],
                     ],
                 );
             }
+
+            $this->removeUnusedPlaceholderBenefits($organisation);
+        }
+    }
+
+    private function removeUnusedPlaceholderBenefits(Organisation $organisation): void
+    {
+        foreach (['MEDICAL', 'WELLNESS', 'ASSISTANCE'] as $legacyCode) {
+            $benefitType = BenefitType::query()
+                ->where('code', 'ALL-'.$legacyCode.'-'.$organisation->id)
+                ->first();
+
+            if ($benefitType === null) {
+                continue;
+            }
+
+            if ($benefitType->requests()->exists()) {
+                $benefitType->update(['status' => 0]);
+
+                continue;
+            }
+
+            $benefitType->delete();
         }
     }
 }
