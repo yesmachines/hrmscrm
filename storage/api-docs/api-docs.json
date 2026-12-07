@@ -2061,6 +2061,38 @@
                 "operationId": "f497b14842ae1a84c586425a276039d7",
                 "parameters": [
                     {
+                        "name": "employeeId",
+                        "in": "query",
+                        "description": "Filter by employee ID.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "year",
+                        "in": "query",
+                        "description": "Filter by request year.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 9999,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "month",
+                        "in": "query",
+                        "description": "Filter by request month (1–12).",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 12,
+                            "minimum": 1
+                        }
+                    },
+                    {
                         "name": "status",
                         "in": "query",
                         "description": "Filter by request status.",
@@ -2077,6 +2109,16 @@
                         }
                     },
                     {
+                        "name": "dateFilter",
+                        "in": "query",
+                        "description": "Filter by today, this_month, last_month, or an exact date in YYYY-MM-DD format.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "example": "this_month"
+                        }
+                    },
+                    {
                         "name": "search",
                         "in": "query",
                         "description": "Match the request number, benefit name or code, or the employee name, number or code.",
@@ -2084,6 +2126,16 @@
                         "schema": {
                             "type": "string",
                             "maxLength": 100
+                        }
+                    },
+                    {
+                        "name": "benefitId",
+                        "in": "query",
+                        "description": "Filter by benefit type ID.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
                         }
                     },
                     {

@@ -255,6 +255,81 @@ test('HR can submit a request on behalf of an employee and view it with its docu
         ->assertJsonCount(0, 'data.requests');
 });
 
+test('HR can filter benefit requests by employee, year, month, status, date and benefit', function () {
+    $otherEmployeeUser = SalesCrmUser::factory()->create();
+    $otherEmployee = Employee::query()->create([
+        'user_id' => $otherEmployeeUser->id,
+        'organisation_id' => $this->organisation->id,
+        'emp_num' => 'HB-'.Str::upper(Str::random(6)),
+        'employee_code' => 'EMP-'.Str::upper(Str::random(6)),
+        'designation' => 'Employee',
+        'division' => 'Operations',
+        'joining_date' => today()->subYears(5)->toDateString(),
+        'status' => 1,
+    ]);
+
+    $otherBenefitType = BenefitType::factory()->create([
+        'organisation_id' => $this->organisation->id,
+    ]);
+
+    $todayRequest = BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $this->employee->id,
+        'request_date' => today()->toDateString(),
+        'status' => 'submitted',
+    ]);
+    $lastMonthRequest = BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $this->employee->id,
+        'request_date' => today()->subMonthNoOverflow()->toDateString(),
+        'status' => 'approved',
+    ]);
+    BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $otherEmployee->id,
+        'request_date' => today()->toDateString(),
+    ]);
+    BenefitRequest::factory()->create([
+        'benefit_type_id' => $otherBenefitType->id,
+        'employee_id' => $this->employee->id,
+        'request_date' => today()->toDateString(),
+    ]);
+    BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $this->employee->id,
+        'request_date' => today()->subYear()->toDateString(),
+    ]);
+
+    $this->withToken($this->hrToken)
+        ->getJson('/api/v1/hr/benefits/requests?'.http_build_query([
+            'employeeId' => $this->employee->id,
+            'year' => today()->year,
+            'month' => today()->month,
+            'status' => 'submitted',
+            'dateFilter' => 'this_month',
+            'benefitId' => $this->benefitType->id,
+        ]))
+        ->assertOk()
+        ->assertJsonCount(1, 'data.requests')
+        ->assertJsonPath('data.requests.0.id', $todayRequest->id);
+
+    $this->withToken($this->hrToken)
+        ->getJson('/api/v1/hr/benefits/requests?dateFilter=last_month')
+        ->assertOk()
+        ->assertJsonCount(1, 'data.requests')
+        ->assertJsonPath('data.requests.0.id', $lastMonthRequest->id);
+
+    $this->withToken($this->hrToken)
+        ->getJson('/api/v1/hr/benefits/requests?month=13')
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('month');
+
+    $this->withToken($this->hrToken)
+        ->getJson('/api/v1/hr/benefits/requests?dateFilter=not-a-date')
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('dateFilter');
+});
+
 test('HR cannot submit on behalf of an inactive employee', function () {
     $this->employee->update(['status' => 0]);
 

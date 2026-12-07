@@ -333,8 +333,13 @@ class HrBenefitController extends Controller
         security: [['sanctum' => []]],
         tags: ['HR Benefits'],
         parameters: [
+            new OA\Parameter(name: 'employeeId', in: 'query', description: 'Filter by employee ID.', required: false, schema: new OA\Schema(type: 'integer', minimum: 1)),
+            new OA\Parameter(name: 'year', in: 'query', description: 'Filter by request year.', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 9999)),
+            new OA\Parameter(name: 'month', in: 'query', description: 'Filter by request month (1–12).', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 12)),
             new OA\Parameter(name: 'status', in: 'query', description: 'Filter by request status.', required: false, schema: new OA\Schema(type: 'string', enum: ['submitted', 'approved', 'rejected', 'completed', 'cancelled'])),
+            new OA\Parameter(name: 'dateFilter', in: 'query', description: 'Filter by today, this_month, last_month, or an exact date in YYYY-MM-DD format.', required: false, schema: new OA\Schema(type: 'string', example: 'this_month')),
             new OA\Parameter(name: 'search', in: 'query', description: 'Match the request number, benefit name or code, or the employee name, number or code.', required: false, schema: new OA\Schema(type: 'string', maxLength: 100)),
+            new OA\Parameter(name: 'benefitId', in: 'query', description: 'Filter by benefit type ID.', required: false, schema: new OA\Schema(type: 'integer', minimum: 1)),
             new OA\Parameter(name: 'per_page', in: 'query', description: 'Number of requests per page (1–100, default 15).', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 100, default: 15)),
             new OA\Parameter(name: 'page', in: 'query', description: 'Pagination page number.', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1)),
         ],
@@ -348,8 +353,21 @@ class HrBenefitController extends Controller
     public function requests(Request $request): JsonResponse
     {
         $filters = $request->validate([
+            'employeeId' => ['nullable', 'integer', 'min:1'],
+            'year' => ['nullable', 'integer', 'min:1', 'max:9999'],
+            'month' => ['nullable', 'integer', 'min:1', 'max:12'],
             'status' => ['nullable', Rule::in(['submitted', 'approved', 'rejected', 'completed', 'cancelled'])],
+            'dateFilter' => [
+                'nullable',
+                'string',
+                'max:20',
+                Rule::when(
+                    ! in_array($request->input('dateFilter'), ['all', 'today', 'this_month', 'last_month'], true),
+                    ['date_format:Y-m-d'],
+                ),
+            ],
             'search' => ['nullable', 'string', 'max:100'],
+            'benefitId' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
@@ -360,8 +378,46 @@ class HrBenefitController extends Controller
                 'employee.user:id,name',
             ])
             ->when(
+                isset($filters['employeeId']),
+                fn (Builder $query) => $query->where('employee_id', (int) $filters['employeeId']),
+            )
+            ->when(
+                isset($filters['year']),
+                fn (Builder $query) => $query->whereYear('request_date', (int) $filters['year']),
+            )
+            ->when(
+                isset($filters['month']),
+                fn (Builder $query) => $query->whereMonth('request_date', (int) $filters['month']),
+            )
+            ->when(
                 isset($filters['status']),
                 fn (Builder $query) => $query->where('status', $filters['status']),
+            )
+            ->when(
+                isset($filters['benefitId']),
+                fn (Builder $query) => $query->where('benefit_type_id', (int) $filters['benefitId']),
+            )
+            ->when(
+                filled($filters['dateFilter'] ?? null) && $filters['dateFilter'] !== 'all',
+                function (Builder $query) use ($filters): void {
+                    $dateFilter = $filters['dateFilter'];
+
+                    if ($dateFilter === 'today') {
+                        $query->whereDate('request_date', today()->toDateString());
+                    } elseif ($dateFilter === 'this_month') {
+                        $query->whereBetween('request_date', [
+                            today()->startOfMonth()->toDateString(),
+                            today()->endOfMonth()->toDateString(),
+                        ]);
+                    } elseif ($dateFilter === 'last_month') {
+                        $query->whereBetween('request_date', [
+                            today()->subMonthNoOverflow()->startOfMonth()->toDateString(),
+                            today()->subMonthNoOverflow()->endOfMonth()->toDateString(),
+                        ]);
+                    } else {
+                        $query->whereDate('request_date', $dateFilter);
+                    }
+                },
             )
             ->when(
                 filled($filters['search'] ?? null),
