@@ -6,19 +6,30 @@ use App\Models\SalesCrm\Employee;
 use Database\Seeders\RewardCategorySeeder;
 use Illuminate\Http\UploadedFile;
 
-test('reward category seeder adds the supplied types without duplicates', function () {
+test('reward category seeder replaces unused old categories and preserves categories with claims', function () {
+    $unusedCategory = RewardCategory::factory()->create([
+        'reward_name' => 'Employee of the Month',
+        'short_code' => 'EOM',
+    ]);
+    $categoryWithClaim = RewardCategory::factory()->create([
+        'reward_name' => 'Old Reward',
+        'short_code' => 'OLD-REWARD',
+    ]);
+    Reward::factory()->create(['category_id' => $categoryWithClaim->id]);
     $seeder = app(RewardCategorySeeder::class);
     $seeder->run();
     $seeder->run();
 
-    expect(RewardCategory::query()->count())->toBe(28);
+    expect(RewardCategory::query()->count())->toBe(29)
+        ->and(RewardCategory::withTrashed()->findOrFail($unusedCategory->id)->trashed())->toBeTrue()
+        ->and($categoryWithClaim->fresh())->not->toBeNull()
+        ->and($categoryWithClaim->fresh()->trashed())->toBeFalse();
 
     $this->assertDatabaseHas('reward_categories', [
         'reward_name' => 'Marketing Reward',
         'short_code' => 'MARKETING',
         'status' => 1,
     ]);
-
     $this->assertDatabaseHas('reward_categories', [
         'reward_name' => 'New Client Reward',
         'short_code' => 'NEW-CLIENT',
