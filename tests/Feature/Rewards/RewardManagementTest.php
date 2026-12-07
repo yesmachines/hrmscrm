@@ -3,7 +3,28 @@
 use App\Models\Reward;
 use App\Models\RewardCategory;
 use App\Models\SalesCrm\Employee;
+use Database\Seeders\RewardCategorySeeder;
 use Illuminate\Http\UploadedFile;
+
+test('reward category seeder adds the supplied types without duplicates', function () {
+    $seeder = app(RewardCategorySeeder::class);
+    $seeder->run();
+    $seeder->run();
+
+    expect(RewardCategory::query()->count())->toBe(28);
+
+    $this->assertDatabaseHas('reward_categories', [
+        'reward_name' => 'Marketing Reward',
+        'short_code' => 'MARKETING',
+        'status' => 1,
+    ]);
+
+    $this->assertDatabaseHas('reward_categories', [
+        'reward_name' => 'New Client Reward',
+        'short_code' => 'NEW-CLIENT',
+        'status' => 1,
+    ]);
+});
 
 test('authenticated hr or admin users can view rewards page with summary metrics', function () {
     $user = createHrmsLoginUser('admin');
