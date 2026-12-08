@@ -160,7 +160,14 @@ test('employee can view all of todays visits and open another employees visit de
     $response->assertOk()
         ->assertJsonCount(2, 'data.visits')
         ->assertJsonPath('data.visits.0.id', $otherVisit->id)
+        ->assertJsonPath('data.visits.0.visitors.0.name', 'Visitor')
+        ->assertJsonPath('data.visits.0.company', 'Other Employee Visit Corp')
+        ->assertJsonPath('data.visits.0.created_by', $otherEmployee->id)
+        ->assertJsonPath('data.visits.0.status', 'approved')
         ->assertJsonPath('data.visits.1.id', $ownVisit->id);
+
+    expect(array_keys($response->json('data.visits.0')))
+        ->toBe(['id', 'visitors', 'company', 'created_by', 'status']);
 
     $this->getJson(route('api.v1.visits.show', $otherVisit->id))
         ->assertOk()

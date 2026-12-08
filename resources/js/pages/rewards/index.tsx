@@ -862,8 +862,8 @@ export default function RewardsIndex({
 
                     <form onSubmit={handleApplyClaim} className="space-y-4 pt-2">
                         {/* Row 1: Category & Employee */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div className="space-y-1.5">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <div className="min-w-0 space-y-1.5">
                                 <Label htmlFor="category_id">
                                     Reward Category <span className="text-destructive">*</span>
                                 </Label>
@@ -872,8 +872,8 @@ export default function RewardsIndex({
                                     onValueChange={setFormCategoryId}
                                     required
                                 >
-                                    <SelectTrigger id="category_id">
-                                        <SelectValue placeholder="Select reward category" />
+                                    <SelectTrigger className="w-full min-w-0" id="category_id">
+                                        <SelectValue className="min-w-0 truncate" placeholder="Select reward category" />
                                     </SelectTrigger>
                                     <SelectContent>
                                         {categories.map((cat) => (
@@ -885,7 +885,7 @@ export default function RewardsIndex({
                                 </Select>
                             </div>
 
-                            <div className="space-y-1.5">
+                            <div className="min-w-0 space-y-1.5">
                                 <Label htmlFor="submitted_by">Employee (Awarded To)</Label>
                                 <EmployeeCombobox
                                     id="submitted_by"

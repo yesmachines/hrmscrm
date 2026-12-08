@@ -68,7 +68,7 @@ class VisitController extends Controller
         security: [['sanctum' => []]],
         tags: ['Visits'],
         responses: [
-            new OA\Response(response: 200, description: "Today's visits retrieved successfully"),
+            new OA\Response(response: 200, description: "Today's visits retrieved with id, visitors, company, created_by, and status"),
             new OA\Response(response: 401, description: 'Unauthenticated'),
         ]
     )]
@@ -78,9 +78,15 @@ class VisitController extends Controller
             return $this->errorResponse('Unauthenticated.', 401);
         }
 
-        $listing = $visitService->list($request, dateFilterOverride: 'today');
+        $visits = $visitService->today()->through(fn (Visit $visit): array => [
+            'id' => $visit->id,
+            'visitors' => $visit->visitor_details,
+            'company' => $visit->company,
+            'created_by' => $visit->created_by,
+            'status' => $visit->status,
+        ]);
 
-        return $this->successPaginatedResponse($listing['visits'], 'visits');
+        return $this->successPaginatedResponse($visits, 'visits');
     }
 
     /**

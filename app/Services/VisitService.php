@@ -16,12 +16,8 @@ class VisitService
     /**
      * @return array{visits: LengthAwarePaginator, pending_requests_count: int|null, date_filter: mixed}
      */
-    public function list(
-        Request $request,
-        ?int $creatorId = null,
-        bool $includePendingRequestsCount = false,
-        ?string $dateFilterOverride = null,
-    ): array {
+    public function list(Request $request, ?int $creatorId = null, bool $includePendingRequestsCount = false): array
+    {
         $query = Visit::query()->with([
             'creator:id,user_id,employee_code,emp_num,designation',
             'creator.user:id,name,email',
@@ -40,8 +36,7 @@ class VisitService
             $query->where('status', $request->input('status'));
         }
 
-        $dateFilter = $dateFilterOverride
-            ?? $request->query('date_filter')
+        $dateFilter = $request->query('date_filter')
             ?? $request->query('day')
             ?? $request->query('date')
             ?? $request->query('filter')
@@ -128,6 +123,23 @@ class VisitService
             'pending_requests_count' => $pendingRequestsCount,
             'date_filter' => $dateFilter,
         ];
+    }
+
+    public function today(): LengthAwarePaginator
+    {
+        $today = now()->toDateString();
+
+        return Visit::query()
+            ->where(function ($query) use ($today) {
+                $query->whereDate('expected_start_date', $today)
+                    ->orWhere(function ($subQuery) use ($today) {
+                        $subQuery->whereNotNull('expected_end_date')
+                            ->whereDate('expected_start_date', '<=', $today)
+                            ->whereDate('expected_end_date', '>=', $today);
+                    });
+            })
+            ->orderByDesc('expected_start_date')
+            ->paginate(15, ['id', 'visitor_details', 'company', 'created_by', 'status']);
     }
 
     public function approve(Visit $visit, int $approverId, ?string $instructions): VisitApproval
