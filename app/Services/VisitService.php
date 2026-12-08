@@ -16,8 +16,12 @@ class VisitService
     /**
      * @return array{visits: LengthAwarePaginator, pending_requests_count: int|null, date_filter: mixed}
      */
-    public function list(Request $request, ?int $creatorId = null, bool $includePendingRequestsCount = false): array
-    {
+    public function list(
+        Request $request,
+        ?int $creatorId = null,
+        bool $includePendingRequestsCount = false,
+        ?string $dateFilterOverride = null,
+    ): array {
         $query = Visit::query()->with([
             'creator:id,user_id,employee_code,emp_num,designation',
             'creator.user:id,name,email',
@@ -36,7 +40,8 @@ class VisitService
             $query->where('status', $request->input('status'));
         }
 
-        $dateFilter = $request->query('date_filter')
+        $dateFilter = $dateFilterOverride
+            ?? $request->query('date_filter')
             ?? $request->query('day')
             ?? $request->query('date')
             ?? $request->query('filter')

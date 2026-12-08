@@ -82,6 +82,7 @@ Route::prefix('v1')->group(function () {
         // Visits Endpoints
         Route::get('visits', [VisitController::class, 'index'])->name('api.v1.visits.index');
         Route::post('visits', [VisitController::class, 'store'])->name('api.v1.visits.store');
+        Route::get('visits/today', [VisitController::class, 'today'])->name('api.v1.visits.today');
         Route::get('visits/{visit}', [VisitController::class, 'show'])->name('api.v1.visits.show');
         Route::post('visits/{visit}/approve', [VisitController::class, 'approve'])->name('api.v1.visits.approve');
         Route::post('visits/{visit}/reject', [VisitController::class, 'reject'])->name('api.v1.visits.reject');
@@ -113,6 +114,7 @@ Route::prefix('v1')->group(function () {
         Route::get('rewards/categories', [RewardController::class, 'categories'])->name('api.v1.rewards.categories');
         Route::get('rewards/summary', [RewardController::class, 'summary'])->name('api.v1.rewards.summary');
         Route::get('rewards/achievers', [RewardController::class, 'achievers'])->name('api.v1.rewards.achievers');
+        Route::get('rewards/recognition', [RewardController::class, 'recognition'])->name('api.v1.rewards.recognition');
         Route::get('rewards', [RewardController::class, 'index'])->name('api.v1.rewards.index');
         Route::post('rewards', [RewardController::class, 'store'])->name('api.v1.rewards.store');
         Route::get('rewards/{id}', [RewardController::class, 'show'])->name('api.v1.rewards.show');
@@ -251,6 +253,7 @@ Route::middleware(['auth:sanctum', 'role:hr,admin,finance'])->prefix('v1/hr')->g
     // Visits
     Route::get('visits', [VisitController::class, 'index'])->name('api.v1.hr.visits.index');
     Route::post('visits', [VisitController::class, 'store'])->name('api.v1.hr.visits.store');
+    Route::get('visits/today', [VisitController::class, 'today'])->name('api.v1.hr.visits.today');
     Route::get('visits/{visit}', [VisitController::class, 'show'])->name('api.v1.hr.visits.show');
     Route::post('visits/{visit}/approve', [VisitController::class, 'approve'])->name('api.v1.hr.visits.approve');
     Route::post('visits/{visit}/reject', [VisitController::class, 'reject'])->name('api.v1.hr.visits.reject');
@@ -279,6 +282,7 @@ Route::middleware(['auth:sanctum', 'role:hr,admin,finance'])->prefix('v1/hr')->g
 
     // Rewards
     Route::get('rewards/categories', [RewardController::class, 'categories'])->name('api.v1.hr.rewards.categories');
+    Route::get('rewards/recognition', [RewardController::class, 'recognition'])->name('api.v1.hr.rewards.recognition');
     Route::get('rewards/template', [RewardController::class, 'downloadTemplate'])->name('api.v1.hr.rewards.template');
     Route::post('rewards/bulk-import', [RewardController::class, 'bulkImport'])->name('api.v1.hr.rewards.bulk-import');
     Route::get('rewards', [RewardController::class, 'hrIndex'])->name('api.v1.hr.rewards.index');

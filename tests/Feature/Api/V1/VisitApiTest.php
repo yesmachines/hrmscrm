@@ -113,6 +113,68 @@ test('employee can view their visit history via API', function () {
         ->assertJsonFragment(['company' => 'Global Audit Corp']);
 });
 
+test('employee can view all of todays visits and open another employees visit details', function () {
+    $salesUser = SalesCrmUser::factory()->create();
+    $employee = Employee::query()->create([
+        'user_id' => $salesUser->id,
+        'emp_num' => fake()->unique()->bothify('EMP-#####'),
+        'designation' => 'Project Manager',
+        'division' => 'Technology',
+        'status' => 1,
+        'has_report' => false,
+    ]);
+
+    $otherSalesUser = SalesCrmUser::factory()->create();
+    $otherEmployee = Employee::query()->create([
+        'user_id' => $otherSalesUser->id,
+        'emp_num' => fake()->unique()->bothify('EMP-#####'),
+        'designation' => 'Account Manager',
+        'division' => 'Sales',
+        'status' => 1,
+        'has_report' => false,
+    ]);
+
+    $createVisit = function (Employee $creator, string $company, string $startDate): Visit {
+        return Visit::query()->create([
+            'total_visitors' => 1,
+            'visitor_details' => [['name' => 'Visitor']],
+            'company' => $company,
+            'contact_no' => '+1234567890',
+            'email' => 'visitor@example.com',
+            'purpose' => 'Scheduled meeting',
+            'location' => 'Main Office',
+            'expected_start_date' => $startDate,
+            'created_by' => $creator->id,
+            'status' => 'approved',
+        ]);
+    };
+
+    $ownVisit = $createVisit($employee, 'Own Visit Corp', now()->setTime(10, 0)->toDateTimeString());
+    $otherVisit = $createVisit($otherEmployee, 'Other Employee Visit Corp', now()->setTime(11, 0)->toDateTimeString());
+    $createVisit($otherEmployee, 'Yesterday Visit Corp', now()->subDay()->setTime(10, 0)->toDateTimeString());
+
+    Sanctum::actingAs($salesUser);
+
+    $response = $this->getJson(route('api.v1.visits.today', ['date_filter' => 'yesterday']));
+
+    $response->assertOk()
+        ->assertJsonCount(2, 'data.visits')
+        ->assertJsonPath('data.visits.0.id', $otherVisit->id)
+        ->assertJsonPath('data.visits.1.id', $ownVisit->id);
+
+    $this->getJson(route('api.v1.visits.show', $otherVisit->id))
+        ->assertOk()
+        ->assertJsonPath('data.visit.id', $otherVisit->id)
+        ->assertJsonPath('data.visit.company', 'Other Employee Visit Corp');
+
+    $this->getJson(route('api.v1.hr.visits.today'))->assertForbidden();
+
+    Sanctum::actingAs(createHrmsLoginUser('hr'));
+    $this->getJson(route('api.v1.hr.visits.today'))
+        ->assertOk()
+        ->assertJsonCount(2, 'data.visits');
+});
+
 test('hr can approve a visit request and provide instructions via API', function () {
     $hrUser = createHrmsLoginUser('hr');
 

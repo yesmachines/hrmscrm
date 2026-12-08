@@ -60,6 +60,30 @@ class VisitController extends Controller
     }
 
     /**
+     * List all visits scheduled for today, regardless of who created them.
+     */
+    #[OA\Get(
+        path: '/api/v1/visits/today',
+        summary: 'List all visits scheduled for today',
+        security: [['sanctum' => []]],
+        tags: ['Visits'],
+        responses: [
+            new OA\Response(response: 200, description: "Today's visits retrieved successfully"),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+        ]
+    )]
+    public function today(Request $request, VisitService $visitService): JsonResponse
+    {
+        if (! $request->user()) {
+            return $this->errorResponse('Unauthenticated.', 401);
+        }
+
+        $listing = $visitService->list($request, dateFilterOverride: 'today');
+
+        return $this->successPaginatedResponse($listing['visits'], 'visits');
+    }
+
+    /**
      * Submit a new visit request.
      */
     #[OA\Post(

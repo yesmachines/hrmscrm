@@ -319,6 +319,10 @@ test('regular employee without hr role cannot access hr rewards endpoints', func
         ->getJson('/api/v1/hr/rewards');
 
     $response->assertForbidden();
+
+    $this->withToken($this->regularToken)
+        ->getJson('/api/v1/hr/rewards/recognition')
+        ->assertForbidden();
 });
 
 test('regular employee can view their own rewards and apply via standard endpoint', function () {
@@ -599,4 +603,11 @@ test('employee can fetch recognition recipients by shortcode for the current mon
         ->assertJsonCount(2, 'data.EXCEPTIONAL-PERFORMANCE.employees')
         ->assertJsonPath('data.GOAT.employees', null)
         ->assertJsonPath('data.GB-PLUS.employees', null);
+
+    $hrResponse = $this->withToken($this->hrToken)
+        ->getJson('/api/v1/hr/rewards/recognition');
+
+    $hrResponse->assertOk()
+        ->assertJsonPath('data.STAR-OF-QUARTER.id', $categories['STAR-OF-QUARTER']->id)
+        ->assertJsonCount(2, 'data.EXCEPTIONAL-PERFORMANCE.employees');
 });
