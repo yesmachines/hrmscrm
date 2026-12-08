@@ -61,7 +61,7 @@ class MonthlySalaryBulkImportService
         return SpreadsheetXml::template('Salary Import', [
             self::TEMPLATE_HEADERS,
             ['YOUR_EMPLOYEE_NUMBER', 'Sample Employee', $month, '5000.00', 'LOAN', '500.00', '4500.00', 'Sample monthly salary'],
-        ]);
+        ], textCells: true);
     }
 
     /**

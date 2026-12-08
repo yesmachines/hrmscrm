@@ -218,6 +218,7 @@ test('excel import preserves employee details, imports deductions and rejects an
     $template = $importService->generateTemplateExcel('2026-12');
 
     expect($template)
+        ->toContain('<Style ss:ID="Default" ss:Name="Normal"><NumberFormat ss:Format="@"/></Style>')
         ->not->toContain('<Column ', 'ss:WrapText')
         ->and($template)->toContain('DEDUCTION TYPE')
         ->and($template)->toContain('DEDUCTIONS')
