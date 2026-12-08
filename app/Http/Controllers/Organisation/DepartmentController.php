@@ -119,8 +119,8 @@ class DepartmentController extends Controller
             'name' => $department->name,
             'code' => $department->code,
             'status' => (int) $department->status,
-            'created_at' => $department->created_at?->format('Y-m-d H:i'),
-            'updated_at' => $department->updated_at?->format('Y-m-d H:i'),
+            'created_at' => $department->created_at?->toISOString(),
+            'updated_at' => $department->updated_at?->toISOString(),
         ];
     }
 }

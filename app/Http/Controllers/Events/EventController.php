@@ -6,9 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Models\EventType;
 use App\Models\Organisation;
+use App\Rules\Iso8601DateTime;
 use App\Services\EventService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -64,8 +66,8 @@ class EventController extends Controller
             'organisation_id' => ['nullable', 'exists:organisations,id'],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
-            'start_datetime' => ['required', 'date'],
-            'end_datetime' => ['nullable', 'date', 'after_or_equal:start_datetime'],
+            'start_datetime' => ['required', 'date', new Iso8601DateTime],
+            'end_datetime' => ['nullable', 'date', new Iso8601DateTime, 'after_or_equal:start_datetime'],
             'external_link' => ['nullable', 'url', 'max:255'],
             'status' => ['required', Rule::in(['draft', 'published', 'cancelled'])],
             'employee_id' => ['nullable', 'exists:salescrm.employees,id'],
@@ -75,6 +77,10 @@ class EventController extends Controller
 
         $validated['created_by'] = $request->user()?->id;
         $validated['show_dashboard'] = $request->boolean('show_dashboard', true);
+        $validated['start_datetime'] = Carbon::parse($validated['start_datetime'])->utc();
+        $validated['end_datetime'] = isset($validated['end_datetime'])
+            ? Carbon::parse($validated['end_datetime'])->utc()
+            : null;
 
         $eventService->create($validated, $request->file('file'));
 
@@ -108,8 +114,8 @@ class EventController extends Controller
             'organisation_id' => ['nullable', 'exists:organisations,id'],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
-            'start_datetime' => ['required', 'date'],
-            'end_datetime' => ['nullable', 'date', 'after_or_equal:start_datetime'],
+            'start_datetime' => ['required', 'date', new Iso8601DateTime],
+            'end_datetime' => ['nullable', 'date', new Iso8601DateTime, 'after_or_equal:start_datetime'],
             'external_link' => ['nullable', 'url', 'max:255'],
             'status' => ['required', Rule::in(['draft', 'published', 'cancelled'])],
             'employee_id' => ['nullable', 'exists:salescrm.employees,id'],
@@ -118,6 +124,10 @@ class EventController extends Controller
         ]);
 
         $validated['show_dashboard'] = $request->boolean('show_dashboard', $event->show_dashboard);
+        $validated['start_datetime'] = Carbon::parse($validated['start_datetime'])->utc();
+        $validated['end_datetime'] = isset($validated['end_datetime'])
+            ? Carbon::parse($validated['end_datetime'])->utc()
+            : null;
 
         $eventService->update($event, $validated, $request->file('file'));
 

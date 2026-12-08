@@ -231,12 +231,18 @@ test('user can download or print claim form voucher', function () {
         'status' => 'approved',
         'description' => 'Remarkable contribution to company revenue growth.',
     ]);
+    $history = $reward->approvalStatuses()->create([
+        'done_by' => $user->id,
+        'done_on' => '2026-11-05 10:30:00',
+        'status' => 'approved',
+    ]);
 
     $response = $this->get(route('rewards.download-form', $reward));
     $response->assertOk();
     $response->assertSeeText($reward->claim_no);
     $response->assertSeeText('Excellence Award');
     $response->assertSeeText('15,000.00');
+    $response->assertSee('data-local-time="'.$history->done_on->toISOString().'"', false);
 });
 
 test('rewards list can be filtered by status, category, and date', function () {
@@ -259,7 +265,8 @@ test('rewards list can be filtered by status, category, and date', function () {
     ]);
 
     $responseStatus = $this->get(route('rewards.index', ['status' => 'pending']));
-    $responseStatus->assertOk();
+    $responseStatus->assertOk()
+        ->assertInertia(fn ($page) => $page->where('rewards.data.0.submitted_date', now()->toDateString()));
 
     $responseCat = $this->get(route('rewards.index', ['category_id' => $categoryA->id]));
     $responseCat->assertOk();

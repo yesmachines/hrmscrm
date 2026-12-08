@@ -222,8 +222,8 @@ class OfficeLocationController extends Controller
             'city' => $location->city,
             'address' => $location->address,
             'status' => (int) $location->status,
-            'created_at' => $location->created_at?->format('Y-m-d H:i'),
-            'updated_at' => $location->updated_at?->format('Y-m-d H:i'),
+            'created_at' => $location->created_at?->toISOString(),
+            'updated_at' => $location->updated_at?->toISOString(),
             'organisation' => $location->organisation
                 ? [
                     'id' => $location->organisation->id,

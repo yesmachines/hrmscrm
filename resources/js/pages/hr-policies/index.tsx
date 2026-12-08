@@ -42,7 +42,7 @@ type PolicyItem = {
     document_code: string;
     version: string;
     remarks: string | null;
-    updated_at: string;
+    updated_at: string | null;
     file_url: string | null;
     files: {
         id: number;
@@ -344,12 +344,14 @@ export default function HrPoliciesIndex({
                                                         {policy.version}
                                                     </span>
                                                     <span>•</span>
-                                                    <span>
-                                                        Updated:{' '}
-                                                        {formatDateTime(
-                                                            policy.updated_at,
-                                                        )}
-                                                    </span>
+                                                    {policy.updated_at && (
+                                                        <span>
+                                                            Updated:{' '}
+                                                            {formatDateTime(
+                                                                policy.updated_at,
+                                                            )}
+                                                        </span>
+                                                    )}
                                                 </div>
                                             </div>
                                         </div>

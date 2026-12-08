@@ -1525,8 +1525,8 @@ test('admin letter request history timestamps include their timezone', function 
         ->get("/letter-requests/{$letterRequest->id}")
         ->assertInertia(fn ($page) => $page
             ->component('letter-requests/show')
-            ->where('request.histories.0.action_on', '2026-12-07T10:45:00+00:00')
-            ->where('request.histories.1.action_on', '2026-12-07T10:15:00+00:00'));
+            ->where('request.histories.0.action_on', '2026-12-07T10:45:00.000000Z')
+            ->where('request.histories.1.action_on', '2026-12-07T10:15:00.000000Z'));
 });
 
 test('admin letter approval keeps employee fields read-only and saves HR details', function () {

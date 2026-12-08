@@ -28,8 +28,8 @@ test('admin can create a new event', function () {
     $payload = [
         'title' => 'Q3 Product Strategy Kickoff',
         'event_type_id' => $type->id,
-        'start_datetime' => now()->addDays(2)->format('Y-m-d H:i:s'),
-        'end_datetime' => now()->addDays(2)->addHours(3)->format('Y-m-d H:i:s'),
+        'start_datetime' => now()->addDays(2)->toISOString(),
+        'end_datetime' => now()->addDays(2)->addHours(3)->toISOString(),
         'status' => 'published',
         'show_dashboard' => 1,
         'description' => 'Detailed walkthrough of Q3 initiatives.',
@@ -56,7 +56,7 @@ test('admin can update an event', function () {
     $response = $this->put(route('events.update', $event), [
         'title' => 'Updated Event Title',
         'event_type_id' => $event->event_type_id,
-        'start_datetime' => $event->start_datetime->format('Y-m-d H:i:s'),
+        'start_datetime' => $event->start_datetime->toISOString(),
         'status' => 'published',
         'show_dashboard' => 1,
     ]);

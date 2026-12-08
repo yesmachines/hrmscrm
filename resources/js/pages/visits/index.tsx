@@ -16,7 +16,7 @@ import Heading from '@/components/heading';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { formatDate } from '@/lib/date-format';
+import { formatDate, formatTime } from '@/lib/date-format';
 import { dashboard } from '@/routes';
 
 interface VisitorDetail {
@@ -234,10 +234,7 @@ export default function VisitsIndex({ visits, filters }: Props) {
                                                     <div className="flex items-center gap-1.5 text-muted-foreground mt-0.5">
                                                         <Clock className="size-3 shrink-0" />
                                                         <span>
-                                                            {new Date(visit.expected_start_date).toLocaleTimeString([], {
-                                                                hour: '2-digit',
-                                                                minute: '2-digit',
-                                                            })}
+                                                            {formatTime(visit.expected_start_date)}
                                                         </span>
                                                     </div>
                                                 </td>

@@ -3,6 +3,7 @@ import Pagination from '@/components/pagination';
 import type { PaginationLink } from '@/components/pagination';
 import { SalaryNavigation } from '@/components/salary-list';
 import { Input } from '@/components/ui/input';
+import { formatDateTime } from '@/lib/date-format';
 import { changes, employeeHistory } from '@/routes/salaries';
 
 interface Props {
@@ -43,7 +44,7 @@ export default function SalaryChanges({ month, histories }: Props) {
                     <ul className="divide-y border-y text-sm">
                         {histories.data.map((entry) => {
                             const actor = `${actionLabels[entry.action] ?? entry.action} by ${entry.actor_name ?? 'Unknown'}`;
-                            const time = <time className="text-muted-foreground" dateTime={entry.created_at}>{new Date(entry.created_at).toLocaleString()}</time>;
+                            const time = <time className="text-muted-foreground" dateTime={entry.created_at}>{formatDateTime(entry.created_at)}</time>;
 
                             return (
                                 <li className="py-3" key={entry.id}>

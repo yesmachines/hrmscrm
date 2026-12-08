@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\LeaveHistory;
 use App\Models\LeaveRequest;
 use App\Models\SalesCrm\User;
+use App\Rules\Iso8601DateTime;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Inertia\Inertia;
 
 class LeaveHistoryController extends Controller
@@ -38,8 +40,12 @@ class LeaveHistoryController extends Controller
             'action_type' => 'required|in:applied,approved,rejected,cancelled',
             'remarks' => 'nullable|string',
             'done_by' => 'nullable|exists:users,id',
-            'action_on' => 'nullable|date',
+            'action_on' => ['nullable', 'date', new Iso8601DateTime],
         ]);
+
+        if (! empty($validated['action_on'])) {
+            $validated['action_on'] = Carbon::parse($validated['action_on'])->utc();
+        }
 
         LeaveHistory::create($validated);
 
@@ -62,8 +68,12 @@ class LeaveHistoryController extends Controller
             'action_type' => 'required|in:applied,approved,rejected,cancelled',
             'remarks' => 'nullable|string',
             'done_by' => 'nullable|exists:users,id',
-            'action_on' => 'nullable|date',
+            'action_on' => ['nullable', 'date', new Iso8601DateTime],
         ]);
+
+        if (! empty($validated['action_on'])) {
+            $validated['action_on'] = Carbon::parse($validated['action_on'])->utc();
+        }
 
         $leave_history->update($validated);
 

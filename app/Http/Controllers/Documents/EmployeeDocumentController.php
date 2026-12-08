@@ -610,7 +610,7 @@ class EmployeeDocumentController extends Controller
             'status' => $doc->status,
             'is_expired' => $isExpiredLetter,
             'can_edit' => $canEdit && ! $isExpiredLetter,
-            'created_at' => $doc->created_at?->format('d M Y H:i'),
+            'created_at' => $doc->created_at?->toISOString(),
             'file_url' => ($latestFile && $canAccessFile) ? route('employee-documents.file', $doc->id) : null,
             'download_url' => ($latestFile && $canAccessFile) ? route('employee-documents.download', $doc->id) : null,
             'file_extension' => $ext,
@@ -625,14 +625,14 @@ class EmployeeDocumentController extends Controller
                 'file_path' => $f->file_path,
                 'file_url' => $canAccessFile ? route('employee-documents.file', $doc->id) : null,
                 'download_url' => $canAccessFile ? route('employee-documents.download', $doc->id) : null,
-                'uploaded_date' => $f->uploaded_date?->format('d M Y H:i'),
+                'uploaded_date' => $f->uploaded_date?->toISOString(),
                 'change_notes' => $f->change_notes,
             ]),
             'histories' => $doc->histories->map(fn ($h) => [
                 'id' => $h->id,
                 'action_type' => $h->action_type,
                 'remarks' => $h->remarks,
-                'action_on' => $h->action_on?->format('d M Y H:i'),
+                'action_on' => $h->action_on?->toISOString(),
             ]),
             'request_details' => $doc->requestDetails
                 ->reject(fn ($detail) => $isLetterRequest

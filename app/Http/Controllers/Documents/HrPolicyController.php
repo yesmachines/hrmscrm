@@ -47,13 +47,13 @@ class HrPolicyController extends Controller
                     'document_code' => $doc->documentType?->document_code,
                     'version' => 'Version '.($doc->current_version ?? '1.0'),
                     'remarks' => $doc->remarks,
-                    'updated_at' => $doc->updated_at ? $doc->updated_at->format('d M Y') : '15 Jan 2026',
+                    'updated_at' => $doc->updated_at?->toISOString(),
                     'file_url' => $latestFile ? Storage::disk('public')->url($latestFile->file_path) : null,
                     'files' => $doc->files->map(fn ($f) => [
                         'id' => $f->id,
                         'version_no' => $f->version_no,
                         'file_url' => Storage::disk('public')->url($f->file_path),
-                        'uploaded_date' => $f->uploaded_date?->format('d M Y H:i'),
+                        'uploaded_date' => $f->uploaded_date?->toISOString(),
                         'change_notes' => $f->change_notes,
                     ]),
                 ];

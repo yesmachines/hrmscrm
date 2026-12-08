@@ -81,8 +81,8 @@ class DesignationController extends Controller
                 'shortcode' => $designation->shortcode,
                 'status' => $designation->status,
                 'department' => $department,
-                'created_at' => $designation->created_at?->format('Y-m-d H:i'),
-                'updated_at' => $designation->updated_at?->format('Y-m-d H:i'),
+                'created_at' => $designation->created_at?->toISOString(),
+                'updated_at' => $designation->updated_at?->toISOString(),
             ],
         ]);
     }

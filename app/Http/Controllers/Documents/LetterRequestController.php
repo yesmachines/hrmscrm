@@ -179,7 +179,7 @@ class LetterRequestController extends Controller
                 'id' => $h->id,
                 'action_type' => $h->action_type,
                 'remarks' => $h->remarks,
-                'action_on' => $h->action_on?->toIso8601String(),
+                'action_on' => $h->action_on?->toISOString(),
             ]),
         ];
     }

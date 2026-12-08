@@ -6,19 +6,24 @@ import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { localDateTimeInputValue, localDateTimeToIso } from '@/lib/date-format';
 import { dashboard } from '@/routes';
 
 export default function LeaveHistoriesEdit({ leave_history, leaveRequests, users }: { leave_history: any, leaveRequests: any[], users: any[] }) {
-    const { data, setData, put, processing, errors } = useForm({
+    const { data, setData, put, transform, processing, errors } = useForm({
         leave_request_id: leave_history.leave_request_id,
         action_type: leave_history.action_type,
         remarks: leave_history.remarks || '',
         done_by: leave_history.done_by || '',
-        action_on: leave_history.action_on ? new Date(leave_history.action_on).toISOString().slice(0, 16) : '',
+        action_on: localDateTimeInputValue(leave_history.action_on),
     });
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
+        transform((formData) => ({
+            ...formData,
+            action_on: formData.action_on ? localDateTimeToIso(formData.action_on) : '',
+        }));
         put(update.url(leave_history.id));
     };
 

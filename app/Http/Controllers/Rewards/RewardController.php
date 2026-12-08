@@ -101,7 +101,11 @@ class RewardController extends Controller
 
         $rewards = $query->orderByDesc('id')
             ->paginate(15)
-            ->withQueryString();
+            ->withQueryString()
+            ->through(fn (Reward $reward): array => array_replace(
+                $reward->toArray(),
+                ['submitted_date' => $reward->submitted_date?->toDateString()],
+            ));
 
         $categories = RewardCategory::query()
             ->active()

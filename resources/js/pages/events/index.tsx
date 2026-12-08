@@ -41,6 +41,12 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import {
+    formatDate,
+    formatTime,
+    localDateTimeInputValue,
+    localDateTimeToIso,
+} from '@/lib/date-format';
 import { dashboard } from '@/routes';
 
 interface EventTypeItem {
@@ -224,9 +230,9 @@ export default function EventsIndex({
         if (formOrgId && formOrgId !== 'none') {
             formData.append('organisation_id', formOrgId);
         }
-        formData.append('start_datetime', formStart);
+        formData.append('start_datetime', localDateTimeToIso(formStart));
         if (formEnd) {
-            formData.append('end_datetime', formEnd);
+            formData.append('end_datetime', localDateTimeToIso(formEnd));
         }
         if (formLink) {
             formData.append('external_link', formLink);
@@ -276,31 +282,9 @@ export default function EventsIndex({
     const getEventsForDay = (day: number) => {
         const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
         return events.data.filter((ev) => {
-            const evDate = ev.start_datetime.substring(0, 10);
+            const evDate = localDateTimeInputValue(ev.start_datetime).slice(0, 10);
             return evDate === dateStr;
         });
-    };
-
-    const formatTime = (iso: string) => {
-        try {
-            const d = new Date(iso);
-            return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        } catch {
-            return '';
-        }
-    };
-
-    const formatDate = (iso: string) => {
-        try {
-            const d = new Date(iso);
-            return d.toLocaleDateString('en-GB', {
-                day: '2-digit',
-                month: '2-digit',
-                year: 'numeric',
-            }).replaceAll('/', '-');
-        } catch {
-            return iso;
-        }
     };
 
     return (

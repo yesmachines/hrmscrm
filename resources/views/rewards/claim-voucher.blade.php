@@ -249,11 +249,18 @@
                 </div>
                 <div class="info-row">
                     <span class="info-label">Submission Date:</span>
-                    <span class="info-value">{{ $reward->submitted_date ? $reward->submitted_date->format('d M Y, h:i A') : 'N/A' }}</span>
+                    <span class="info-value">{{ $reward->submitted_date?->format('d M Y') ?? 'N/A' }}</span>
                 </div>
                 <div class="info-row">
                     <span class="info-label">Last Updated:</span>
-                    <span class="info-value">{{ $reward->updated_at->format('d M Y') }}</span>
+                    @php($updatedAt = $reward->updated_at?->toISOString())
+                    <span class="info-value">
+                        @if ($updatedAt)
+                            <time datetime="{{ $updatedAt }}" data-local-date="{{ $updatedAt }}">{{ $updatedAt }}</time>
+                        @else
+                            N/A
+                        @endif
+                    </span>
                 </div>
             </div>
         </div>
@@ -294,7 +301,14 @@
                             <strong style="text-transform: capitalize; color: #0284c7;">{{ $history->status }}</strong>
                         </td>
                         <td>{{ $history->doneByUser?->name ?? 'System' }}</td>
-                        <td>{{ $history->done_on ? $history->done_on->format('d M Y, h:i A') : 'N/A' }}</td>
+                        <td>
+                            @if ($history->done_on)
+                                @php($timestamp = $history->done_on->toISOString())
+                                <time datetime="{{ $timestamp }}" data-local-time="{{ $timestamp }}">{{ $timestamp }}</time>
+                            @else
+                                N/A
+                            @endif
+                        </td>
                         <td>{{ $history->comments ?: '-' }}</td>
                     </tr>
                 @empty
@@ -319,5 +333,26 @@
         </div>
     </div>
 
+    <script>
+        document.querySelectorAll('time[data-local-time], time[data-local-date]').forEach((element) => {
+            const timestamp = new Date(element.dataset.localTime ?? element.dataset.localDate);
+            const options = {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+            };
+
+            if (!Number.isNaN(timestamp.getTime())) {
+                if (element.dataset.localTime) {
+                    Object.assign(options, {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                    });
+                }
+
+                element.textContent = new Intl.DateTimeFormat(undefined, options).format(timestamp);
+            }
+        });
+    </script>
 </body>
 </html>
