@@ -68,7 +68,7 @@ class VisitController extends Controller
         security: [['sanctum' => []]],
         tags: ['Visits'],
         responses: [
-            new OA\Response(response: 200, description: "Today's visits retrieved with id, visitors, company, created_by, and status"),
+            new OA\Response(response: 200, description: "Today's visits include id, visitors, company, created_by, status, expected_start_date, and expected_end_date"),
             new OA\Response(response: 401, description: 'Unauthenticated'),
         ]
     )]
@@ -84,6 +84,8 @@ class VisitController extends Controller
             'company' => $visit->company,
             'created_by' => $visit->created_by,
             'status' => $visit->status,
+            'expected_start_date' => $visit->expected_start_date,
+            'expected_end_date' => $visit->expected_end_date,
         ]);
 
         return $this->successPaginatedResponse($visits, 'visits');

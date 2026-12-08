@@ -139,7 +139,15 @@ class VisitService
                     });
             })
             ->orderByDesc('expected_start_date')
-            ->paginate(15, ['id', 'visitor_details', 'company', 'created_by', 'status']);
+            ->paginate(15, [
+                'id',
+                'visitor_details',
+                'company',
+                'created_by',
+                'status',
+                'expected_start_date',
+                'expected_end_date',
+            ]);
     }
 
     public function approve(Visit $visit, int $approverId, ?string $instructions): VisitApproval
