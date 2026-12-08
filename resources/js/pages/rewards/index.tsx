@@ -367,18 +367,21 @@ export default function RewardsIndex({
 
             <div className="mx-auto flex w-full max-w-full 2xl:max-w-[1600px] flex-1 flex-col gap-6 p-6 md:p-8">
                 {/* Header */}
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                    <div>
+                <div className="flex flex-col items-start justify-between gap-4 2xl:flex-row 2xl:items-center">
+                    <div className="min-w-0 flex-1">
                         <Heading
                             title="Reward Claims & Approvals"
                             description="Reward eligible team members, track nomination claims, disburse incentives, and view complete audit history"
                         />
                     </div>
-                    <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2.5 2xl:shrink-0 2xl:flex-nowrap">
                         {isHrOrFinance && (
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                    <Button variant="outline" className="gap-2 shadow-2xs">
+                                    <Button
+                                        variant="outline"
+                                        className="gap-2 shadow-2xs"
+                                    >
                                         <FileSpreadsheet className="size-4 text-emerald-600" />
                                         <span>Import & Template</span>
                                         <ChevronDown className="size-3.5 text-muted-foreground" />
@@ -422,22 +425,28 @@ export default function RewardsIndex({
                                 </DropdownMenuContent>
                             </DropdownMenu>
                         )}
-                        <Link href="/reward-categories">
-                            <Button variant="outline" className="gap-2 shadow-2xs">
-                                <FolderTree className="size-4 text-muted-foreground" />
-                                <span>Reward Categories</span>
+                        <div className="flex flex-wrap items-center gap-2.5 sm:flex-nowrap">
+                            <Link href="/reward-categories">
+                                <Button variant="outline" className="gap-2 shadow-2xs">
+                                    <FolderTree className="size-4 text-muted-foreground" />
+                                    <span>Reward Categories</span>
+                                </Button>
+                            </Link>
+                            <Button
+                                onClick={() => {
+                                    resetClaimForm();
+                                    setApplyDialogOpen(true);
+                                }}
+                                className="gap-2 font-medium shadow-sm"
+                            >
+                                <Plus className="size-4" />
+                                <span>
+                                    {isHrOrFinance
+                                        ? 'Add / Record Reward'
+                                        : 'Apply for Reward'}
+                                </span>
                             </Button>
-                        </Link>
-                        <Button
-                            onClick={() => {
-                                resetClaimForm();
-                                setApplyDialogOpen(true);
-                            }}
-                            className="gap-2 shadow-sm font-medium"
-                        >
-                            <Plus className="size-4" />
-                            <span>{isHrOrFinance ? 'Add / Record Reward' : 'Apply for Reward'}</span>
-                        </Button>
+                        </div>
                     </div>
                 </div>
 
