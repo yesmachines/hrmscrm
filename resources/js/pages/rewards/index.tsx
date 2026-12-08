@@ -872,8 +872,14 @@ export default function RewardsIndex({
                                     onValueChange={setFormCategoryId}
                                     required
                                 >
-                                    <SelectTrigger className="w-full min-w-0" id="category_id">
-                                        <SelectValue className="min-w-0 truncate" placeholder="Select reward category" />
+                                    <SelectTrigger
+                                        className="w-full min-w-0"
+                                        id="category_id"
+                                    >
+                                        <SelectValue
+                                            className="min-w-0 truncate"
+                                            placeholder="Select reward category"
+                                        />
                                     </SelectTrigger>
                                     <SelectContent>
                                         {categories.map((cat) => (
