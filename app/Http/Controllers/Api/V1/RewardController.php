@@ -242,6 +242,89 @@ class RewardController extends Controller
     }
 
     /**
+     * Get current-month recognition recipients grouped by reward category shortcode.
+     */
+    #[OA\Get(
+        path: '/api/v1/rewards/recognition',
+        summary: 'Get current-month reward recognition recipients',
+        security: [['sanctum' => []]],
+        tags: ['Rewards'],
+        responses: [
+            new OA\Response(response: 200, description: 'Recognition recipients fetched successfully'),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+        ]
+    )]
+    public function recognition(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user) {
+            return $this->errorResponse('Unauthenticated.', 401);
+        }
+
+        $shortCodes = [
+            'STAR-OF-QUARTER',
+            'EXCEPTIONAL-PERFORMANCE',
+            'GOAT',
+            'GB-PLUS',
+        ];
+
+        $categories = RewardCategory::query()
+            ->active()
+            ->whereIn('short_code', $shortCodes)
+            ->get(['id', 'reward_name', 'short_code'])
+            ->keyBy('short_code');
+
+        $currentMonth = now();
+        $rewardsByCategory = Reward::query()
+            ->whereIn('category_id', $categories->pluck('id'))
+            ->whereIn('status', ['approved', 'paid'])
+            ->whereBetween('submitted_date', [
+                $currentMonth->copy()->startOfMonth(),
+                $currentMonth->copy()->endOfMonth(),
+            ])
+            ->with(['employee:id,user_id', 'employee.user:id,name'])
+            ->orderByDesc('submitted_date')
+            ->orderByDesc('id')
+            ->get(['id', 'category_id', 'submitted_by'])
+            ->groupBy('category_id');
+
+        $recognition = [];
+
+        foreach ($shortCodes as $shortCode) {
+            $category = $categories->get($shortCode);
+
+            if (! $category) {
+                $recognition[$shortCode] = [
+                    'id' => null,
+                    'name' => null,
+                    'employees' => null,
+                ];
+
+                continue;
+            }
+
+            $employees = $rewardsByCategory->get($category->id, collect())
+                ->map(fn (Reward $reward) => $reward->employee)
+                ->filter()
+                ->unique('id')
+                ->map(fn (Employee $employee) => [
+                    'id' => $employee->id,
+                    'name' => $employee->user?->name,
+                ])
+                ->values()
+                ->all();
+
+            $recognition[$shortCode] = [
+                'id' => $category->id,
+                'name' => $category->reward_name,
+                'employees' => $employees === [] ? null : $employees,
+            ];
+        }
+
+        return $this->successResponse($recognition, 'Recognition recipients fetched successfully.');
+    }
+
+    /**
      * Get list of rewards for the authenticated employee (Self-Service).
      */
     #[OA\Get(

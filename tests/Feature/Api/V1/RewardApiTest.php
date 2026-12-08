@@ -534,5 +534,69 @@ test('employee can fetch their reward summary stats for mobile dashboard', funct
         ->assertJsonPath('data.rewards.this_year.amount', 1500)
         ->assertJsonPath('data.rewards.total_rewards.amount', 2300)
         ->assertJsonPath('data.rewards.total_rewards.count', 3)
-        ->assertJsonCount(4, 'data.rewards.list');
+        ->assertJsonCount(4, 'data.rewards.list')
+        ->assertJsonMissingPath('data.recognition');
+});
+
+test('employee can fetch recognition recipients by shortcode for the current month', function () {
+    $categories = [];
+
+    foreach ([
+        'STAR-OF-QUARTER' => 'Star of the Quarter',
+        'EXCEPTIONAL-PERFORMANCE' => 'Exceptional Performance Reward',
+        'GOAT' => 'G.O.A.T',
+        'GB-PLUS' => 'GB+',
+    ] as $shortCode => $rewardName) {
+        $categories[$shortCode] = RewardCategory::factory()->create([
+            'reward_name' => $rewardName,
+            'short_code' => $shortCode,
+        ]);
+    }
+
+    Reward::factory()->create([
+        'category_id' => $categories['STAR-OF-QUARTER']->id,
+        'submitted_by' => $this->regularEmployee->id,
+        'status' => 'approved',
+        'submitted_date' => now()->startOfMonth()->addDays(2),
+    ]);
+
+    foreach ([
+        [$this->regularEmployee->id, 'approved'],
+        [$this->hrEmployee->id, 'paid'],
+    ] as [$employeeId, $status]) {
+        Reward::factory()->create([
+            'category_id' => $categories['EXCEPTIONAL-PERFORMANCE']->id,
+            'submitted_by' => $employeeId,
+            'status' => $status,
+            'submitted_date' => now()->startOfMonth()->addDays(3),
+        ]);
+    }
+
+    Reward::factory()->create([
+        'category_id' => $categories['GOAT']->id,
+        'submitted_by' => $this->regularEmployee->id,
+        'status' => 'pending',
+        'submitted_date' => now()->startOfMonth()->addDays(4),
+    ]);
+
+    Reward::factory()->create([
+        'category_id' => $categories['GB-PLUS']->id,
+        'submitted_by' => $this->regularEmployee->id,
+        'status' => 'paid',
+        'submitted_date' => now()->subMonth()->startOfMonth()->addDays(2),
+    ]);
+
+    $response = $this->withToken($this->regularToken)
+        ->getJson('/api/v1/rewards/recognition');
+
+    $response->assertOk()
+        ->assertJsonPath('statusCode', 200)
+        ->assertJsonPath('data.STAR-OF-QUARTER.id', $categories['STAR-OF-QUARTER']->id)
+        ->assertJsonPath('data.STAR-OF-QUARTER.name', 'Star of the Quarter')
+        ->assertJsonCount(1, 'data.STAR-OF-QUARTER.employees')
+        ->assertJsonPath('data.STAR-OF-QUARTER.employees.0.id', $this->regularEmployee->id)
+        ->assertJsonPath('data.EXCEPTIONAL-PERFORMANCE.id', $categories['EXCEPTIONAL-PERFORMANCE']->id)
+        ->assertJsonCount(2, 'data.EXCEPTIONAL-PERFORMANCE.employees')
+        ->assertJsonPath('data.GOAT.employees', null)
+        ->assertJsonPath('data.GB-PLUS.employees', null);
 });
