@@ -39,18 +39,18 @@ export default function AuthBrandedLayout({
     const year = new Date().getFullYear();
 
     return (
-        <div className="relative flex min-h-svh overflow-hidden bg-[#001A33] text-neutral-900">
+        <div className="relative flex min-h-svh overflow-hidden bg-gradient-to-br from-[#005B91] via-[#008FA7] to-[#00C6A7] text-neutral-900 lg:bg-[#001A33]">
             <img
                 src="/images/login-hero.png"
                 alt=""
-                className="absolute inset-0 size-full object-cover object-left"
+                className="absolute inset-0 hidden size-full object-cover object-left lg:block"
             />
-            <div className="absolute inset-0 bg-gradient-to-r from-[#001A33]/85 via-[#002B5E]/55 to-[#00F5D4]/25" />
+            <div className="absolute inset-0 hidden bg-gradient-to-r from-[#001A33]/85 via-[#002B5E]/55 to-[#00F5D4]/25 lg:block" />
             <div className="pointer-events-none absolute -top-20 -right-16 size-72 rounded-full bg-[#00F5D4]/20 blur-3xl" />
             <div className="pointer-events-none absolute -right-10 -bottom-24 size-80 rounded-full bg-[#00F5D4]/15 blur-3xl" />
 
             <div className="relative z-10 flex min-h-svh w-full flex-col">
-                <div className="flex flex-1 flex-col gap-10 px-4 py-10 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:gap-12 lg:px-12 xl:px-16">
+                <div className="flex flex-1 flex-col justify-center gap-10 px-6 py-10 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:gap-12 lg:px-12 xl:px-16">
                     <div className="hidden max-w-xl text-white lg:block">
                         <p className="text-sm font-semibold tracking-[0.28em] text-[#00F5D4] uppercase">
                             {name} Platform
@@ -91,28 +91,16 @@ export default function AuthBrandedLayout({
                         </div>
                     </div>
 
-                    <div className="mx-auto w-full max-w-[420px] lg:mx-0 lg:shrink-0">
-                        <div className="mb-6 text-center text-white lg:hidden">
-                            <p className="text-xs font-semibold tracking-[0.25em] text-[#00F5D4] uppercase">
-                                {name} Platform
-                            </p>
-                            <p className="mt-2 text-lg font-semibold">
-                                People · Leave · Documents · Ideas
-                            </p>
-                        </div>
-
-                        <div className="rounded-2xl bg-white p-7 shadow-[0_25px_60px_-15px_rgba(10,42,92,0.45)] sm:p-9">
+                    <div className="mx-auto w-full max-w-[480px] lg:mx-0 lg:max-w-[420px] lg:shrink-0">
+                        <div className="rounded-2xl bg-white p-9 shadow-[0_25px_60px_-15px_rgba(10,42,92,0.45)]">
                             <div className="mb-6 flex flex-col items-center text-center">
-                                <div className="mb-3 size-14 overflow-hidden rounded-2xl shadow-sm">
+                                <div className="mb-3 size-24 overflow-hidden rounded-2xl shadow-sm">
                                     <img
                                         src="/logo.png"
                                         alt={name}
-                                        className="size-full object-cover"
+                                        className="size-full object-contain"
                                     />
                                 </div>
-                                <p className="text-xl font-bold tracking-tight text-[#001A33]">
-                                    {name}
-                                </p>
                             </div>
 
                             {(title || description) && (

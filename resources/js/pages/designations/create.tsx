@@ -27,7 +27,7 @@ export default function DesignationsCreate({
                             Add Designation
                         </h1>
                         <p className="text-sm text-muted-foreground">
-                            Create a new designation position in HRMS
+                            Create a new designation position in YesLife
                         </p>
                     </div>
                     <div className="flex items-center gap-2.5">

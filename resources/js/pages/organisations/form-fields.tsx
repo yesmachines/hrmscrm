@@ -51,7 +51,7 @@ export default function OrganisationFormFields({
                     Organisation details
                 </h3>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                    Basic company information used across HRMS
+                    Basic company information used across YesLife
                 </p>
             </div>
 

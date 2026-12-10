@@ -5,6 +5,7 @@ use App\Http\Controllers\Assets\AssetController;
 use App\Http\Controllers\Assets\AssetRequestController;
 use App\Http\Controllers\Benefits\BenefitRequestController;
 use App\Http\Controllers\Benefits\BenefitTypeController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Designation\DesignationController;
 use App\Http\Controllers\Documents\DocumentCategoryController;
 use App\Http\Controllers\Documents\DocumentReminderController;
@@ -46,7 +47,7 @@ Route::get('/', function () {
 })->name('home');
 
 Route::middleware(['auth', EnsureHrmsLoginRole::class])->group(function () {
-    Route::inertia('dashboard', 'dashboard')->name('dashboard');
+    Route::get('dashboard', DashboardController::class)->name('dashboard');
     Route::middleware('role:hr,admin')->prefix('employees/import')->name('employees.import.')->group(function () {
         Route::get('/', [EmployeeProfileImportController::class, 'create'])->name('create');
         Route::get('template', [EmployeeProfileImportController::class, 'template'])->name('template');

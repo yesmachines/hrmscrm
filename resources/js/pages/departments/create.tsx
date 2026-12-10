@@ -29,7 +29,7 @@ export default function DepartmentsCreate() {
                             Create Department
                         </h1>
                         <p className="text-sm text-muted-foreground">
-                            Add a new department in HRMS for employee placement and reporting hierarchy
+                            Add a new department in YesLife for employee placement and reporting hierarchy
                         </p>
                     </div>
 
