@@ -182,23 +182,48 @@ test('finance user can mark an approved claim as paid', function () {
     ]);
 });
 
-test('non-finance users cannot approve or mark claims as paid', function () {
+test('admin can approve and mark claims as paid', function () {
     $admin = createHrmsLoginUser('admin');
     $this->actingAs($admin);
 
     $category = RewardCategory::factory()->create();
-    $reward = Reward::factory()->create([
-        'category_id' => $category->id,
-        'status' => 'pending',
-    ]);
 
-    $response = $this->post(route('rewards.update-status', $reward), [
-        'status' => 'approved',
-        'comments' => 'Approved by Admin.',
-    ]);
+    foreach (['approved', 'paid'] as $status) {
+        $reward = Reward::factory()->create([
+            'category_id' => $category->id,
+            'status' => 'pending',
+        ]);
 
-    $response->assertForbidden();
-    expect($reward->fresh()->status)->toBe('pending');
+        $response = $this->post(route('rewards.update-status', $reward), [
+            'status' => $status,
+            'comments' => "Updated by Admin to {$status}.",
+        ]);
+
+        $response->assertRedirect();
+        expect($reward->fresh()->status)->toBe($status);
+    }
+});
+
+test('hr users cannot approve or mark claims as paid', function () {
+    $hr = createHrmsLoginUser('hr');
+    $this->actingAs($hr);
+
+    $category = RewardCategory::factory()->create();
+
+    foreach (['approved', 'paid'] as $status) {
+        $reward = Reward::factory()->create([
+            'category_id' => $category->id,
+            'status' => 'pending',
+        ]);
+
+        $response = $this->post(route('rewards.update-status', $reward), [
+            'status' => $status,
+            'comments' => "Updated by HR to {$status}.",
+        ]);
+
+        $response->assertForbidden();
+        expect($reward->fresh()->status)->toBe('pending');
+    }
 });
 
 test('rejecting a claim requires comments', function () {

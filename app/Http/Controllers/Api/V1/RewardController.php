@@ -901,7 +901,7 @@ class RewardController extends Controller
         $comments = $validated['comments'] ?? null;
 
         if ($newStatus === 'paid' && ! SalesCrmRoles::userHasAnyRole((int) $user->id, ['finance', 'admin'])) {
-            return $this->errorResponse('Only Finance role users can mark claims as paid.', 403);
+            return $this->errorResponse('Only Finance or Admin users can mark claims as paid.', 403);
         }
 
         if ($newStatus === 'rejected' && empty($comments)) {

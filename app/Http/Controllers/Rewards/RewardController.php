@@ -228,11 +228,11 @@ class RewardController extends Controller
         $newStatus = $validated['status'];
         $comments = $validated['comments'] ?? null;
 
-        // Only finance role can approve or mark as paid
+        // Finance and Admin can approve or mark as paid.
         if (in_array($newStatus, ['approved', 'paid'], true)) {
             $user = $request->user();
-            if (! $user || ! SalesCrmRoles::userHasAnyRole((int) $user->id, ['finance'])) {
-                abort(403, 'Only Finance role users can approve or pay reward claims.');
+            if (! $user || ! SalesCrmRoles::userHasAnyRole((int) $user->id, ['finance', 'admin'])) {
+                abort(403, 'Only Finance or Admin users can approve or pay reward claims.');
             }
         }
 
