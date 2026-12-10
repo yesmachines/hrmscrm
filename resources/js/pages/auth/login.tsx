@@ -25,7 +25,7 @@ export default function Login({ status, canResetPassword }: Props) {
                     Welcome back!
                 </h2>
                 <p className="text-sm text-neutral-500">
-                    Sign in to access your HRMS account
+                    Sign in to access your YesLife account
                 </p>
             </div>
 
