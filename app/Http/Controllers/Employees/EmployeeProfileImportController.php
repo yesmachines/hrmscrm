@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Employees;
 
 use App\Actions\CreateEmployee;
+use App\Actions\ImportEmployeeUpdate;
 use App\Http\Controllers\Controller;
+use App\Models\EmployeeImportLog;
 use App\Models\Organisation;
 use App\Models\SalesCrm\User;
 use App\Services\EmployeeProfileImportService;
@@ -85,7 +87,7 @@ class EmployeeProfileImportController extends Controller
         return to_route('employees.import.create', ['preview' => $token]);
     }
 
-    public function confirm(Request $request, EmployeeProfileImportService $importService, CreateEmployee $createEmployee): RedirectResponse
+    public function confirm(Request $request, EmployeeProfileImportService $importService, CreateEmployee $createEmployee, ImportEmployeeUpdate $updateEmployee): RedirectResponse
     {
         $token = $request->validate(['token' => ['required', 'string', 'size:40']])['token'];
         $preview = $this->activePreview($request, $token);
@@ -93,8 +95,16 @@ class EmployeeProfileImportController extends Controller
             throw ValidationException::withMessages(['token' => 'This preview has expired. Upload the file again.']);
         }
 
+        $actor = $request->user();
+
         try {
-            $count = $importService->confirm($preview['rows'], $createEmployee);
+            $result = $importService->confirm(
+                $preview['rows'],
+                $createEmployee,
+                $updateEmployee,
+                $actor?->getAuthIdentifier(),
+                $actor?->name,
+            );
         } catch (LockTimeoutException) {
             throw ValidationException::withMessages(['token' => 'Another employee import is in progress. Try again shortly.']);
         }
@@ -102,10 +112,23 @@ class EmployeeProfileImportController extends Controller
         $request->session()->forget($this->sessionKey($request));
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => trans_choice('Imported :count employee.|Imported :count employees.', $count),
+            'message' => $this->confirmMessage($result['created'], $result['updated']),
         ]);
 
         return to_route('employees.index');
+    }
+
+    private function confirmMessage(int $created, int $updated): string
+    {
+        $parts = [];
+        if ($created > 0) {
+            $parts[] = trans_choice(':count new employee.|:count new employees.', $created);
+        }
+        if ($updated > 0) {
+            $parts[] = trans_choice(':count existing employee updated.|:count existing employees updated.', $updated);
+        }
+
+        return $parts === [] ? 'No employees were imported.' : implode(' ', $parts);
     }
 
     public function errors(Request $request): StreamedResponse
@@ -139,6 +162,25 @@ class EmployeeProfileImportController extends Controller
         }
 
         return to_route('employees.import.create');
+    }
+
+    public function logs(Request $request): Response
+    {
+        $search = trim((string) $request->query('search', ''));
+
+        return Inertia::render('employees/import-logs', [
+            'filters' => ['search' => $search],
+            'logs' => EmployeeImportLog::query()
+                ->when($search !== '', function ($query) use ($search): void {
+                    $query->where(function ($inner) use ($search): void {
+                        $inner->where('emp_num', 'like', "%{$search}%")
+                            ->orWhere('employee_name', 'like', "%{$search}%");
+                    });
+                })
+                ->latest('id')
+                ->paginate(20)
+                ->withQueryString(),
+        ]);
     }
 
     private function sessionKey(Request $request): string

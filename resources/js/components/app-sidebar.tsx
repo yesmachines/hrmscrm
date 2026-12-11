@@ -30,6 +30,7 @@ import { index as documentTemplatesIndex } from '@/actions/App/Http/Controllers/
 import { index as documentTypesIndex } from '@/actions/App/Http/Controllers/Documents/DocumentTypeController';
 import { index as employeesIndex } from '@/actions/App/Http/Controllers/Employees/EmployeeController';
 import { index as employeeManagersIndex } from '@/actions/App/Http/Controllers/Employees/EmployeeManagerController';
+import { logs as employeeImportLogsIndex } from '@/actions/App/Http/Controllers/Employees/EmployeeProfileImportController';
 import { index as ideasIndex } from '@/actions/App/Http/Controllers/IdeaController';
 import { index as festivalsIndex } from '@/actions/App/Http/Controllers/Leave/FestivalController';
 import { index as leaveBalancesIndex } from '@/actions/App/Http/Controllers/Leave/LeaveBalanceController';
@@ -74,6 +75,11 @@ const mainNavItems: NavItem[] = [
                 title: 'Assign to Manager',
                 href: employeeManagersIndex(),
                 icon: UserCheck,
+            },
+            {
+                title: 'Import History',
+                href: employeeImportLogsIndex(),
+                icon: FileStack,
             },
         ],
     },

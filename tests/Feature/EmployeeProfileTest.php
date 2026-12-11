@@ -44,6 +44,11 @@ beforeEach(function () {
         'created_at' => now(),
         'updated_at' => now(),
     ]);
+    $this->organisation = Organisation::query()->create([
+        'org_name' => 'Employee Upload Test Org',
+        'short_name' => 'YM',
+        'status' => 1,
+    ]);
 });
 
 afterEach(function () {
@@ -57,8 +62,13 @@ afterEach(function () {
         'upload.employee@example.com',
         'missing.department@example.com',
         'signature.employee@example.com',
+        'code.backfill@example.com',
     ];
-    $testEmpNums = ['T-9001', 'T-9002', 'T-9003', 'T-9999', 'T-9010', 'T-9011', 'T-9016'];
+    $testEmpNums = ['T-9001', 'T-9002', 'T-9003', 'T-9999', 'T-9010', 'T-9011', 'T-9016', 'T-9021'];
+    if (isset($this->codeBackfillEmail)) {
+        $testEmails[] = $this->codeBackfillEmail;
+        $testEmpNums[] = $this->codeBackfillEmpNum;
+    }
 
     $userIds = $sales->table('users')->whereIn('email', $testEmails)->pluck('id');
     $employeeIds = $sales->table('employees')->whereIn('emp_num', $testEmpNums)->pluck('id');
@@ -114,6 +124,8 @@ test('authenticated users can create an employee across salescrm and hrms', func
             'password' => 'Password123!',
             'roles' => 'salesmanager',
             'emp_num' => 'T-9001',
+            'organisation_id' => $this->organisation->id,
+            'joining_date' => '2020-01-02',
             'designation' => 'Engineer',
             'department_id' => $this->departmentId,
             'division' => 'ops',
@@ -134,7 +146,8 @@ test('authenticated users can create an employee across salescrm and hrms', func
     $employee = Employee::query()->where('emp_num', 'T-9001')->first();
     expect($employee)->not->toBeNull()
         ->and($employee->user_id)->toBe($crmUser->id)
-        ->and($employee->designation)->toBe('Engineer');
+        ->and($employee->designation)->toBe('Engineer')
+        ->and($employee->employee_code)->toBe('YMEMP20200102'.str_pad((string) $employee->id, 6, '0', STR_PAD_LEFT));
 
     $this->assertDatabaseHas('employee_profiles', [
         'employee_id' => $employee->id,
@@ -169,6 +182,53 @@ test('authenticated users can create an employee across salescrm and hrms', func
             ->where('role_id', $roleId)
             ->exists()
     )->toBeTrue();
+});
+
+test('employee creation requires an organisation and joining date', function () {
+    $admin = createHrmsLoginUser('admin');
+
+    $this->actingAs($admin)
+        ->post(route('employees.store'), [
+            'name' => 'Missing Details Employee',
+            'email' => 'missing.details@example.com',
+            'password' => 'Password123!',
+            'roles' => 'salesmanager',
+            'emp_num' => 'T-9020',
+            'designation' => 'Engineer',
+            'department_id' => $this->departmentId,
+        ])
+        ->assertSessionHasErrors(['organisation_id', 'joining_date']);
+});
+
+test('employees:generate-codes dry-runs by default and fills only missing employee codes when forced', function () {
+    $this->codeBackfillEmail = 'code.backfill.'.fake()->uuid().'@example.com';
+    $this->codeBackfillEmpNum = 'T-9021-'.fake()->uuid();
+    $user = SalesCrmUser::query()->create([
+        'name' => 'Code Backfill Employee',
+        'email' => $this->codeBackfillEmail,
+        'password' => 'Password123!',
+        'email_verified_at' => now(),
+    ]);
+
+    $employee = Employee::query()->create([
+        'user_id' => $user->id,
+        'emp_num' => $this->codeBackfillEmpNum,
+        'organisation_id' => $this->organisation->id,
+        'joining_date' => '2021-06-07',
+        'designation' => 'Engineer',
+        'division' => '',
+    ]);
+
+    $this->artisan('employees:generate-codes')
+        ->expectsOutputToContain('Dry run only')
+        ->assertExitCode(0);
+    expect($employee->fresh()->employee_code)->toBeNull();
+
+    $this->artisan('employees:generate-codes', ['--force' => true])
+        ->assertExitCode(0);
+
+    expect($employee->fresh()->employee_code)
+        ->toBe('YMEMP20210607'.str_pad((string) $employee->id, 6, '0', STR_PAD_LEFT));
 });
 
 test('employee full names reject numbers and special characters', function () {
@@ -268,6 +328,8 @@ test('employee profile signature is optional and an uploaded signature is stored
             'password' => 'Password123!',
             'roles' => 'salesmanager',
             'emp_num' => 'T-9016',
+            'organisation_id' => $this->organisation->id,
+            'joining_date' => '2020-01-02',
             'designation' => 'Engineer',
             'department_id' => $this->departmentId,
             'profile_signature' => $signature,
@@ -298,6 +360,8 @@ test('employee division is optional on create and edit', function () {
             'password' => 'Password123!',
             'roles' => 'salesmanager',
             'emp_num' => 'T-9010',
+            'organisation_id' => $this->organisation->id,
+            'joining_date' => '2020-01-02',
             'designation' => 'Engineer',
             'department_id' => $this->departmentId,
         ])
@@ -474,12 +538,6 @@ test('authenticated users can create an employee with image upload, highest educ
     Storage::fake('public');
 
     $admin = createHrmsLoginUser('admin');
-    $organisation = Organisation::query()->create([
-        'org_name' => 'Employee Upload Test Org',
-        'short_name' => 'EUTO',
-        'status' => 1,
-    ]);
-
     $fakeImage = UploadedFile::fake()->image('avatar.jpg', 200, 200);
 
     $this->actingAs($admin)
@@ -489,6 +547,8 @@ test('authenticated users can create an employee with image upload, highest educ
             'password' => 'Password123!',
             'roles' => 'salesmanager',
             'emp_num' => 'T-9999',
+            'organisation_id' => $this->organisation->id,
+            'joining_date' => '2020-01-02',
             'designation' => 'Tech Lead',
             'department_id' => $this->departmentId,
             'division' => 'sd',
@@ -496,7 +556,7 @@ test('authenticated users can create an employee with image upload, highest educ
             'status' => 1,
             'image_url' => $fakeImage,
             'highest_education' => 'Bachelors Degree',
-            'visa_from' => $organisation->org_name,
+            'visa_from' => $this->organisation->org_name,
         ])
         ->assertSessionDoesntHaveErrors()
         ->assertRedirect();
@@ -510,5 +570,5 @@ test('authenticated users can create an employee with image upload, highest educ
     $profile = EmployeeProfile::query()->where('employee_id', $employee->id)->first();
     expect($profile)->not->toBeNull()
         ->and($profile->highest_education)->toBe('Bachelors Degree')
-        ->and($profile->visa_from)->toBe($organisation->org_name);
+        ->and($profile->visa_from)->toBe($this->organisation->org_name);
 });

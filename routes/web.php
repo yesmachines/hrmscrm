@@ -55,6 +55,7 @@ Route::middleware(['auth', EnsureHrmsLoginRole::class])->group(function () {
         Route::post('confirm', [EmployeeProfileImportController::class, 'confirm'])->name('confirm');
         Route::get('errors', [EmployeeProfileImportController::class, 'errors'])->name('errors');
         Route::delete('/', [EmployeeProfileImportController::class, 'discard'])->name('discard');
+        Route::get('logs', [EmployeeProfileImportController::class, 'logs'])->name('logs');
     });
     Route::resource('employees', EmployeeController::class);
     Route::patch('employees/{employee}/status', [EmployeeController::class, 'updateStatus'])->name('employees.update-status');

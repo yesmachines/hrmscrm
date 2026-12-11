@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\Designation;
+use App\Models\EmployeeImportLog;
 use App\Models\EmployeeProfile;
 use App\Models\OfficeLocation;
 use App\Models\Organisation;
@@ -9,6 +11,8 @@ use App\Models\SalesCrm\User;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     $this->withoutMiddleware(EncryptCookies::class);
@@ -78,6 +82,33 @@ function ensureEmployeeImportRole(string $roleName): void
     }
 }
 
+test('employee import requires the original hire date', function () {
+    $hr = createHrmsLoginUser('hr');
+    $department = employeeImportDepartment();
+    $organisation = employeeImportOrganisation();
+    ensureEmployeeImportRole('stores');
+    $suffix = random_int(1000000, 9999999);
+    $number = 'MISSING-DATE-'.$suffix;
+
+    $file = UploadedFile::fake()->createWithContent('employees.csv', implode("\n", [
+        'Employee Reference Number,Name,Department,Designation,Office Mobile Number',
+        "{$number},New Employee,{$department},Engineer,+97150{$suffix}",
+    ]));
+
+    $response = $this->actingAs($hr)->withoutVite()
+        ->post(route('employees.import.store'), [
+            'file' => $file,
+            'organisation_id' => $organisation->id,
+        ])
+        ->assertRedirect();
+    $token = employeeImportToken($response);
+
+    $this->get(route('employees.import.create', ['preview' => $token]))
+        ->assertInertia(fn ($page) => $page->has('preview.valid', 0)
+            ->has('preview.errors', 1)
+            ->where('preview.errors.0.message', 'The Original Hire Date field is required.'));
+});
+
 test('hr previews duplicates and approves the import of only new employees and profile details', function () {
     $hr = createHrmsLoginUser('hr');
     $department = employeeImportDepartment();
@@ -94,11 +125,11 @@ test('hr previews duplicates and approves the import of only new employees and p
     $documentTypeCount = DB::table('document_types')->count();
 
     $file = UploadedFile::fake()->createWithContent('employees.csv', implode("\r\n", [
-        "\xEF\xBB\xBF\"System Role\",\"EMP ID GENERATED AS PER SYSTEM WITH JOINING DATE ENTRY\",NAME,DEPARTMENT,DESIGNATION,OFFICE MOBILE NUMBER,Work Email,PERSONAL MAIL ID,GENDER,DOB (AS PER PASSPORT),PASS PORT NO,PASS PORT EXPIRY,Visa File No,UID No,EMIRTES ID NO,Free Zone ID Expiry",
-        "hr,{$existing->emp_num},Different Name,{$department},Engineer,+971 (50) {$suffix},,new@example.com",
-        "hr,ALT-{$suffix},Other Name,{$department},Engineer,0097150{$suffix}",
-        "hr,{$new},New Employee,{$department},{$unmatchedDesignation},+971 (55) {$suffix},new-{$suffix}@example.com,personal@example.com,Female,15/06/1990,P-001,01/10/2025,V-001,000123,E-001,22/10/2026",
-        "hr,{$other},Another Employee,{$department},{$unmatchedDesignation},0097152{$suffix}",
+        "\xEF\xBB\xBF\"System Role\",\"Original Hire Date\",\"EMP ID GENERATED AS PER SYSTEM WITH JOINING DATE ENTRY\",NAME,DEPARTMENT,DESIGNATION,OFFICE MOBILE NUMBER,Work Email,PERSONAL MAIL ID,GENDER,DOB (AS PER PASSPORT),PASS PORT NO,PASS PORT EXPIRY,Visa File No,UID No,EMIRTES ID NO,Free Zone ID Expiry",
+        "hr,01/01/2020,{$existing->emp_num},Different Name,{$department},Engineer,+971 (50) {$suffix},,new@example.com",
+        "hr,01/01/2020,ALT-{$suffix},Other Name,{$department},Engineer,0097150{$suffix}",
+        "hr,01/01/2020,{$new},New Employee,{$department},{$unmatchedDesignation},+971 (55) {$suffix},new-{$suffix}@example.com,personal@example.com,Female,15/06/1990,P-001,01/10/2025,V-001,000123,E-001,22/10/2026",
+        "hr,01/01/2020,{$other},Another Employee,{$department},{$unmatchedDesignation},0097152{$suffix}",
     ]));
 
     $response = $this->actingAs($hr)->withoutVite()
@@ -125,6 +156,7 @@ test('hr previews duplicates and approves the import of only new employees and p
     $employee = Employee::query()->where('emp_num', $new)->sole();
     $user = $employee->user()->sole();
     expect($employee->phone)->toBe("+97155{$suffix}")
+        ->and($employee->employee_code)->toBe($organisation->short_name.'EMP20200101'.str_pad((string) $employee->id, 6, '0', STR_PAD_LEFT))
         ->and($employee->designation)->toBe('')
         ->and($employee->designation_id)->toBeNull()
         ->and($employee->organisation_id)->toBe($organisation->id)
@@ -189,10 +221,10 @@ test('import matches the new profile fields and defaults location employment sta
     $secondNumber = "NEW-{$suffix}-2";
     $defaultRoleNumber = "NEW-{$suffix}-3";
     $file = UploadedFile::fake()->createWithContent('employees.csv', implode("\r\n", [
-        'System Role,Employee Number,Name,Department,Designation,Office Mobile Number,Division,Office Location,Religion,Home Country,Employment Status',
-        "stores,{$firstNumber},First Person,{$department},Engineer,+97150{$suffix},{$division->name},,".mb_strtoupper($religion).",{$country->name},Part Time",
-        "marketing,{$secondNumber},Second Person,{$department},Engineer,+97152{$suffix},{$division->code},{$secondLocation->office_name},,,",
-        ",{$defaultRoleNumber},Default Role Person,{$department},Engineer,+97154{$suffix},,,,,,",
+        'System Role,Employee Reference Number,Original Hire Date,Name,Department,Designation,Office Mobile Number,Division,Office Location,Religion,Home Country,Employment Status',
+        "stores,{$firstNumber},01/01/2020,First Person,{$department},Engineer,+97150{$suffix},{$division->name},,".mb_strtoupper($religion).",{$country->name},Part Time",
+        "marketing,{$secondNumber},02/01/2020,Second Person,{$department},Engineer,+97152{$suffix},{$division->code},{$secondLocation->office_name},,,",
+        ",{$defaultRoleNumber},03/01/2020,Default Role Person,{$department},Engineer,+97154{$suffix},,,,,,",
     ]));
 
     $response = $this->actingAs($hr)->withoutVite()
@@ -232,12 +264,12 @@ test('preview rejects duplicate phones in the file and rechecks pending rows bef
     $suffix = random_int(1000000, 9999999);
     ensureEmployeeImportRole('stores');
     $file = UploadedFile::fake()->createWithContent('employees.csv', implode("\n", [
-        'System Role,Employee Number,Name,Department,Designation,Office Mobile Number',
-        "hr,P1-{$suffix},New Person,{$department},Engineer,+97152{$suffix}",
-        "hr,P2-{$suffix},New Person,{$department},Engineer,0097152{$suffix}",
-        "hr,P3-{$suffix},New Person,{$department},Engineer,+97156{$suffix}",
-        "hr,P4-{$suffix},New Person,{$department},Engineer,050{$suffix}",
-        ",P5-{$suffix},New Person,{$department},Engineer,+97157{$suffix}",
+        'System Role,Employee Reference Number,Original Hire Date,Name,Department,Designation,Office Mobile Number',
+        "hr,P1-{$suffix},01/01/2020,New Person,{$department},Engineer,+97152{$suffix}",
+        "hr,P2-{$suffix},01/01/2020,New Person,{$department},Engineer,0097152{$suffix}",
+        "hr,P3-{$suffix},01/01/2020,New Person,{$department},Engineer,+97156{$suffix}",
+        "hr,P4-{$suffix},01/01/2020,New Person,{$department},Engineer,050{$suffix}",
+        ",P5-{$suffix},01/01/2020,New Person,{$department},Engineer,+97157{$suffix}",
     ]));
     $response = $this->actingAs($hr)->withoutVite()
         ->post(route('employees.import.store'), [
@@ -270,7 +302,7 @@ test('only admin and hr can access the import and the client template keeps its 
     $organisation = employeeImportOrganisation();
     $response = $this->get(route('employees.import.template'))->assertDownload('employee_profile_import_template.csv');
     expect($response->getContent())
-        ->toStartWith('ID Card No,Employee Number,Original Hire Date,Name,')
+        ->toStartWith('Employee Reference Number,Original Hire Date,Name,')
         ->toContain('Work Email', 'Division', 'Office Location', 'Religion', 'Home Country', 'System Role')
         ->not->toContain('Company Name')
         ->not->toContain(
@@ -319,7 +351,7 @@ test('the downloadable employee Excel template has rewards styling and accepts d
             'ss:StyleID="HeaderStyle"',
             '<Row ss:Height="72">',
         );
-    expect($columnMatches[1])->toHaveCount(35);
+    expect($columnMatches[1])->toHaveCount(34);
     expect(max(array_map('intval', $columnMatches[1])))->toBeLessThanOrEqual(165);
     expect($template)->not->toContain(
         'Sample Employee',
@@ -341,13 +373,14 @@ test('the downloadable employee Excel template has rewards styling and accepts d
     expect(session('errors')->first('file'))->toContain('Add at least one employee row');
 
     $row = '<Row ss:Height="20">'
-        .'<Cell ss:Index="2"><Data ss:Type="String">'.$number.'</Data></Cell>'
-        .'<Cell ss:Index="4"><Data ss:Type="String">New Employee</Data></Cell>'
-        .'<Cell ss:Index="8"><Data ss:Type="String">'.$department.'</Data></Cell>'
+        .'<Cell><Data ss:Type="String">'.$number.'</Data></Cell>'
+        .'<Cell ss:Index="2"><Data ss:Type="String">01/01/2020</Data></Cell>'
+        .'<Cell><Data ss:Type="String">New Employee</Data></Cell>'
+        .'<Cell ss:Index="7"><Data ss:Type="String">'.$department.'</Data></Cell>'
         .'<Cell><Data ss:Type="String">Engineer</Data></Cell>'
-        .'<Cell ss:Index="15"><Data ss:Type="String">profile@example.com</Data></Cell>'
-        .'<Cell ss:Index="17"><Data ss:Type="String">+97155'.$suffix.'</Data></Cell>'
-        .'<Cell ss:Index="35"><Data ss:Type="String">hr</Data></Cell>'
+        .'<Cell ss:Index="14"><Data ss:Type="String">profile@example.com</Data></Cell>'
+        .'<Cell ss:Index="16"><Data ss:Type="String">+97155'.$suffix.'</Data></Cell>'
+        .'<Cell ss:Index="34"><Data ss:Type="String">hr</Data></Cell>'
         .'</Row>';
     $sheet = str_replace('</Table>', $row.'</Table>', $template);
 
@@ -364,4 +397,245 @@ test('the downloadable employee Excel template has rewards styling and accepts d
         'employee_id' => Employee::query()->where('emp_num', $number)->sole()->id,
         'personal_email' => 'profile@example.com',
     ]);
+});
+
+test('existing employee row updates allowed employment and profile fields while protecting identity fields', function () {
+    $hr = createHrmsLoginUser('hr');
+    $deptAName = employeeImportDepartment();
+    $deptBName = employeeImportDepartment();
+    $orgA = employeeImportOrganisation();
+    $orgB = employeeImportOrganisation();
+    $suffix = random_int(1000000, 9999999);
+
+    $deptAId = DB::connection('salescrm')->table('departments')->where('name', $deptAName)->value('id');
+    $deptBId = DB::connection('salescrm')->table('departments')->where('name', $deptBName)->value('id');
+
+    $designationA = Designation::query()->create([
+        'department_id' => $deptAId,
+        'title' => "Designation A {$suffix}",
+        'shortcode' => "DA{$suffix}",
+        'status' => 1,
+    ]);
+    $designationB = Designation::query()->create([
+        'department_id' => $deptBId,
+        'title' => "Designation B {$suffix}",
+        'shortcode' => "DB{$suffix}",
+        'status' => 1,
+    ]);
+
+    $country = DB::connection('salescrm')->table('countries')->where('status', 1)->first(['id', 'name']);
+
+    $locationA = OfficeLocation::query()->create([
+        'organisation_id' => $orgA->id,
+        'office_name' => "Location A {$suffix}",
+        'country_id' => $country->id,
+        'city' => 'City A',
+        'address' => 'Address A',
+        'status' => 1,
+    ]);
+    $locationB = OfficeLocation::query()->create([
+        'organisation_id' => $orgB->id,
+        'office_name' => "Location B {$suffix}",
+        'country_id' => $country->id,
+        'city' => 'City B',
+        'address' => 'Address B',
+        'status' => 1,
+    ]);
+
+    $divisionCode = "NEWDIV{$suffix}";
+    $divisionTable = DB::connection('salescrm')->table('divisions');
+    $divisionTable->insert([
+        'id' => (int) $divisionTable->max('id') + 1,
+        'name' => "New Division {$suffix}",
+        'code' => $divisionCode,
+        'status' => 1,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $existingUser = User::query()->create([
+        'name' => 'Existing Employee',
+        'email' => "existing.{$suffix}@example.com",
+        'password' => Hash::make('Password123!'),
+        'email_verified_at' => now(),
+    ]);
+    $existing = Employee::query()->create([
+        'user_id' => $existingUser->id,
+        'emp_num' => "UPD-{$suffix}",
+        'phone' => "+97150{$suffix}",
+        'designation' => $designationA->title,
+        'designation_id' => $designationA->id,
+        'department_id' => $deptAId,
+        'division' => 'olddiv',
+        'employment_status' => 'fulltime',
+        'organisation_id' => $orgA->id,
+        'office_location_id' => $locationA->id,
+        'joining_date' => '2020-01-01',
+        'status' => 1,
+    ]);
+    EmployeeProfile::query()->create([
+        'employee_id' => $existing->id,
+        'nationality' => 'Indian',
+        'gender' => 'M',
+    ]);
+
+    $file = UploadedFile::fake()->createWithContent('employees.csv', implode("\r\n", [
+        'Employee Reference Number,Original Hire Date,Name,Department,Designation,Office Mobile Number,Employment Status,Division,Office Location,Nationality,Blood Group',
+        "{$existing->emp_num},01/01/2020,Existing Employee,{$deptBName},{$designationB->title},+97150{$suffix},Part Time,{$divisionCode},{$locationB->office_name},Emirati,O+",
+    ]));
+
+    $response = $this->actingAs($hr)->withoutVite()
+        ->post(route('employees.import.store'), [
+            'file' => $file,
+            'organisation_id' => $orgB->id,
+        ])->assertSessionDoesntHaveErrors()->assertRedirect();
+    $token = employeeImportToken($response);
+
+    $this->get(route('employees.import.create', ['preview' => $token]))
+        ->assertInertia(fn ($page) => $page->has('preview.valid', 1)
+            ->where('preview.valid.0.action', 'update')
+            ->where('preview.valid.0.number', $existing->emp_num));
+
+    $this->post(route('employees.import.confirm'), ['token' => $token])
+        ->assertSessionDoesntHaveErrors()->assertRedirect(route('employees.index'));
+
+    $updated = $existing->fresh(['user']);
+    expect($updated->department_id)->toBe($deptBId)
+        ->and($updated->designation_id)->toBe($designationB->id)
+        ->and($updated->designation)->toBe($designationB->title)
+        ->and($updated->employment_status)->toBe('parttime')
+        ->and($updated->division)->toBe(mb_strtolower($divisionCode))
+        ->and($updated->organisation_id)->toBe($orgB->id)
+        ->and($updated->office_location_id)->toBe($locationB->id)
+        ->and($updated->phone)->toBe("+97150{$suffix}")
+        ->and($updated->joining_date->format('Y-m-d'))->toBe('2020-01-01')
+        ->and($updated->status)->toBe(1)
+        ->and($updated->user->name)->toBe('Existing Employee')
+        ->and($updated->user->email)->toBe($existingUser->email);
+
+    $profile = EmployeeProfile::query()->where('employee_id', $existing->id)->sole();
+    expect($profile->nationality)->toBe('Emirati')
+        ->and($profile->blood_group)->toBe('O+')
+        ->and($profile->gender)->toBe('M');
+
+    $log = EmployeeImportLog::query()->where('employee_id', $existing->id)->sole();
+    expect($log->action)->toBe('updated')
+        ->and($log->emp_num)->toBe($existing->emp_num)
+        ->and($log->employee_name)->toBe('Existing Employee')
+        ->and($log->changes['Department'])->toMatchArray(['old' => $deptAName, 'new' => $deptBName])
+        ->and($log->changes['Designation'])->toMatchArray(['old' => $designationA->title, 'new' => $designationB->title])
+        ->and($log->changes['Employment Status'])->toMatchArray(['old' => 'fulltime', 'new' => 'parttime'])
+        ->and($log->changes['Nationality'])->toMatchArray(['old' => 'Indian', 'new' => 'Emirati'])
+        ->and($log->changes['Blood Group'])->toMatchArray(['old' => null, 'new' => 'O+'])
+        ->and($log->changes)->not->toHaveKey('Gender');
+});
+
+test('existing employee row is blocked when a protected field differs from the live record', function () {
+    $hr = createHrmsLoginUser('hr');
+    $department = employeeImportDepartment();
+    $organisation = employeeImportOrganisation();
+    $suffix = random_int(1000000, 9999999);
+    $existing = Employee::query()->create([
+        'emp_num' => "PROT-{$suffix}",
+        'phone' => "+97150{$suffix}",
+        'user_id' => User::factory()->create()->id,
+        'designation' => 'Engineer',
+        'division' => '',
+        'joining_date' => '2020-01-01',
+    ]);
+
+    $file = UploadedFile::fake()->createWithContent('employees.csv', implode("\r\n", [
+        'Employee Reference Number,Original Hire Date,Name,Department,Designation,Office Mobile Number',
+        "{$existing->emp_num},01/01/2020,A Different Name,{$department},Engineer,+97150{$suffix}",
+    ]));
+
+    $response = $this->actingAs($hr)->withoutVite()
+        ->post(route('employees.import.store'), [
+            'file' => $file,
+            'organisation_id' => $organisation->id,
+        ])->assertSessionDoesntHaveErrors()->assertRedirect();
+    $token = employeeImportToken($response);
+
+    $this->get(route('employees.import.create', ['preview' => $token]))
+        ->assertInertia(fn ($page) => $page->has('preview.valid', 0)
+            ->has('preview.errors', 1)
+            ->where('preview.errors.0.message', 'Name cannot be changed for an existing employee.'));
+
+    expect($existing->fresh()->designation)->toBe('Engineer');
+    expect(EmployeeImportLog::query()->where('employee_id', $existing->id)->exists())->toBeFalse();
+});
+
+test('existing employee row is blocked when the office mobile number belongs to a different employee', function () {
+    $hr = createHrmsLoginUser('hr');
+    $department = employeeImportDepartment();
+    $organisation = employeeImportOrganisation();
+    $suffix = random_int(1000000, 9999999);
+    $existing = createProfileImportEmployee("SELF-{$suffix}", "+97150{$suffix}");
+    $other = createProfileImportEmployee("OTHER-{$suffix}", "+97151{$suffix}");
+
+    $file = UploadedFile::fake()->createWithContent('employees.csv', implode("\r\n", [
+        'Employee Reference Number,Original Hire Date,Name,Department,Designation,Office Mobile Number',
+        "{$existing->emp_num},01/01/2020,{$existing->user->name},{$department},Engineer,+97151{$suffix}",
+    ]));
+
+    $response = $this->actingAs($hr)->withoutVite()
+        ->post(route('employees.import.store'), [
+            'file' => $file,
+            'organisation_id' => $organisation->id,
+        ])->assertSessionDoesntHaveErrors()->assertRedirect();
+    $token = employeeImportToken($response);
+
+    $this->get(route('employees.import.create', ['preview' => $token]))
+        ->assertInertia(fn ($page) => $page->has('preview.valid', 0)
+            ->has('preview.errors', 1)
+            ->where('preview.errors.0.message', fn (string $message): bool => str_contains($message, 'Office mobile number is already in use.')));
+
+    expect($existing->fresh()->phone)->toBe("+97150{$suffix}")
+        ->and($other->fresh()->phone)->toBe("+97151{$suffix}");
+});
+
+test('employee import history page is searchable by employee number or name and restricted to hr and admin', function () {
+    $hr = createHrmsLoginUser('hr');
+    $this->actingAs(createHrmsLoginUser('finance'))
+        ->get(route('employees.import.logs'))
+        ->assertForbidden();
+
+    $suffix = random_int(1000000, 9999999);
+    $employeeA = createProfileImportEmployee("LOG-A-{$suffix}");
+    $employeeB = createProfileImportEmployee("LOG-B-{$suffix}");
+
+    EmployeeImportLog::query()->create([
+        'batch_id' => (string) Str::uuid(),
+        'employee_id' => $employeeA->id,
+        'emp_num' => $employeeA->emp_num,
+        'employee_name' => 'Searchable Alpha',
+        'action' => 'created',
+        'actor_id' => $hr->id,
+        'actor_name' => $hr->name,
+        'changes' => [],
+    ]);
+    EmployeeImportLog::query()->create([
+        'batch_id' => (string) Str::uuid(),
+        'employee_id' => $employeeB->id,
+        'emp_num' => $employeeB->emp_num,
+        'employee_name' => 'Different Beta',
+        'action' => 'updated',
+        'actor_id' => $hr->id,
+        'actor_name' => $hr->name,
+        'changes' => ['Department' => ['old' => 'Old', 'new' => 'New']],
+    ]);
+
+    $this->actingAs($hr)
+        ->get(route('employees.import.logs', ['search' => 'Searchable']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->component('employees/import-logs')
+            ->has('logs.data', 1)
+            ->where('logs.data.0.emp_num', $employeeA->emp_num)
+            ->where('logs.data.0.employee_name', 'Searchable Alpha'));
+
+    $this->actingAs($hr)
+        ->get(route('employees.import.logs', ['search' => $employeeB->emp_num]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->has('logs.data', 1)
+            ->where('logs.data.0.employee_name', 'Different Beta'));
 });

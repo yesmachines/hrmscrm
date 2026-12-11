@@ -55,7 +55,6 @@ type EmployeeFormValues = {
     email?: string | null;
     roles?: string | null;
     emp_num?: string | null;
-    employee_code?: string | null;
     phone?: string | null;
     designation?: string | null;
     designation_id?: number | string | null;
@@ -383,20 +382,6 @@ export default function EmployeeProfileFormFields({
                         defaultValue={defaults.emp_num ?? ''}
                     />
                 </Field>
-                {
-                    <Field
-                        label="Employee code"
-                        name="employee_code"
-                        error={errors.employee_code}
-                    >
-                        <Input
-                            id="employee_code"
-                            name="employee_code"
-                            placeholder="Internal code / badge"
-                            defaultValue={defaults.employee_code ?? ''}
-                        />
-                    </Field>
-                }
                 <Field
                     label="Department"
                     name="department_id"
@@ -511,10 +496,12 @@ export default function EmployeeProfileFormFields({
                     label="Organisation"
                     name="organisation_id"
                     error={errors.organisation_id}
+                    required={!isEdit}
                 >
                     <select
                         id="organisation_id"
                         name="organisation_id"
+                        required={!isEdit}
                         value={selectedOrganisationId}
                         onChange={(event) => {
                             const nextOrganisationId = event.target.value;
@@ -625,12 +612,14 @@ export default function EmployeeProfileFormFields({
                     label="Joining date"
                     name="joining_date"
                     error={errors.joining_date}
+                    required={!isEdit}
                 >
                     <FormattedDatePicker
                         id="joining_date"
                         name="joining_date"
                         value={joiningDate}
                         onChange={setJoiningDate}
+                        required={!isEdit}
                     />
                 </Field>
                 {isEdit && (

@@ -3,17 +3,20 @@
 namespace App\Services;
 
 use App\Actions\CreateEmployee;
+use App\Actions\ImportEmployeeUpdate;
 use App\Models\Designation;
+use App\Models\EmployeeImportLog;
+use App\Models\EmployeeProfile;
 use App\Models\OfficeLocation;
 use App\Models\SalesCrm\Department;
 use App\Models\SalesCrm\Division;
 use App\Models\SalesCrm\Employee;
-use App\Models\SalesCrm\User;
 use App\Support\EmployeeProfileRules;
 use App\Support\SalesCrmRoles;
 use App\Support\SpreadsheetXml;
 use Generator;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -27,8 +30,7 @@ class EmployeeProfileImportService
     private const MAX_ROWS = 2000;
 
     private const TEMPLATE_COLUMNS = [
-        'ID Card No' => 'employee_code',
-        'Employee Number' => 'emp_num',
+        'Employee Reference Number' => 'emp_num',
         'Original Hire Date' => 'joining_date',
         'Name' => 'name',
         'Gender' => 'gender',
@@ -65,8 +67,7 @@ class EmployeeProfileImportService
     ];
 
     private const EXCEL_COLUMN_WIDTHS = [
-        'ID Card No' => 80,
-        'Employee Number' => 105,
+        'Employee Reference Number' => 125,
         'Original Hire Date' => 105,
         'Name' => 75,
         'Gender' => 65,
@@ -129,6 +130,42 @@ class EmployeeProfileImportService
         'under_visa_work_permit' => 'visa_type',
     ];
 
+    /**
+     * Human-readable labels for fields an import row may update on an
+     * existing employee, used to build the old/new change log.
+     */
+    private const UPDATE_FIELD_LABELS = [
+        'department_id' => 'Department',
+        'designation' => 'Designation',
+        'employment_status' => 'Employment Status',
+        'division' => 'Division',
+        'organisation_id' => 'Organization',
+        'office_location_id' => 'Office Location',
+        'gender' => 'Gender',
+        'dob_personal' => 'Personal DOB',
+        'marital_status' => 'Marital Status',
+        'nationality' => 'Nationality',
+        'religion' => 'Religion',
+        'blood_group' => 'Blood Group',
+        'personal_email' => 'Personal Mail ID',
+        'personal_mobile' => 'Personal Mobile Number (UAE)',
+        'address_uae' => 'Address in UAE',
+        'emergency_contact_name' => 'Emergency Contact Person',
+        'emergency_relation' => 'UAE Emergency Contact Relationship with Employee',
+        'emergency_mobile' => 'Emergency Contact Number UAE',
+        'home_country' => 'Home Country',
+        'address_home' => 'Address in Home Country',
+        'home_mobile' => 'Home Country Mobile Number',
+        'home_emergency_name' => 'Home Country Emergency Contact Person Name',
+        'home_emergency_relation' => 'Home Country Emergency Contact Relationship with Employee',
+        'home_emergency_mobile' => 'Home Country Emergency Contact Person Contact Number (Regional Code)',
+        'visa_type' => 'Under Visa/Work Permit',
+        'visa_from' => 'Visa Unit',
+        'dob_passport' => 'DOB (as per Passport)',
+        'total_experience' => 'Years of Experience',
+        'highest_education' => 'Highest Educational Qualification',
+    ];
+
     public function template(bool $excel = false): string
     {
         $headers = array_keys(self::TEMPLATE_COLUMNS);
@@ -172,27 +209,63 @@ class EmployeeProfileImportService
                 'row' => $line,
                 'number' => $rows[$line]['emp_num'],
                 'name' => $rows[$line]['name'],
+                'action' => $valid[$line]['__action'],
+                'changes' => $valid[$line]['__changes'],
             ], array_keys($valid)),
             'errors' => $errors,
             'warnings' => $warnings,
         ];
     }
 
-    /** @param array<int, array<string, string>> $rows */
-    public function confirm(array $rows, CreateEmployee $createEmployee): int
-    {
+    /**
+     * @param  array<int, array<string, string>>  $rows
+     * @return array{created: int, updated: int, total: int}
+     */
+    public function confirm(
+        array $rows,
+        CreateEmployee $createEmployee,
+        ImportEmployeeUpdate $updateEmployee,
+        ?int $actorId,
+        ?string $actorName,
+    ): array {
         if ($rows === []) {
-            $this->invalidFile('There are no new employees to import.');
+            $this->invalidFile('There are no employees to import.');
         }
 
-        return Cache::lock('employee-bulk-import', 600)->block(5, function () use ($rows, $createEmployee): int {
+        return Cache::lock('employee-bulk-import', 600)->block(5, function () use ($rows, $createEmployee, $updateEmployee, $actorId, $actorName): array {
             [$valid, $errors] = $this->validateRows($rows);
             if ($errors !== []) {
                 $this->invalidFile('Employee data changed after the preview. Upload the file again. '.$errors[0]['message']);
             }
 
-            return DB::connection('salescrm')->transaction(fn (): int => DB::transaction(function () use ($valid, $createEmployee): int {
+            return DB::connection('salescrm')->transaction(fn (): array => DB::transaction(function () use ($valid, $createEmployee, $updateEmployee, $actorId, $actorName): array {
+                $batchId = (string) Str::uuid();
+                $created = 0;
+                $updated = 0;
+
                 foreach ($valid as $data) {
+                    if ($data['__action'] === 'update') {
+                        $employee = Employee::query()->findOrFail($data['__employee_id']);
+
+                        if ($data['__changes'] !== []) {
+                            $updateEmployee->handle($employee, $data);
+                            EmployeeImportLog::query()->create([
+                                'batch_id' => $batchId,
+                                'employee_id' => $employee->id,
+                                'emp_num' => $employee->emp_num,
+                                'employee_name' => $employee->user?->name,
+                                'action' => 'updated',
+                                'actor_id' => $actorId,
+                                'actor_name' => $actorName,
+                                'changes' => $data['__changes'],
+                            ]);
+                        }
+
+                        $updated++;
+
+                        continue;
+                    }
+
                     $email = $data['email'] ?? 'employee-'.Str::uuid().'@example.invalid';
                     $employee = $createEmployee->handle(
                         ['name' => $data['name'], 'email' => $email, 'password' => Str::random(48)],
@@ -201,9 +274,21 @@ class EmployeeProfileImportService
                         [$data['role']],
                         verifyEmail: false,
                     );
+
+                    EmployeeImportLog::query()->create([
+                        'batch_id' => $batchId,
+                        'employee_id' => $employee->id,
+                        'emp_num' => $employee->emp_num,
+                        'employee_name' => $employee->user?->name,
+                        'action' => 'created',
+                        'actor_id' => $actorId,
+                        'actor_name' => $actorName,
+                        'changes' => [],
+                    ]);
+                    $created++;
                 }
 
-                return count($valid);
+                return ['created' => $created, 'updated' => $updated, 'total' => $created + $updated];
             }));
         });
     }
@@ -221,14 +306,11 @@ class EmployeeProfileImportService
         $identifiers = [
             'emp_num' => 'Employee number',
             'phone' => 'Office mobile number',
-            'employee_code' => 'ID card number',
             'email' => 'Work email',
         ];
         $counts = [];
         foreach ($rows as $line => $row) {
             $rows[$line] = $this->normalizeProfile($row);
-            $rows[$line]['employment_status'] = $rows[$line]['employment_status'] ?? 'fulltime';
-            $rows[$line]['role'] = $rows[$line]['role'] ?? 'stores';
             foreach (array_keys($identifiers) as $field) {
                 $value = $this->identifier($field, $row[$field] ?? '');
                 if ($value !== '') {
@@ -237,13 +319,49 @@ class EmployeeProfileImportService
             }
         }
 
-        $existing = [];
-        foreach (Employee::query()->select(['id', 'emp_num', 'phone', 'employee_code'])->lazyById() as $employee) {
-            foreach (['emp_num', 'phone', 'employee_code'] as $field) {
-                $value = $this->identifier($field, (string) $employee->getRawOriginal($field));
-                if (isset($counts[$field][$value])) {
-                    $existing[$field][$value] = true;
-                }
+        // Lightweight scan to find uniqueness conflicts and to detect which
+        // rows in the file match an existing employee (by employee number).
+        $ownerByField = ['emp_num' => [], 'phone' => [], 'email' => []];
+        foreach (Employee::query()->select(['id', 'emp_num', 'phone', 'user_id'])
+            ->with('user:id,email')->lazyById() as $employee) {
+            $empNumValue = $this->identifier('emp_num', (string) $employee->getRawOriginal('emp_num'));
+            if ($empNumValue !== '' && isset($counts['emp_num'][$empNumValue])) {
+                $ownerByField['emp_num'][$empNumValue] = $employee->id;
+            }
+
+            $phoneValue = $this->identifier('phone', (string) $employee->getRawOriginal('phone'));
+            if ($phoneValue !== '' && isset($counts['phone'][$phoneValue])) {
+                $ownerByField['phone'][$phoneValue] = $employee->id;
+            }
+
+            $emailValue = $this->identifier('email', (string) $employee->user?->email);
+            if ($emailValue !== '' && isset($counts['email'][$emailValue])) {
+                $ownerByField['email'][$emailValue] = $employee->id;
+            }
+        }
+
+        // Rows whose employee number matches an existing employee are treated
+        // as updates. Preload the full records needed to apply and log them.
+        $matchedIdByLine = [];
+        foreach ($rows as $line => $row) {
+            $empNumValue = $this->identifier('emp_num', $row['emp_num'] ?? '');
+            if ($empNumValue !== '' && isset($ownerByField['emp_num'][$empNumValue])) {
+                $matchedIdByLine[$line] = $ownerByField['emp_num'][$empNumValue];
+            }
+        }
+        $matchedIds = array_values(array_unique(array_values($matchedIdByLine)));
+        $matchedEmployees = $matchedIds === [] ? collect() : Employee::query()
+            ->whereIn('id', $matchedIds)
+            ->with(['user:id,name,email', 'department:id,name', 'organisation:id,org_name', 'officeLocation:id,office_name,city'])
+            ->get()->keyBy('id');
+        $matchedProfiles = $matchedIds === [] ? collect() : EmployeeProfile::query()
+            ->whereIn('employee_id', $matchedIds)
+            ->get()->keyBy('employee_id');
+
+        foreach ($rows as $line => $row) {
+            if (! isset($matchedIdByLine[$line])) {
+                $rows[$line]['employment_status'] = $rows[$line]['employment_status'] ?? 'fulltime';
+                $rows[$line]['role'] = $rows[$line]['role'] ?? 'stores';
             }
         }
 
@@ -251,7 +369,7 @@ class EmployeeProfileImportService
         $roleNames = array_column(SalesCrmRoles::employeeRoleOptions(), 'name');
         $rules = [
             ...$profileRules,
-            'emp_num' => ['required', 'string', 'max:255', Rule::unique(Employee::class, 'emp_num')],
+            'emp_num' => ['required', 'string', 'max:255'],
             'phone' => ['required', 'regex:/^\+[1-9][0-9]{7,14}$/D'],
             'name' => ['required', 'string', 'max:255'],
             'department' => ['required', 'string', 'max:255'],
@@ -261,11 +379,9 @@ class EmployeeProfileImportService
                 'integer',
                 Rule::exists('organisations', 'id')->where('status', 1)->whereNull('deleted_at'),
             ],
-            'employee_code' => ['sometimes', 'string', 'max:255', Rule::unique(Employee::class, 'employee_code')],
-            'email' => ['sometimes', 'email', 'max:255', Rule::unique(User::class, 'email')],
-            'joining_date' => ['sometimes', 'date_format:Y-m-d'],
+            'email' => ['sometimes', 'email', 'max:255'],
+            'joining_date' => ['required', 'date_format:Y-m-d'],
             'employment_status' => ['sometimes', Rule::in(['fulltime', 'parttime', 'contract', 'intern'])],
-            'role' => ['required', 'string', Rule::in($roleNames)],
         ];
         foreach (['dob_passport', 'dob_personal'] as $field) {
             $rules[$field][] = 'date_format:Y-m-d';
@@ -286,24 +402,80 @@ class EmployeeProfileImportService
             ->orderBy('office_name')
             ->get(['id', 'organisation_id', 'office_name', 'city'])
             ->groupBy('organisation_id');
+        $organisationNamesById = DB::table('organisations')
+            ->whereIn('id', collect($rows)->pluck('organisation_id')->unique())
+            ->pluck('org_name', 'id');
         $countries = DB::connection('salescrm')
             ->table('countries')
             ->where('status', 1)
             ->get(['id', 'name'])
             ->groupBy(fn (object $country): string => Str::lower((string) $country->name));
+        $countryNameById = DB::connection('salescrm')
+            ->table('countries')
+            ->pluck('name', 'id');
         $religions = collect(config('params.leave_type.religion_options', []))
             ->mapWithKeys(fn (string $religion): array => [Str::lower($religion) => $religion]);
         foreach ($rows as $line => $row) {
             $number = $row['emp_num'] ?? '';
             $messages = [];
             $rowWarnings = [];
+            $matchedId = $matchedIdByLine[$line] ?? null;
+            $isUpdate = $matchedId !== null;
+            $matchedEmployee = $isUpdate ? $matchedEmployees->get($matchedId) : null;
+            $matchedProfile = $isUpdate ? $matchedProfiles->get($matchedId) : null;
 
             foreach ($identifiers as $field => $label) {
                 $value = $this->identifier($field, $row[$field] ?? '');
-                if (isset($existing[$field][$value])) {
-                    $messages[] = "{$label} is already in use.";
-                } elseif (($counts[$field][$value] ?? 0) > 1) {
+                if ($value === '') {
+                    continue;
+                }
+
+                if ($field !== 'emp_num') {
+                    $ownerId = $ownerByField[$field][$value] ?? null;
+                    if ($ownerId !== null && $ownerId !== $matchedId) {
+                        $messages[] = "{$label} is already in use.";
+
+                        continue;
+                    }
+                }
+
+                if (($counts[$field][$value] ?? 0) > 1) {
                     $messages[] = "{$label} appears more than once in this file.";
+                }
+            }
+
+            if ($isUpdate && $matchedEmployee !== null) {
+                $protectedFields = [
+                    'name' => ['label' => 'Name', 'current' => $matchedEmployee->user?->name],
+                    'phone' => ['label' => 'Office mobile number', 'current' => $matchedEmployee->phone, 'identifier' => true],
+                    'email' => ['label' => 'Work email', 'current' => $matchedEmployee->user?->email, 'identifier' => true],
+                    'joining_date' => ['label' => 'Original Hire Date', 'current' => $matchedEmployee->joining_date?->format('Y-m-d')],
+                ];
+                foreach ($protectedFields as $field => $meta) {
+                    $incoming = $row[$field] ?? '';
+                    if ($incoming === '') {
+                        continue;
+                    }
+
+                    $matchesCurrent = ! empty($meta['identifier'])
+                        ? $this->identifier($field, $incoming) === $this->identifier($field, (string) ($meta['current'] ?? ''))
+                        : Str::lower(trim($incoming)) === Str::lower(trim((string) ($meta['current'] ?? '')));
+
+                    if (! $matchesCurrent) {
+                        $messages[] = "{$meta['label']} cannot be changed for an existing employee.";
+                    }
+                }
+            }
+
+            if (! $isUpdate) {
+                $roleMessage = Validator::make(
+                    ['role' => $row['role'] ?? null],
+                    ['role' => ['required', 'string', Rule::in($roleNames)]],
+                    [],
+                    ['role' => 'System Role'],
+                )->errors()->first('role');
+                if ($roleMessage !== '') {
+                    $messages[] = $roleMessage;
                 }
             }
 
@@ -315,6 +487,7 @@ class EmployeeProfileImportService
             }
 
             $data = $row;
+            $resolved = [];
             if ($messages === []) {
                 $department = $departments->get(Str::lower($row['department']));
                 if ($department === null || $department->count() !== 1) {
@@ -369,7 +542,13 @@ class EmployeeProfileImportService
                 $organisationLocations = $officeLocations->get((int) $row['organisation_id'], collect());
                 $officeLocationValue = Str::lower(trim($row['office_location'] ?? ''));
                 if ($officeLocationValue === '') {
-                    $data['office_location_id'] = $organisationLocations->first()?->id;
+                    // Leave the existing employee's office location untouched; only
+                    // default new employees to the organization's first location.
+                    if (! $isUpdate) {
+                        $firstLocation = $organisationLocations->first();
+                        $data['office_location_id'] = $firstLocation?->id;
+                        $resolved['office_location'] = $firstLocation ? $this->officeLocationLabel($firstLocation) : null;
+                    }
                 } else {
                     $matchingLocations = $organisationLocations->filter(function (OfficeLocation $location) use ($officeLocationValue): bool {
                         $locationName = (string) $location->getAttribute('office_name');
@@ -387,6 +566,7 @@ class EmployeeProfileImportService
                             : 'Office Location matches more than one location for the selected organization.';
                     } else {
                         $data['office_location_id'] = $matchingLocations->sole()->id;
+                        $resolved['office_location'] = $this->officeLocationLabel($matchingLocations->sole());
                     }
                 }
 
@@ -421,10 +601,12 @@ class EmployeeProfileImportService
                         ];
                     } else {
                         $data['home_country'] = (int) $matchingCountries->sole()->id;
+                        $resolved['home_country'] = $matchingCountries->sole()->name;
                     }
                 }
 
                 $data['organisation_id'] = (int) $row['organisation_id'];
+                $resolved['organisation'] = $organisationNamesById[$data['organisation_id']] ?? null;
             }
 
             if ($messages !== []) {
@@ -433,12 +615,88 @@ class EmployeeProfileImportService
                 continue;
             }
 
-            $data['status'] = 1;
+            if ($isUpdate && $matchedEmployee !== null) {
+                $data['__action'] = 'update';
+                $data['__employee_id'] = $matchedId;
+                $data['__changes'] = $this->buildUpdateChanges($matchedEmployee, $matchedProfile, $row, $data, $resolved, $countryNameById);
+                unset($data['name'], $data['phone'], $data['email'], $data['joining_date'], $data['role'], $data['status']);
+            } else {
+                $data['status'] = 1;
+                $data['__action'] = 'create';
+                $data['__employee_id'] = null;
+                $data['__changes'] = [];
+            }
+
             $valid[$line] = $data;
             array_push($warnings, ...$rowWarnings);
         }
 
         return [$valid, $errors, $warnings];
+    }
+
+    /**
+     * @param  array<string, string>  $row
+     * @param  array<string, mixed>  $data
+     * @param  array<string, string|null>  $resolved
+     * @param  Collection<int|string, string>  $countryNameById
+     * @return array<string, array{old: mixed, new: mixed}>
+     */
+    private function buildUpdateChanges(
+        Employee $matched,
+        ?EmployeeProfile $profile,
+        array $row,
+        array $data,
+        array $resolved,
+        Collection $countryNameById,
+    ): array {
+        $changes = [];
+
+        $employeeFields = [
+            'department_id' => ['old' => $matched->department?->name, 'new' => $row['department'] ?? null],
+            'designation' => ['old' => $matched->designation, 'new' => array_key_exists('designation', $data) ? $data['designation'] : null],
+            'employment_status' => ['old' => $matched->employment_status, 'new' => $data['employment_status'] ?? null],
+            'division' => ['old' => $matched->division, 'new' => array_key_exists('division', $data) ? $data['division'] : null],
+            'organisation_id' => ['old' => $matched->organisation?->org_name, 'new' => $resolved['organisation'] ?? null],
+            'office_location_id' => [
+                'old' => $matched->officeLocation ? $this->officeLocationLabel($matched->officeLocation) : null,
+                'new' => $resolved['office_location'] ?? null,
+            ],
+        ];
+
+        foreach ($employeeFields as $field => $pair) {
+            if ($pair['new'] === null || $pair['new'] === '') {
+                continue;
+            }
+
+            if ((string) ($pair['old'] ?? '') !== (string) $pair['new']) {
+                $changes[self::UPDATE_FIELD_LABELS[$field] ?? Str::headline($field)] = $pair;
+            }
+        }
+
+        foreach (ImportEmployeeUpdate::PROFILE_FIELDS as $field) {
+            if (! array_key_exists($field, $data)) {
+                continue;
+            }
+
+            $new = $field === 'home_country' ? ($resolved['home_country'] ?? null) : $data[$field];
+            $old = $field === 'home_country'
+                ? ($profile?->home_country !== null ? $countryNameById->get($profile->home_country) : null)
+                : $profile?->{$field};
+
+            if ((string) ($old ?? '') !== (string) ($new ?? '')) {
+                $changes[self::UPDATE_FIELD_LABELS[$field] ?? Str::headline($field)] = ['old' => $old, 'new' => $new];
+            }
+        }
+
+        return $changes;
+    }
+
+    private function officeLocationLabel(OfficeLocation $location): string
+    {
+        $name = (string) $location->getAttribute('office_name');
+        $city = (string) $location->getAttribute('city');
+
+        return $city === '' ? $name : "{$name} ({$city})";
     }
 
     private function identifier(string $field, string $value): string

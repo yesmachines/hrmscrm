@@ -6,6 +6,7 @@ import {
     confirm,
     discard,
     errors as downloadErrors,
+    logs,
     store,
     template,
 } from '@/actions/App/Http/Controllers/Employees/EmployeeProfileImportController';
@@ -23,10 +24,18 @@ import {
 } from '@/components/ui/select';
 import { dashboard } from '@/routes';
 
+type Change = { old: unknown; new: unknown };
+
 type Preview = {
     token: string;
     organisationId: number;
-    valid: { row: number; number: string; name: string }[];
+    valid: {
+        row: number;
+        number: string;
+        name: string;
+        action: 'create' | 'update';
+        changes: Record<string, Change>;
+    }[];
     errors: { row: number; number: string; message: string }[];
     warnings: {
         row: number;
@@ -43,20 +52,15 @@ type RoleOption = {
 
 const columnValidations = [
     {
-        field: 'ID Card No',
-        requirement: 'Optional',
-        validation: 'Text, up to 255 characters; must be unique if provided.',
-    },
-    {
-        field: 'Employee Number',
+        field: 'Employee Reference Number',
         requirement: 'Required',
         validation:
             'Text, up to 255 characters; must be unique. Keep leading zeros.',
     },
     {
         field: 'Original Hire Date',
-        requirement: 'Optional',
-        validation: 'Date in DD/MM/YYYY format.',
+        requirement: 'Required',
+        validation: 'Date in DD/MM/YYYY format; used to generate the employee code.',
     },
     {
         field: 'Name',
@@ -244,6 +248,14 @@ const allowedValues = [
     { field: 'Under Visa/Work Permit', values: 'Visa, Work Permit' },
 ] as const;
 
+function formatChangeValue(value: unknown): string {
+    if (value === null || value === undefined || value === '') {
+        return '—';
+    }
+
+    return String(value);
+}
+
 export default function EmployeeProfileImport({
     preview,
     previewExpired,
@@ -274,7 +286,7 @@ export default function EmployeeProfileImport({
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-6 md:p-8">
                 <Heading
                     title="Import employee profiles"
-                    description="Add new employees from a spreadsheet. Existing employees are not changed."
+                    description="Add new employees from a spreadsheet, or update allowed fields on existing employees by employee number."
                 />
 
                 <section className="space-y-4 rounded-xl border border-border p-6">
@@ -285,13 +297,22 @@ export default function EmployeeProfileImport({
                             for each employee.
                         </li>
                         <li>
+                            If a row&apos;s employee number already exists, it
+                            updates that employee&apos;s department,
+                            designation, employment status, division,
+                            organization, office location, and personal profile
+                            details. Name, work email, office mobile number,
+                            original hire date, and the System Role are never
+                            changed for an existing employee.
+                        </li>
+                        <li>
                             Enter the name, department, designation and office
                             mobile number. Include the country code, for example
                             +971501234567. Work email is optional.
                         </li>
                         <li>
-                            Imported employees are always Active. Employment
-                            Status defaults to Full Time when blank.
+                            New employees are always Active. Employment Status
+                            defaults to Full Time when blank.
                         </li>
                         <li>
                             Upload the completed Excel template or save your own
@@ -316,8 +337,12 @@ export default function EmployeeProfileImport({
                                 CSV template (.csv)
                             </a>
                         </Button>
+                        <Button variant="outline" asChild>
+                            <Link href={logs.url()}>View import history</Link>
+                        </Button>
                     </div>
                 </section>
+
 
                 {previewExpired && (
                     <p role="status" className="text-sm text-muted-foreground">
@@ -475,13 +500,56 @@ export default function EmployeeProfileImport({
                                         </tr>
                                     ))}
                                     {preview.valid.map((row) => (
-                                        <tr key={row.row} className="border-t">
+                                        <tr key={row.row} className="border-t align-top">
                                             <td className="p-2">{row.row}</td>
                                             <td className="p-2">
                                                 {row.number}
                                             </td>
                                             <td className="p-2">
-                                                Ready: {row.name}
+                                                <span
+                                                    className={`mr-2 inline-block rounded px-1.5 py-0.5 text-xs font-medium ${
+                                                        row.action === 'update'
+                                                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200'
+                                                            : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200'
+                                                    }`}
+                                                >
+                                                    {row.action === 'update'
+                                                        ? 'Update'
+                                                        : 'Create'}
+                                                </span>
+                                                {row.name}
+                                                {row.action === 'update' && (
+                                                    Object.keys(row.changes)
+                                                        .length === 0 ? (
+                                                        <p className="mt-1 text-xs text-muted-foreground">
+                                                            No changes detected; this employee will be left as is.
+                                                        </p>
+                                                    ) : (
+                                                        <details className="mt-1">
+                                                            <summary className="cursor-pointer text-xs text-primary">
+                                                                {Object.keys(row.changes).length} field(s) will change
+                                                            </summary>
+                                                            <table className="mt-2 w-full text-left text-xs">
+                                                                <thead>
+                                                                    <tr className="text-muted-foreground">
+                                                                        <th className="pr-2">Field</th>
+                                                                        <th className="pr-2">Current</th>
+                                                                        <th>New</th>
+                                                                    </tr>
+                                                                </thead>
+                                                                <tbody>
+                                                                    {Object.entries(row.changes).map(([field, change]) => (
+                                                                        <tr key={field}>
+                                                                            <td className="pr-2 font-medium">{field}</td>
+                                                                            <td className="pr-2">{formatChangeValue(change.old)}</td>
+                                                                            <td>{formatChangeValue(change.new)}</td>
+                                                                        </tr>
+                                                                    ))}
+                                                                </tbody>
+                                                            </table>
+                                                        </details>
+                                                    )
+                                                )}
                                             </td>
                                         </tr>
                                     ))}
