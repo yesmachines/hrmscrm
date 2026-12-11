@@ -50,6 +50,68 @@ class RewardController extends Controller
                 'approvalStatuses.doneByUser:id,name',
             ]);
 
+        $this->applyFilters($query, $request);
+
+        $rewards = $query->orderByDesc('id')
+            ->paginate(15)
+            ->withQueryString()
+            ->through(fn (Reward $reward): array => array_replace(
+                $reward->toArray(),
+                ['submitted_date' => $reward->submitted_date?->toDateString()],
+            ));
+
+        $categories = RewardCategory::query()
+            ->active()
+            ->orderBy('reward_name')
+            ->get(['id', 'reward_name', 'short_code']);
+
+        $employees = Employee::query()
+            ->with('user:id,name')
+            ->where('status', 1)
+            ->orderBy('emp_num')
+            ->get(['id', 'user_id', 'emp_num', 'designation']);
+
+        $isHrOrFinance = $request->user() ? SalesCrmRoles::userHasAnyRole((int) $request->user()->id, ['hr', 'admin', 'finance']) : false;
+
+        return Inertia::render('rewards/index', [
+            'summary' => $summary,
+            'rewards' => $rewards,
+            'categories' => $categories,
+            'employees' => $employees,
+            'filters' => $request->only(['status', 'category_id', 'date_filter', 'search']),
+            'isHrOrFinance' => $isHrOrFinance,
+        ]);
+    }
+
+    /**
+     * Export rewards (respecting the active list filters) as an Excel sheet.
+     */
+    public function export(Request $request, RewardBulkImportService $importService): HttpResponse
+    {
+        $query = Reward::query()
+            ->with([
+                'category:id,reward_name,short_code',
+                'employee:id,user_id,emp_num,designation',
+                'employee.user:id,name',
+            ]);
+
+        $this->applyFilters($query, $request);
+
+        $xml = $importService->generateExportExcel($query->orderByDesc('id')->get());
+
+        return response($xml, 200, [
+            'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="rewards_export_'.now()->format('Ymd_His').'.xls"',
+        ]);
+    }
+
+    /**
+     * Apply status, category, search and date filters from the request.
+     *
+     * @param  Builder<Reward>  $query
+     */
+    private function applyFilters(Builder $query, Request $request): void
+    {
         // Filter by Status Tab
         if ($request->filled('status') && $request->input('status') !== 'all') {
             $query->where('status', $request->input('status'));
@@ -98,36 +160,6 @@ class RewardController extends Controller
                 }
             }
         }
-
-        $rewards = $query->orderByDesc('id')
-            ->paginate(15)
-            ->withQueryString()
-            ->through(fn (Reward $reward): array => array_replace(
-                $reward->toArray(),
-                ['submitted_date' => $reward->submitted_date?->toDateString()],
-            ));
-
-        $categories = RewardCategory::query()
-            ->active()
-            ->orderBy('reward_name')
-            ->get(['id', 'reward_name', 'short_code']);
-
-        $employees = Employee::query()
-            ->with('user:id,name')
-            ->where('status', 1)
-            ->orderBy('emp_num')
-            ->get(['id', 'user_id', 'emp_num', 'designation']);
-
-        $isHrOrFinance = $request->user() ? SalesCrmRoles::userHasAnyRole((int) $request->user()->id, ['hr', 'admin', 'finance']) : false;
-
-        return Inertia::render('rewards/index', [
-            'summary' => $summary,
-            'rewards' => $rewards,
-            'categories' => $categories,
-            'employees' => $employees,
-            'filters' => $request->only(['status', 'category_id', 'date_filter', 'search']),
-            'isHrOrFinance' => $isHrOrFinance,
-        ]);
     }
 
     /**
@@ -318,11 +350,14 @@ class RewardController extends Controller
         $user = $request->user();
 
         $request->validate([
-            'file' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
+            'file' => ['required', 'file', 'extensions:csv,txt,xls,xml', 'max:5120'],
         ]);
 
         try {
-            $result = $importService->importCsv($request->file('file'), $user);
+            $file = $request->file('file');
+            $result = in_array(strtolower($file->getClientOriginalExtension()), ['xls', 'xml'], true)
+                ? $importService->importExcel($file, $user)
+                : $importService->importCsv($file, $user);
 
             if ($result['failed_count'] > 0) {
                 $errorMsg = "Imported {$result['imported_count']} records, but {$result['failed_count']} failed. First error: ".($result['errors'][0]['error'] ?? 'Unknown error');

@@ -1,0 +1,2 @@
+employee_identifier,category,amount,currency,award_date,status,description,comments
+1001,Employee of the Month,100.00,AED,2026-12-11,pending,Sample reward for upload testing,Test import

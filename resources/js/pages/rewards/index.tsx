@@ -400,6 +400,24 @@ export default function RewardsIndex({
                                     </DropdownMenuItem>
                                     <DropdownMenuSeparator />
                                     <DropdownMenuLabel className="text-xs text-muted-foreground font-normal">
+                                        Export
+                                    </DropdownMenuLabel>
+                                    <DropdownMenuItem asChild>
+                                        <a
+                                            href={`/rewards/export?${new URLSearchParams({
+                                                status: statusFilter,
+                                                category_id: categoryFilter,
+                                                date_filter: dateFilter,
+                                                search: searchTerm,
+                                            }).toString()}`}
+                                            className="gap-2 cursor-pointer flex items-center"
+                                        >
+                                            <FileSpreadsheet className="size-4 text-emerald-600" />
+                                            <span>Export Rewards (.xls)</span>
+                                        </a>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuLabel className="text-xs text-muted-foreground font-normal">
                                         Download Formats
                                     </DropdownMenuLabel>
                                     <DropdownMenuItem asChild>
@@ -410,16 +428,6 @@ export default function RewardsIndex({
                                         >
                                             <FileSpreadsheet className="size-4 text-emerald-600" />
                                             <span>Sample Excel (.xls)</span>
-                                        </a>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem asChild>
-                                        <a
-                                            href="/rewards/template?format=csv"
-                                            download="rewards_bulk_import_template.csv"
-                                            className="gap-2 cursor-pointer flex items-center"
-                                        >
-                                            <Download className="size-4 text-muted-foreground" />
-                                            <span>Sample CSV (.csv)</span>
                                         </a>
                                     </DropdownMenuItem>
                                 </DropdownMenuContent>
@@ -1292,20 +1300,20 @@ export default function RewardsIndex({
                             Bulk Import Employee Rewards
                         </DialogTitle>
                         <DialogDescription>
-                            Upload a completed CSV file to import multiple rewards in bulk. You can download the pre-formatted template with guidelines.
+                            Upload a completed Excel XML spreadsheet to import rewards.
                         </DialogDescription>
                     </DialogHeader>
 
                     <form onSubmit={handleBulkImport} className="space-y-4 pt-2">
                         <div className="rounded-lg border border-dashed border-border p-4 bg-muted/20 text-center">
                             <UploadCloud className="mx-auto size-8 text-muted-foreground/70 mb-2" />
-                            <p className="text-sm font-medium">Select CSV Spreadsheet</p>
+                            <p className="text-sm font-medium">Select Excel Spreadsheet</p>
                             <p className="text-xs text-muted-foreground mt-0.5 mb-3">
-                                Maximum file size: 5MB (.csv, .txt)
+                                Maximum file size: 5MB (.xls, .xml)
                             </p>
                             <Input
                                 type="file"
-                                accept=".csv,text/csv"
+                                accept=".xls,.xml"
                                 required
                                 onChange={(e) => setImportFile(e.target.files?.[0] || null)}
                                 className="cursor-pointer"
@@ -1317,10 +1325,11 @@ export default function RewardsIndex({
                                 <Download className="size-3.5 text-primary" />
                                 Instructions & Columns:
                             </p>
-                            <p>• <strong>employee_identifier</strong>: Employee Code (e.g. EMP001) or work email.</p>
-                            <p>• <strong>category</strong>: Name of the reward category (e.g. Employee of the Month).</p>
-                            <p>• <strong>amount</strong> & <strong>currency</strong>: Reward amount (e.g. 1500) and currency (AED).</p>
-                            <p>• <strong>status</strong>: pending, approved, or paid (defaults to approved).</p>
+                            <p>• <strong>EMP ID</strong>: Numeric employee database ID.</p>
+                            <p>• <strong>MONTH</strong>: Use YYYY-MM. Currency defaults to AED.</p>
+                            <p>• <strong>STATUS</strong>: pending, approved, or paid (defaults to pending).</p>
+                            <p>• Leave pending dues and deduction columns empty; rewards do not support these fields.</p>
+                            <p>• Save as XML Spreadsheet 2003. Binary Excel and .xlsx files are not supported.</p>
                             <div className="pt-2 flex flex-wrap items-center gap-3">
                                 <a
                                     href="/rewards/template?format=excel"
@@ -1329,15 +1338,6 @@ export default function RewardsIndex({
                                 >
                                     <FileSpreadsheet className="size-3.5" />
                                     Download Sample Excel (.xls) &rarr;
-                                </a>
-                                <span className="text-muted-foreground/40">•</span>
-                                <a
-                                    href="/rewards/template?format=csv"
-                                    download="rewards_bulk_import_template.csv"
-                                    className="text-primary hover:underline font-medium inline-flex items-center gap-1"
-                                >
-                                    <Download className="size-3.5" />
-                                    Download CSV &rarr;
                                 </a>
                             </div>
                         </div>
