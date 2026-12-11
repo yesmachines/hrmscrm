@@ -17,7 +17,6 @@ trait EmployeeValidationRules
     protected function prepareEmployeeInput(): void
     {
         $nullable = [
-            'employee_code',
             'phone',
             'designation_id',
             'employment_status',
@@ -82,12 +81,9 @@ trait EmployeeValidationRules
     {
         $emailUnique = Rule::unique(User::class, 'email');
         $empNumUnique = Rule::unique(Employee::class, 'emp_num');
-        $empCodeUnique = Rule::unique(Employee::class, 'employee_code');
-
         if ($employee !== null) {
             $emailUnique->ignore($employee->user_id);
             $empNumUnique->ignore($employee->id);
-            $empCodeUnique->ignore($employee->id);
         }
 
         $passwordRules = $isCreate
@@ -103,14 +99,17 @@ trait EmployeeValidationRules
             'password' => $passwordRules,
             'roles' => [$isCreate ? 'required' : 'nullable', 'string', 'max:255', $roleExists],
             'emp_num' => ['required', 'string', 'max:255', $empNumUnique],
-            'employee_code' => ['nullable', 'string', 'max:255', $empCodeUnique],
             'phone' => ['nullable', 'string', 'min:7', 'max:20', 'regex:/^\\+?[0-9]+$/'],
             'designation' => ['required', 'string', 'max:255'],
             'designation_id' => ['nullable', 'integer'],
             'employment_status' => ['nullable', 'string', Rule::in(['fulltime', 'parttime', 'contract', 'intern'])],
-            'organisation_id' => ['nullable', 'integer', Rule::exists(Organisation::class, 'id')],
+            'organisation_id' => [
+                $isCreate ? 'required' : 'nullable',
+                'integer',
+                Rule::exists(Organisation::class, 'id'),
+            ],
             'office_location_id' => ['nullable', 'integer', Rule::exists(OfficeLocation::class, 'id')],
-            'joining_date' => ['nullable', 'date'],
+            'joining_date' => [$isCreate ? 'required' : 'nullable', 'date'],
             'resignation_date' => $isCreate
                 ? ['prohibited']
                 : ['nullable', 'date', 'after_or_equal:joining_date'],
@@ -141,7 +140,6 @@ trait EmployeeValidationRules
         $crmEmployee = array_intersect_key($validated, array_flip([
             'organisation_id',
             'emp_num',
-            'employee_code',
             'phone',
             'designation',
             'designation_id',

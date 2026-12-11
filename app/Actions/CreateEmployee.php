@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Models\EmployeeProfile;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User;
+use App\Services\EmployeeCodeGenerator;
 use App\Support\SalesCrmRoles;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -12,6 +13,8 @@ use Throwable;
 
 class CreateEmployee
 {
+    public function __construct(private EmployeeCodeGenerator $employeeCodeGenerator) {}
+
     /**
      * Create an employee the same way Sales CRM does (cm_users + cm_employees),
      * then populate HRMS employee_profiles linked by employee_id.
@@ -55,7 +58,7 @@ class CreateEmployee
                 'status' => (int) ($crmEmployee['status'] ?? 1),
                 'image_url' => $crmEmployee['image_url'] ?? null,
                 'organisation_id' => $crmEmployee['organisation_id'] ?? null,
-                'employee_code' => $crmEmployee['employee_code'] ?? null,
+                'employee_code' => null,
                 'designation_id' => $crmEmployee['designation_id'] ?? null,
                 'employment_status' => $crmEmployee['employment_status'] ?? null,
                 'office_location_id' => $crmEmployee['office_location_id'] ?? null,
@@ -64,6 +67,12 @@ class CreateEmployee
                 'has_report' => (bool) ($crmEmployee['has_report'] ?? true),
                 'department_id' => $crmEmployee['department_id'] ?? null,
             ]);
+
+            $employeeCode = $this->employeeCodeGenerator->generate($employee);
+            if ($employeeCode === null) {
+                throw new \LogicException('A joining date and organisation with a valid short name are required to generate an employee code.');
+            }
+            $employee->update(['employee_code' => $employeeCode]);
 
             EmployeeProfile::query()->create([
                 'employee_id' => $employee->id,
