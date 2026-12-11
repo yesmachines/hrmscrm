@@ -37,6 +37,10 @@ type Preview = {
     }[];
 };
 
+type RoleOption = {
+    name: string;
+};
+
 const columnValidations = [
     {
         field: 'ID Card No',
@@ -87,7 +91,8 @@ const columnValidations = [
     {
         field: 'Employment Status',
         requirement: 'Optional',
-        validation: 'Use one of the values listed below.',
+        validation:
+            'Full Time, Part Time, Contract, or Intern; blank defaults to Full Time.',
     },
     {
         field: 'Marital Status',
@@ -193,13 +198,43 @@ const columnValidations = [
         validation:
             'Valid email address, up to 255 characters; must be unique if provided.',
     },
+    {
+        field: 'Division',
+        requirement: 'Optional',
+        validation:
+            'Match an active division by name or code; unmatched values are left blank.',
+    },
+    {
+        field: 'Office Location',
+        requirement: 'Optional',
+        validation:
+            'Match an active location for the selected organization. If blank, the first available location is used.',
+    },
+    {
+        field: 'Religion',
+        requirement: 'Optional',
+        validation:
+            'Match one of the configured religion options; unmatched values are left blank.',
+    },
+    {
+        field: 'Home Country',
+        requirement: 'Optional',
+        validation:
+            'Match an active country name; unmatched values are left blank.',
+    },
+    {
+        field: 'System Role',
+        requirement: 'Optional',
+        validation:
+            'Must match one of the employee roles listed below; blank defaults to stores.',
+    },
 ] as const;
 
 const allowedValues = [
     { field: 'Gender', values: 'Male, Female, M, F' },
     {
         field: 'Employment Status',
-        values: 'Full Time, Part Time, Contract, Intern, Active, Inactive',
+        values: 'Full Time, Part Time, Contract, Intern (blank defaults to Full Time)',
     },
     { field: 'Marital Status', values: 'Single, Married, Divorced, Widowed' },
     {
@@ -213,15 +248,24 @@ export default function EmployeeProfileImport({
     preview,
     previewExpired,
     organisations,
+    roles,
 }: {
     preview: Preview | null;
     previewExpired: boolean;
     organisations: { id: number; name: string }[];
+    roles: RoleOption[];
 }) {
     const [organisationId, setOrganisationId] = useState(
         preview?.organisationId.toString() ?? '',
     );
     const [showValidationOptions, setShowValidationOptions] = useState(false);
+    const validationAllowedValues = [
+        ...allowedValues,
+        {
+            field: 'System Role',
+            values: roles.map((role) => role.name).join(', '),
+        },
+    ];
 
     return (
         <>
@@ -244,6 +288,10 @@ export default function EmployeeProfileImport({
                             Enter the name, department, designation and office
                             mobile number. Include the country code, for example
                             +971501234567. Work email is optional.
+                        </li>
+                        <li>
+                            Imported employees are always Active. Employment
+                            Status defaults to Full Time when blank.
                         </li>
                         <li>
                             Upload the completed Excel template or save your own
@@ -616,7 +664,7 @@ export default function EmployeeProfileImport({
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {allowedValues.map((item) => (
+                                        {validationAllowedValues.map((item) => (
                                             <tr
                                                 key={item.field}
                                                 className="border-b"

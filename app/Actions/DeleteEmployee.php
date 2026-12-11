@@ -38,12 +38,11 @@ class DeleteEmployee
             $userId = $employee->user_id;
 
             $employee->delete();
+            $user?->delete();
 
             if ($userId) {
                 SalesCrmRoles::revokeAllRoles((int) $userId);
             }
-
-            $user?->delete();
 
             $sales->commit();
             $hrms->commit();

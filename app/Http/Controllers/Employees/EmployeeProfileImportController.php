@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Organisation;
 use App\Models\SalesCrm\User;
 use App\Services\EmployeeProfileImportService;
+use App\Support\SalesCrmRoles;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,6 +36,7 @@ class EmployeeProfileImportController extends Controller
                     'name' => $organisation->getAttribute('org_name'),
                 ])
                 ->values(),
+            'roles' => SalesCrmRoles::employeeRoleOptions(),
             'preview' => $preview === null ? null : [
                 'token' => $token,
                 'organisationId' => $preview['organisation_id'],

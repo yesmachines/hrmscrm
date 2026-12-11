@@ -1,9 +1,7 @@
-import type { FormEvent, ReactNode } from 'react';
-import { useState } from 'react';
 import { Head, Link, router, setLayoutProps } from '@inertiajs/react';
-import { UserCheck, Users, Trash2, PlusCircle, Building2 } from 'lucide-react';
+import { UserCheck, Users, Trash2, PlusCircle } from 'lucide-react';
+import type { FormEvent, ReactNode } from 'react';
 import EmployeeController from '@/actions/App/Http/Controllers/Employees/EmployeeController';
-import DeleteConfirmDialog from '@/components/delete-confirm-dialog';
 import EmployeeCombobox from '@/components/employee-combobox';
 import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
@@ -86,13 +84,7 @@ type AvailableManager = {
     designation: string;
 };
 
-function Detail({
-    label,
-    value,
-}: {
-    label: string;
-    value: ReactNode;
-}) {
+function Detail({ label, value }: { label: string; value: ReactNode }) {
     let display: ReactNode = '—';
 
     if (typeof value === 'boolean') {
@@ -111,17 +103,13 @@ function Detail({
     );
 }
 
-function Section({
-    title,
-    children,
-}: {
-    title: string;
-    children: ReactNode;
-}) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
     return (
         <section className="space-y-4 rounded-2xl border border-border bg-white p-5 shadow-sm">
             <h3 className="text-sm font-semibold tracking-tight">{title}</h3>
-            <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{children}</dl>
+            <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {children}
+            </dl>
         </section>
     );
 }
@@ -157,7 +145,7 @@ export default function EmployeesShow({
         <>
             <Head title={name} />
 
-            <div className="mx-auto flex w-full max-w-full 2xl:max-w-[1600px] flex-1 flex-col gap-6 p-6 md:p-8">
+            <div className="mx-auto flex w-full max-w-full flex-1 flex-col gap-6 p-6 md:p-8 2xl:max-w-[1600px]">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="flex items-center gap-4">
                         {employee.image_url ? (
@@ -182,23 +170,29 @@ export default function EmployeesShow({
                                 Edit
                             </Link>
                         </Button>
-                        <DeleteConfirmDialog
-                            form={EmployeeController.destroy.form(employee.id)}
-                            title="Delete employee?"
-                            description={`This will permanently delete ${name}. This cannot be undone.`}
-                            confirmLabel="Delete employee"
-                        />
                     </div>
                 </div>
 
                 <Section title="Employee">
                     <Detail label="Work email" value={employee.email} />
-                    <Detail label="Employee reference number" value={employee.emp_num} />
-                    <Detail label="Employee code" value={employee.employee_code}/>
+                    <Detail
+                        label="Employee reference number"
+                        value={employee.emp_num}
+                    />
+                    <Detail
+                        label="Employee code"
+                        value={employee.employee_code}
+                    />
                     <Detail label="ACL / Role" value={employee.roles} />
-                    <Detail label="Department" value={employee.department?.name} />
+                    <Detail
+                        label="Department"
+                        value={employee.department?.name}
+                    />
                     <Detail label="Designation" value={employee.designation} />
-                    <Detail label="Division" value={employee.division_name ?? employee.division} />
+                    <Detail
+                        label="Division"
+                        value={employee.division_name ?? employee.division}
+                    />
                     <Detail label="Phone" value={employee.phone} />
                     <Detail
                         label="Employment status"
@@ -212,7 +206,10 @@ export default function EmployeesShow({
                         label="Office location"
                         value={employee.office_location?.name}
                     />
-                    <Detail label="Joining date" value={formatDate(employee.joining_date)} />
+                    <Detail
+                        label="Joining date"
+                        value={formatDate(employee.joining_date)}
+                    />
                     <Detail
                         label="Resignation date"
                         value={employee.resignation_date}
@@ -224,11 +221,30 @@ export default function EmployeesShow({
                 </Section>
 
                 <Section title="Personal profile">
-                    <Detail label="Gender" value={profile?.gender === 'M' ? 'Male' : profile?.gender === 'F' ? 'Female' : profile?.gender} />
-                    <Detail label="Date of birth" value={formatDate(profile?.dob_personal)} />
+                    <Detail
+                        label="Gender"
+                        value={
+                            profile?.gender === 'M'
+                                ? 'Male'
+                                : profile?.gender === 'F'
+                                  ? 'Female'
+                                  : profile?.gender
+                        }
+                    />
+                    <Detail
+                        label="Date of birth"
+                        value={formatDate(profile?.dob_personal)}
+                    />
                     <Detail
                         label="Marital status"
-                        value={profile?.marital_status ? profile.marital_status.charAt(0).toUpperCase() + profile.marital_status.slice(1) : null}
+                        value={
+                            profile?.marital_status
+                                ? profile.marital_status
+                                      .charAt(0)
+                                      .toUpperCase() +
+                                  profile.marital_status.slice(1)
+                                : null
+                        }
                     />
                     <Detail label="Nationality" value={profile?.nationality} />
                     <Detail label="Religion" value={profile?.religion} />
@@ -256,7 +272,10 @@ export default function EmployeesShow({
                         label="Personal mobile"
                         value={profile?.personal_mobile}
                     />
-                    <Detail label="Address (UAE)" value={profile?.address_uae} />
+                    <Detail
+                        label="Address (UAE)"
+                        value={profile?.address_uae}
+                    />
                     <Detail
                         label="Emergency contact"
                         value={profile?.emergency_contact_name}
@@ -274,12 +293,11 @@ export default function EmployeesShow({
                 <Section title="Home country">
                     <Detail
                         label="Home country"
-                        value={profile?.home_country_name ?? profile?.home_country}
+                        value={
+                            profile?.home_country_name ?? profile?.home_country
+                        }
                     />
-                    <Detail
-                        label="Home mobile"
-                        value={profile?.home_mobile}
-                    />
+                    <Detail label="Home mobile" value={profile?.home_mobile} />
                     <Detail
                         label="Home address"
                         value={profile?.address_home}
@@ -301,19 +319,30 @@ export default function EmployeesShow({
                 <Section title="Visa & education">
                     <Detail
                         label="Visa type"
-                        value={profile?.visa_type ? (profile.visa_type === 'workpermit' ? 'Work permit' : profile.visa_type.charAt(0).toUpperCase() + profile.visa_type.slice(1)) : null}
+                        value={
+                            profile?.visa_type
+                                ? profile.visa_type === 'workpermit'
+                                    ? 'Work permit'
+                                    : profile.visa_type
+                                          .charAt(0)
+                                          .toUpperCase() +
+                                      profile.visa_type.slice(1)
+                                : null
+                        }
                     />
-                    <Detail
-                        label="Visa from"
-                        value={profile?.visa_from}
-                    />
+                    <Detail label="Visa from" value={profile?.visa_from} />
                     <Detail
                         label="Passport DOB"
                         value={formatDate(profile?.dob_passport)}
                     />
                     <Detail
                         label="Total experience"
-                        value={profile?.total_experience !== null && profile?.total_experience !== undefined ? `${profile.total_experience} years` : null}
+                        value={
+                            profile?.total_experience !== null &&
+                            profile?.total_experience !== undefined
+                                ? `${profile.total_experience} years`
+                                : null
+                        }
                     />
                     <Detail
                         label="Highest education"
@@ -323,27 +352,29 @@ export default function EmployeesShow({
 
                 {/* Reporting Hierarchy & Departments Section */}
                 <section className="space-y-6 rounded-2xl border border-border bg-white p-6 shadow-sm">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-border/70 pb-4">
+                    <div className="flex flex-col gap-3 border-b border-border/70 pb-4 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                            <h3 className="text-base font-semibold tracking-tight text-foreground flex items-center gap-2">
+                            <h3 className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground">
                                 <UserCheck className="h-5 w-5 text-primary" />
                                 Reporting Hierarchy & Departments
                             </h3>
                             <p className="text-xs text-muted-foreground">
-                                Manage reporting managers and their assigned departments for {name}
+                                Manage reporting managers and their assigned
+                                departments for {name}
                             </p>
                         </div>
                     </div>
 
                     {/* Reporting Managers (Top Level) */}
                     <div className="space-y-3">
-                        <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                        <h4 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
                             Reporting Managers (Top Level)
                         </h4>
 
                         {reportingManagers.length === 0 ? (
                             <div className="rounded-xl border border-dashed border-border/80 p-4 text-center text-xs text-muted-foreground">
-                                No reporting manager assigned yet. Use the form below to assign a manager and department.
+                                No reporting manager assigned yet. Use the form
+                                below to assign a manager and department.
                             </div>
                         ) : (
                             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -363,30 +394,38 @@ export default function EmployeesShow({
                                                 <button
                                                     type="button"
                                                     onClick={() => {
-                                                        if (confirm(`Remove ${mgr.name} as reporting manager?`)) {
+                                                        if (
+                                                            confirm(
+                                                                `Remove ${mgr.name} as reporting manager?`,
+                                                            )
+                                                        ) {
                                                             router.delete(
                                                                 `/employees/${employee.id}/managers/${mgr.id}`,
-                                                                { preserveScroll: true },
+                                                                {
+                                                                    preserveScroll: true,
+                                                                },
                                                             );
                                                         }
                                                     }}
-                                                    className="text-muted-foreground hover:text-destructive p-1 rounded transition-colors"
+                                                    className="rounded p-1 text-muted-foreground transition-colors hover:text-destructive"
                                                     title="Remove manager"
                                                 >
                                                     <Trash2 className="h-4 w-4" />
                                                 </button>
                                             </div>
                                             <p className="text-xs text-muted-foreground">
-                                                {mgr.designation} (Emp #{mgr.emp_num})
+                                                {mgr.designation} (Emp #
+                                                {mgr.emp_num})
                                             </p>
                                         </div>
 
-                                        <div className="pt-2 border-t border-border/60 flex items-center justify-between">
-                                            <span className="text-xs text-muted-foreground font-medium">
+                                        <div className="flex items-center justify-between border-t border-border/60 pt-2">
+                                            <span className="text-xs font-medium text-muted-foreground">
                                                 Department:
                                             </span>
                                             <span className="inline-flex items-center rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                                                {mgr.department?.name ?? 'Sales / Division'}
+                                                {mgr.department?.name ??
+                                                    'Sales / Division'}
                                             </span>
                                         </div>
                                     </div>
@@ -397,9 +436,10 @@ export default function EmployeesShow({
 
                     {/* Direct Subordinates (Low Level) */}
                     <div className="space-y-3 pt-2">
-                        <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                        <h4 className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
                             <Users className="h-4 w-4" />
-                            Direct Subordinates (Team Members) ({reportingSubordinates.length})
+                            Direct Subordinates (Team Members) (
+                            {reportingSubordinates.length})
                         </h4>
 
                         {reportingSubordinates.length === 0 ? (
@@ -421,13 +461,17 @@ export default function EmployeesShow({
                                                 {sub.name}
                                             </Link>
                                             <p className="text-xs text-muted-foreground">
-                                                {sub.designation} (Emp #{sub.emp_num})
+                                                {sub.designation} (Emp #
+                                                {sub.emp_num})
                                             </p>
                                         </div>
-                                        <div className="pt-2 border-t border-border/60 flex items-center justify-between">
-                                            <span className="text-xs text-muted-foreground">Department</span>
+                                        <div className="flex items-center justify-between border-t border-border/60 pt-2">
+                                            <span className="text-xs text-muted-foreground">
+                                                Department
+                                            </span>
                                             <span className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
-                                                {sub.department?.name ?? 'Sales / Division'}
+                                                {sub.department?.name ??
+                                                    'Sales / Division'}
                                             </span>
                                         </div>
                                     </div>
@@ -438,10 +482,10 @@ export default function EmployeesShow({
 
                     {/* Assign Manager Form */}
                     {availableManagers.length > 0 && (
-                        <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 sm:p-5 mt-4 space-y-3">
+                        <div className="mt-4 space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4 sm:p-5">
                             <div className="flex items-center gap-2">
                                 <PlusCircle className="h-4 w-4 text-primary" />
-                                <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider">
+                                <h4 className="text-xs font-semibold tracking-wider text-foreground uppercase">
                                     Assign Reporting Manager & Department
                                 </h4>
                             </div>
@@ -453,22 +497,38 @@ export default function EmployeesShow({
                                     router.post(
                                         `/employees/${employee.id}/managers`,
                                         {
-                                            manager_id: Number(fd.get('manager_id')),
-                                            department_id: fd.get('department_id') ? Number(fd.get('department_id')) : null,
+                                            manager_id: Number(
+                                                fd.get('manager_id'),
+                                            ),
+                                            department_id: fd.get(
+                                                'department_id',
+                                            )
+                                                ? Number(
+                                                      fd.get('department_id'),
+                                                  )
+                                                : null,
                                         },
                                         { preserveScroll: true },
                                     );
                                 }}
-                                className="grid gap-3 sm:grid-cols-3 items-end"
+                                className="grid items-end gap-3 sm:grid-cols-3"
                             >
                                 <div className="space-y-1">
                                     <label className="text-xs font-medium text-foreground">
-                                        Select Manager <span className="text-destructive">*</span>
+                                        Select Manager{' '}
+                                        <span className="text-destructive">
+                                            *
+                                        </span>
                                     </label>
                                     <EmployeeCombobox
                                         label="Manager"
                                         name="manager_id"
-                                        options={availableManagers.map((manager) => ({ value: String(manager.id), label: `${manager.name} (${manager.designation})` }))}
+                                        options={availableManagers.map(
+                                            (manager) => ({
+                                                value: String(manager.id),
+                                                label: `${manager.name} (${manager.designation})`,
+                                            }),
+                                        )}
                                         placeholder="Search and select a manager..."
                                         required
                                     />
@@ -482,10 +542,13 @@ export default function EmployeesShow({
                                         name="department_id"
                                         className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs"
                                     >
-                                        <option value="">Default / Sales</option>
+                                        <option value="">
+                                            Default / Sales
+                                        </option>
                                         {departments.map((d) => (
                                             <option key={d.id} value={d.id}>
-                                                {d.name} {d.code ? `(${d.code})` : ''}
+                                                {d.name}{' '}
+                                                {d.code ? `(${d.code})` : ''}
                                             </option>
                                         ))}
                                     </select>
