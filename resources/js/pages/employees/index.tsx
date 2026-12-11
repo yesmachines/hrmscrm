@@ -228,6 +228,7 @@ export default function EmployeesIndex({
                                                 editHref={EmployeeController.edit.url(
                                                     row.id,
                                                 )}
+                                                canDelete={false}
                                                 destroyForm={EmployeeController.destroy.form(
                                                     row.id,
                                                 )}

@@ -64,7 +64,7 @@ afterEach(function () {
     $employeeIds = $sales->table('employees')->whereIn('emp_num', $testEmpNums)->pluck('id');
 
     if ($employeeIds->isNotEmpty()) {
-        EmployeeProfile::query()->whereIn('employee_id', $employeeIds)->delete();
+        EmployeeProfile::withTrashed()->whereIn('employee_id', $employeeIds)->forceDelete();
         $sales->table('employees')->whereIn('id', $employeeIds)->delete();
     }
 
@@ -411,7 +411,9 @@ test('authenticated users can update an employee', function () {
     ]);
 });
 
-test('authenticated users can delete an employee from both databases', function () {
+test('authenticated users soft delete the HRMS profile and hard delete the Sales CRM employee', function () {
+    Storage::fake('public');
+
     $admin = createHrmsLoginUser('admin');
 
     $crmUser = SalesCrmUser::query()->create([
@@ -426,14 +428,21 @@ test('authenticated users can delete an employee from both databases', function 
         'emp_num' => 'T-9003',
         'designation' => 'Temp',
         'division' => 'ops',
+        'image_url' => 'employees/delete-me.jpg',
         'status' => 1,
         'has_report' => true,
     ]);
 
+    Storage::disk('public')->put('employees/delete-me.jpg', 'employee image');
+    Storage::disk('public')->put('signatures/delete-me.png', 'employee signature');
+
     EmployeeProfile::query()->create([
         'employee_id' => $employee->id,
         'nationality' => 'Indian',
+        'signature_path' => 'signatures/delete-me.png',
     ]);
+
+    SalesCrmRoles::assignRoles($crmUser->id, ['salesmanager']);
 
     $employeeId = $employee->id;
     $userId = $crmUser->id;
@@ -442,12 +451,23 @@ test('authenticated users can delete an employee from both databases', function 
         ->delete(route('employees.destroy', $employee))
         ->assertRedirect(route('employees.index'));
 
-    expect(Employee::query()->find($employeeId))->toBeNull()
-        ->and(SalesCrmUser::query()->find($userId))->toBeNull();
+    $deletedProfile = EmployeeProfile::withTrashed()
+        ->where('employee_id', $employeeId)
+        ->firstOrFail();
 
-    $this->assertDatabaseMissing('employee_profiles', [
+    expect(Employee::query()->find($employeeId))->toBeNull()
+        ->and(SalesCrmUser::query()->find($userId))->toBeNull()
+        ->and(EmployeeProfile::query()->where('employee_id', $employeeId)->exists())->toBeFalse()
+        ->and($deletedProfile->trashed())->toBeTrue()
+        ->and(SalesCrmRoles::roleNamesForUser($userId))->toBe([]);
+
+    $this->assertDatabaseHas('employee_profiles', [
         'employee_id' => $employeeId,
+        'deleted_at' => $deletedProfile->deleted_at,
     ]);
+
+    Storage::disk('public')->assertMissing('employees/delete-me.jpg');
+    Storage::disk('public')->assertMissing('signatures/delete-me.png');
 });
 
 test('authenticated users can create an employee with image upload, highest education, and visa from', function () {

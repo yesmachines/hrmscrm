@@ -4,10 +4,13 @@ namespace App\Services;
 
 use App\Actions\CreateEmployee;
 use App\Models\Designation;
+use App\Models\OfficeLocation;
 use App\Models\SalesCrm\Department;
+use App\Models\SalesCrm\Division;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User;
 use App\Support\EmployeeProfileRules;
+use App\Support\SalesCrmRoles;
 use App\Support\SpreadsheetXml;
 use Generator;
 use Illuminate\Http\UploadedFile;
@@ -54,6 +57,11 @@ class EmployeeProfileImportService
         'Visa Unit' => 'visa_from',
         'Under Visa/Work Permit' => 'visa_type',
         'Work Email' => 'email',
+        'Division' => 'division',
+        'Office Location' => 'office_location',
+        'Religion' => 'religion',
+        'Home Country' => 'home_country',
+        'System Role' => 'role',
     ];
 
     private const EXCEL_COLUMN_WIDTHS = [
@@ -87,6 +95,11 @@ class EmployeeProfileImportService
         'Visa Unit' => 80,
         'Under Visa/Work Permit' => 115,
         'Work Email' => 115,
+        'Division' => 90,
+        'Office Location' => 130,
+        'Religion' => 90,
+        'Home Country' => 100,
+        'System Role' => 130,
     ];
 
     private const CLIENT_HEADERS = [
@@ -109,6 +122,9 @@ class EmployeeProfileImportService
         'home_country_emergency_contact_person_name' => 'home_emergency_name',
         'home_country_emergency_contact_relationship_with_employee' => 'home_emergency_relation',
         'home_country_emergency_contact_person_contact_number_regional_code' => 'home_emergency_mobile',
+        'acl_system_role' => 'role',
+        'system_role' => 'role',
+        'role' => 'role',
         'visa_unit' => 'visa_from',
         'under_visa_work_permit' => 'visa_type',
     ];
@@ -182,6 +198,7 @@ class EmployeeProfileImportService
                         ['name' => $data['name'], 'email' => $email, 'password' => Str::random(48)],
                         $data,
                         $data,
+                        [$data['role']],
                         verifyEmail: false,
                     );
                 }
@@ -210,6 +227,8 @@ class EmployeeProfileImportService
         $counts = [];
         foreach ($rows as $line => $row) {
             $rows[$line] = $this->normalizeProfile($row);
+            $rows[$line]['employment_status'] = $rows[$line]['employment_status'] ?? 'fulltime';
+            $rows[$line]['role'] = $rows[$line]['role'] ?? 'stores';
             foreach (array_keys($identifiers) as $field) {
                 $value = $this->identifier($field, $row[$field] ?? '');
                 if ($value !== '') {
@@ -229,6 +248,7 @@ class EmployeeProfileImportService
         }
 
         $profileRules = array_diff_key(EmployeeProfileRules::rules(), array_flip(['home_country', 'religion']));
+        $roleNames = array_column(SalesCrmRoles::employeeRoleOptions(), 'name');
         $rules = [
             ...$profileRules,
             'emp_num' => ['required', 'string', 'max:255', Rule::unique(Employee::class, 'emp_num')],
@@ -244,7 +264,8 @@ class EmployeeProfileImportService
             'employee_code' => ['sometimes', 'string', 'max:255', Rule::unique(Employee::class, 'employee_code')],
             'email' => ['sometimes', 'email', 'max:255', Rule::unique(User::class, 'email')],
             'joining_date' => ['sometimes', 'date_format:Y-m-d'],
-            'employment_status' => ['sometimes', Rule::in(['fulltime', 'parttime', 'contract', 'intern', 'active', 'inactive'])],
+            'employment_status' => ['sometimes', Rule::in(['fulltime', 'parttime', 'contract', 'intern'])],
+            'role' => ['required', 'string', Rule::in($roleNames)],
         ];
         foreach (['dob_passport', 'dob_personal'] as $field) {
             $rules[$field][] = 'date_format:Y-m-d';
@@ -256,6 +277,22 @@ class EmployeeProfileImportService
         $warnings = [];
         $departments = Department::query()->get(['id', 'name'])
             ->groupBy(fn (Department $department): string => Str::lower((string) $department->getAttribute('name')));
+        $divisions = Division::query()
+            ->where('status', 1)
+            ->get(['id', 'name', 'code']);
+        $officeLocations = OfficeLocation::query()
+            ->where('status', 1)
+            ->whereIn('organisation_id', collect($rows)->pluck('organisation_id')->unique())
+            ->orderBy('office_name')
+            ->get(['id', 'organisation_id', 'office_name', 'city'])
+            ->groupBy('organisation_id');
+        $countries = DB::connection('salescrm')
+            ->table('countries')
+            ->where('status', 1)
+            ->get(['id', 'name'])
+            ->groupBy(fn (object $country): string => Str::lower((string) $country->name));
+        $religions = collect(config('params.leave_type.religion_options', []))
+            ->mapWithKeys(fn (string $religion): array => [Str::lower($religion) => $religion]);
         foreach ($rows as $line => $row) {
             $number = $row['emp_num'] ?? '';
             $messages = [];
@@ -305,6 +342,88 @@ class EmployeeProfileImportService
                         ];
                     }
                 }
+
+                $divisionValue = Str::lower(trim($row['division'] ?? ''));
+                if ($divisionValue !== '') {
+                    $matchingDivisions = $divisions->filter(fn (Division $division): bool => in_array(
+                        $divisionValue,
+                        [Str::lower($division->name), Str::lower($division->code)],
+                        true,
+                    ))->unique('id')->values();
+                    if ($matchingDivisions->count() > 1) {
+                        $messages[] = 'Division matches more than one active division.';
+                    } elseif ($matchingDivisions->count() === 1) {
+                        $data['division'] = Str::lower($matchingDivisions->sole()->code);
+                    } else {
+                        $data['division'] = '';
+                        $rowWarnings[] = [
+                            'row' => $line,
+                            'number' => $number,
+                            'name' => $row['name'],
+                            'column' => 'Division',
+                            'reason' => 'No matching active division was found; the division will be left blank.',
+                        ];
+                    }
+                }
+
+                $organisationLocations = $officeLocations->get((int) $row['organisation_id'], collect());
+                $officeLocationValue = Str::lower(trim($row['office_location'] ?? ''));
+                if ($officeLocationValue === '') {
+                    $data['office_location_id'] = $organisationLocations->first()?->id;
+                } else {
+                    $matchingLocations = $organisationLocations->filter(function (OfficeLocation $location) use ($officeLocationValue): bool {
+                        $locationName = (string) $location->getAttribute('office_name');
+                        $city = (string) $location->getAttribute('city');
+                        $displayName = $city === '' ? $locationName : "{$locationName} ({$city})";
+
+                        return in_array($officeLocationValue, [
+                            Str::lower($locationName),
+                            Str::lower($displayName),
+                        ], true);
+                    })->unique('id')->values();
+                    if ($matchingLocations->count() !== 1) {
+                        $messages[] = $matchingLocations->isEmpty()
+                            ? 'Office Location must match an active location for the selected organization.'
+                            : 'Office Location matches more than one location for the selected organization.';
+                    } else {
+                        $data['office_location_id'] = $matchingLocations->sole()->id;
+                    }
+                }
+
+                $religionValue = Str::lower(trim($row['religion'] ?? ''));
+                if ($religionValue !== '') {
+                    $religion = $religions->get($religionValue);
+                    if ($religion === null) {
+                        unset($data['religion']);
+                        $rowWarnings[] = [
+                            'row' => $line,
+                            'number' => $number,
+                            'name' => $row['name'],
+                            'column' => 'Religion',
+                            'reason' => 'Religion did not match a configured option; it will be left blank.',
+                        ];
+                    } else {
+                        $data['religion'] = $religion;
+                    }
+                }
+
+                $homeCountryValue = Str::lower(trim($row['home_country'] ?? ''));
+                if ($homeCountryValue !== '') {
+                    $matchingCountries = $countries->get($homeCountryValue, collect());
+                    if ($matchingCountries->count() !== 1) {
+                        unset($data['home_country']);
+                        $rowWarnings[] = [
+                            'row' => $line,
+                            'number' => $number,
+                            'name' => $row['name'],
+                            'column' => 'Home Country',
+                            'reason' => 'Home Country did not match one active country; it will be left blank.',
+                        ];
+                    } else {
+                        $data['home_country'] = (int) $matchingCountries->sole()->id;
+                    }
+                }
+
                 $data['organisation_id'] = (int) $row['organisation_id'];
             }
 
@@ -314,10 +433,7 @@ class EmployeeProfileImportService
                 continue;
             }
 
-            if (in_array($data['employment_status'] ?? null, ['active', 'inactive'], true)) {
-                $data['status'] = $data['employment_status'] === 'active' ? 1 : 0;
-                unset($data['employment_status']);
-            }
+            $data['status'] = 1;
             $valid[$line] = $data;
             array_push($warnings, ...$rowWarnings);
         }
