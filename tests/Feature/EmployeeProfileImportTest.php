@@ -254,7 +254,8 @@ test('import matches the new profile fields and defaults location employment sta
         ->and($secondEmployee->user()->sole()->roleNames())->toBe(['marketing'])
         ->and($defaultRoleEmployee->user()->sole()->roleNames())->toBe(['stores'])
         ->and($firstProfile->religion)->toBe($religion)
-        ->and($firstProfile->home_country)->toBe((int) $country->id);
+        ->and($firstProfile->home_country)->toBe((int) $country->id)
+        ->and($firstProfile->visa_from)->toBe($organisation->org_name);
 });
 
 test('preview rejects duplicate phones in the file and rechecks pending rows before confirmation', function () {
@@ -477,6 +478,7 @@ test('existing employee row updates allowed employment and profile fields while 
         'employee_id' => $existing->id,
         'nationality' => 'Indian',
         'gender' => 'M',
+        'visa_from' => $orgA->org_name,
     ]);
 
     $file = UploadedFile::fake()->createWithContent('employees.csv', implode("\r\n", [
@@ -516,7 +518,8 @@ test('existing employee row updates allowed employment and profile fields while 
     $profile = EmployeeProfile::query()->where('employee_id', $existing->id)->sole();
     expect($profile->nationality)->toBe('Emirati')
         ->and($profile->blood_group)->toBe('O+')
-        ->and($profile->gender)->toBe('M');
+        ->and($profile->gender)->toBe('M')
+        ->and($profile->visa_from)->toBe($orgA->org_name);
 
     $log = EmployeeImportLog::query()->where('employee_id', $existing->id)->sole();
     expect($log->action)->toBe('updated')

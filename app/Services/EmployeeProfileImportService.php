@@ -423,6 +423,9 @@ class EmployeeProfileImportService
             $isUpdate = $matchedId !== null;
             $matchedEmployee = $isUpdate ? $matchedEmployees->get($matchedId) : null;
             $matchedProfile = $isUpdate ? $matchedProfiles->get($matchedId) : null;
+            if (! $isUpdate && trim($row['visa_from'] ?? '') === '') {
+                $row['visa_from'] = (string) ($organisationNamesById[(int) $row['organisation_id']] ?? '');
+            }
 
             foreach ($identifiers as $field => $label) {
                 $value = $this->identifier($field, $row[$field] ?? '');
