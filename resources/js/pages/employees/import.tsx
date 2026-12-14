@@ -60,7 +60,8 @@ const columnValidations = [
     {
         field: 'Original Hire Date',
         requirement: 'Required',
-        validation: 'Date in DD/MM/YYYY format; used to generate the employee code.',
+        validation:
+            'Date in DD/MM/YYYY format; used to generate the employee code.',
     },
     {
         field: 'Name',
@@ -301,9 +302,11 @@ export default function EmployeeProfileImport({
                             updates that employee&apos;s department,
                             designation, employment status, division,
                             organization, office location, and personal profile
-                            details. Name, work email, office mobile number,
-                            original hire date, and the System Role are never
-                            changed for an existing employee.
+                            details. Name, work email, office mobile number, and
+                            the System Role are never changed for an existing
+                            employee. A missing original hire date can be filled
+                            in, but an existing date must match the imported
+                            date.
                         </li>
                         <li>
                             Enter the name, department, designation and office
@@ -342,7 +345,6 @@ export default function EmployeeProfileImport({
                         </Button>
                     </div>
                 </section>
-
 
                 {previewExpired && (
                     <p role="status" className="text-sm text-muted-foreground">
@@ -500,7 +502,10 @@ export default function EmployeeProfileImport({
                                         </tr>
                                     ))}
                                     {preview.valid.map((row) => (
-                                        <tr key={row.row} className="border-t align-top">
+                                        <tr
+                                            key={row.row}
+                                            className="border-t align-top"
+                                        >
                                             <td className="p-2">{row.row}</td>
                                             <td className="p-2">
                                                 {row.number}
@@ -518,38 +523,74 @@ export default function EmployeeProfileImport({
                                                         : 'Create'}
                                                 </span>
                                                 {row.name}
-                                                {row.action === 'update' && (
-                                                    Object.keys(row.changes)
+                                                {row.action === 'update' &&
+                                                    (Object.keys(row.changes)
                                                         .length === 0 ? (
                                                         <p className="mt-1 text-xs text-muted-foreground">
-                                                            No changes detected; this employee will be left as is.
+                                                            No changes detected;
+                                                            this employee will
+                                                            be left as is.
                                                         </p>
                                                     ) : (
                                                         <details className="mt-1">
                                                             <summary className="cursor-pointer text-xs text-primary">
-                                                                {Object.keys(row.changes).length} field(s) will change
+                                                                {
+                                                                    Object.keys(
+                                                                        row.changes,
+                                                                    ).length
+                                                                }{' '}
+                                                                field(s) will
+                                                                change
                                                             </summary>
                                                             <table className="mt-2 w-full text-left text-xs">
                                                                 <thead>
                                                                     <tr className="text-muted-foreground">
-                                                                        <th className="pr-2">Field</th>
-                                                                        <th className="pr-2">Current</th>
-                                                                        <th>New</th>
+                                                                        <th className="pr-2">
+                                                                            Field
+                                                                        </th>
+                                                                        <th className="pr-2">
+                                                                            Current
+                                                                        </th>
+                                                                        <th>
+                                                                            New
+                                                                        </th>
                                                                     </tr>
                                                                 </thead>
                                                                 <tbody>
-                                                                    {Object.entries(row.changes).map(([field, change]) => (
-                                                                        <tr key={field}>
-                                                                            <td className="pr-2 font-medium">{field}</td>
-                                                                            <td className="pr-2">{formatChangeValue(change.old)}</td>
-                                                                            <td>{formatChangeValue(change.new)}</td>
-                                                                        </tr>
-                                                                    ))}
+                                                                    {Object.entries(
+                                                                        row.changes,
+                                                                    ).map(
+                                                                        ([
+                                                                            field,
+                                                                            change,
+                                                                        ]) => (
+                                                                            <tr
+                                                                                key={
+                                                                                    field
+                                                                                }
+                                                                            >
+                                                                                <td className="pr-2 font-medium">
+                                                                                    {
+                                                                                        field
+                                                                                    }
+                                                                                </td>
+                                                                                <td className="pr-2">
+                                                                                    {formatChangeValue(
+                                                                                        change.old,
+                                                                                    )}
+                                                                                </td>
+                                                                                <td>
+                                                                                    {formatChangeValue(
+                                                                                        change.new,
+                                                                                    )}
+                                                                                </td>
+                                                                            </tr>
+                                                                        ),
+                                                                    )}
                                                                 </tbody>
                                                             </table>
                                                         </details>
-                                                    )
-                                                )}
+                                                    ))}
                                             </td>
                                         </tr>
                                     ))}

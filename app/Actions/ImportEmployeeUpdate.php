@@ -12,9 +12,9 @@ use Throwable;
  *
  * Only a deliberately narrow allowlist of employment and personal-profile
  * fields may be changed this way. Identity fields (name, work email, office
- * mobile, employee number, original hire date) and the ACL system role are
- * never touched here, since Sales CRM is a live system shared with other
- * connected projects.
+ * mobile, employee number, and an existing original hire date) and the ACL
+ * system role are never changed here, since Sales CRM is a live system shared
+ * with other connected projects.
  */
 class ImportEmployeeUpdate
 {
@@ -31,6 +31,7 @@ class ImportEmployeeUpdate
         'division',
         'organisation_id',
         'office_location_id',
+        'joining_date',
     ];
 
     /**

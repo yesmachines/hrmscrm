@@ -161,6 +161,7 @@ class EmployeeProfileImportService
         'home_emergency_name' => 'Home Country Emergency Contact Person Name',
         'home_emergency_relation' => 'Home Country Emergency Contact Relationship with Employee',
         'home_emergency_mobile' => 'Home Country Emergency Contact Person Contact Number (Regional Code)',
+        'joining_date' => 'Original Hire Date',
         'visa_type' => 'Under Visa/Work Permit',
         'visa_from' => 'Visa Unit',
         'dob_passport' => 'DOB (as per Passport)',
@@ -479,6 +480,10 @@ class EmployeeProfileImportService
                         continue;
                     }
 
+                    if ($field === 'joining_date' && $meta['current'] === null) {
+                        continue;
+                    }
+
                     $matchesCurrent = ! empty($meta['identifier'])
                         ? $this->identifier($field, $incoming) === $this->identifier($field, (string) ($meta['current'] ?? ''))
                         : Str::lower(trim($incoming)) === Str::lower(trim((string) ($meta['current'] ?? '')));
@@ -641,7 +646,11 @@ class EmployeeProfileImportService
                 $data['__action'] = 'update';
                 $data['__employee_id'] = $matchedId;
                 $data['__changes'] = $this->buildUpdateChanges($matchedEmployee, $matchedProfile, $row, $data, $resolved, $countryNameById);
-                unset($data['name'], $data['phone'], $data['email'], $data['joining_date'], $data['role'], $data['status']);
+                unset($data['name'], $data['phone'], $data['email'], $data['role'], $data['status']);
+
+                if ($matchedEmployee->joining_date !== null) {
+                    unset($data['joining_date']);
+                }
             } else {
                 $data['status'] = 1;
                 $data['__action'] = 'create';
@@ -674,6 +683,10 @@ class EmployeeProfileImportService
         $changes = [];
 
         $employeeFields = [
+            'joining_date' => [
+                'old' => $matched->joining_date?->format('Y-m-d'),
+                'new' => $row['joining_date'] ?? null,
+            ],
             'department_id' => ['old' => $matched->department?->name, 'new' => $row['department'] ?? null],
             'designation' => ['old' => $matched->designation, 'new' => array_key_exists('designation', $data) ? $data['designation'] : null],
             'employment_status' => ['old' => $matched->employment_status, 'new' => $data['employment_status'] ?? null],

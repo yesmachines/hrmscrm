@@ -272,7 +272,7 @@
                     <div class="section-title" style="margin-bottom: 0;">Claimed Award Amount</div>
                     <div style="font-size: 11px; color: #64748b;">Disbursement upon final HR / Finance authorization</div>
                 </div>
-                <div class="amount-num">${{ number_format((float) $reward->amount, 2) }}</div>
+                <div class="amount-num">{{ $reward->currency ?: 'AED' }} {{ number_format((float) $reward->amount, 2) }}</div>
             </div>
 
             <div style="margin-top: 15px;">

@@ -588,6 +588,66 @@ test('existing employee row updates allowed employment and profile fields while 
         ->and($log['actor']['id'])->toBe($hr->id);
 });
 
+test('existing employee row fills a missing original hire date', function () {
+    $hr = createHrmsLoginUser('hr');
+    $department = employeeImportDepartment();
+    $organisation = employeeImportOrganisation();
+    $suffix = random_int(1000000, 9999999);
+    $existing = createProfileImportEmployee("NULL-DATE-{$suffix}", "+97150{$suffix}");
+    $name = $existing->user->name;
+
+    $file = UploadedFile::fake()->createWithContent('employees.csv', implode("\r\n", [
+        'Employee Reference Number,Original Hire Date,Name,Department,Designation,Office Mobile Number',
+        "{$existing->emp_num},01/01/2020,{$name},{$department},Engineer,{$existing->phone}",
+    ]));
+
+    $response = $this->actingAs($hr)->withoutVite()
+        ->post(route('employees.import.store'), [
+            'file' => $file,
+            'organisation_id' => $organisation->id,
+        ])->assertSessionDoesntHaveErrors()->assertRedirect();
+    $token = employeeImportToken($response);
+
+    $this->get(route('employees.import.create', ['preview' => $token]))
+        ->assertInertia(fn ($page) => $page->has('preview.valid', 1)
+            ->where('preview.valid.0.action', 'update'));
+    $this->post(route('employees.import.confirm'), ['token' => $token])
+        ->assertSessionDoesntHaveErrors()->assertRedirect(route('employees.index'));
+
+    expect($existing->fresh()->joining_date?->format('Y-m-d'))->toBe('2020-01-01')
+        ->and(employeeImportLogFile()['records'][0]['changes']['Original Hire Date'])
+        ->toMatchArray(['old' => null, 'new' => '2020-01-01']);
+});
+
+test('existing employee row is blocked when a saved original hire date differs', function () {
+    $hr = createHrmsLoginUser('hr');
+    $department = employeeImportDepartment();
+    $organisation = employeeImportOrganisation();
+    $suffix = random_int(1000000, 9999999);
+    $existing = createProfileImportEmployee("DIFFERENT-DATE-{$suffix}", "+97150{$suffix}");
+    $existing->update(['joining_date' => '2020-01-01']);
+    $name = $existing->user->name;
+
+    $file = UploadedFile::fake()->createWithContent('employees.csv', implode("\r\n", [
+        'Employee Reference Number,Original Hire Date,Name,Department,Designation,Office Mobile Number',
+        "{$existing->emp_num},02/01/2020,{$name},{$department},Engineer,{$existing->phone}",
+    ]));
+
+    $response = $this->actingAs($hr)->withoutVite()
+        ->post(route('employees.import.store'), [
+            'file' => $file,
+            'organisation_id' => $organisation->id,
+        ])->assertSessionDoesntHaveErrors()->assertRedirect();
+    $token = employeeImportToken($response);
+
+    $this->get(route('employees.import.create', ['preview' => $token]))
+        ->assertInertia(fn ($page) => $page->has('preview.valid', 0)
+            ->has('preview.errors', 1)
+            ->where('preview.errors.0.message', 'Original Hire Date cannot be changed for an existing employee.'));
+
+    expect($existing->fresh()->joining_date?->format('Y-m-d'))->toBe('2020-01-01');
+});
+
 test('existing employee row is blocked when a protected field differs from the live record', function () {
     $hr = createHrmsLoginUser('hr');
     $department = employeeImportDepartment();

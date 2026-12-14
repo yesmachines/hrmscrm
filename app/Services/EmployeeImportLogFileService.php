@@ -107,6 +107,7 @@ class EmployeeImportLogFileService
     /**
      * @return list<array{
      *     batch_id: string,
+     *     batch_label: string,
      *     status: string,
      *     file_name: string|null,
      *     actor_name: string|null,
@@ -123,6 +124,7 @@ class EmployeeImportLogFileService
     {
         $disk = Storage::disk('local');
         $logs = [];
+        $matchesSearchByBatch = [];
 
         foreach ($disk->files(self::DIRECTORY) as $path) {
             $batchId = pathinfo($path, PATHINFO_FILENAME);
@@ -131,9 +133,7 @@ class EmployeeImportLogFileService
             }
 
             $log = $this->read($batchId);
-            if ($search !== '' && $search !== null && ! $this->matchesSearch($log, $search)) {
-                continue;
-            }
+            $matchesSearchByBatch[$batchId] = $search === '' || $search === null || $this->matchesSearch($log, $search);
 
             $logs[] = [
                 'batch_id' => $batchId,
@@ -148,7 +148,37 @@ class EmployeeImportLogFileService
             ];
         }
 
-        usort($logs, fn (array $first, array $second): int => strcmp($second['started_at'], $first['started_at']));
+        usort($logs, function (array $first, array $second): int {
+            $startedAtOrder = strcmp($first['started_at'], $second['started_at']);
+
+            return $startedAtOrder !== 0 ? $startedAtOrder : strcmp($first['batch_id'], $second['batch_id']);
+        });
+
+        $sequenceByDate = [];
+        foreach ($logs as &$log) {
+            $date = substr($log['started_at'], 0, 10);
+            if (! preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $date, $dateParts)
+                || ! checkdate((int) $dateParts[2], (int) $dateParts[3], (int) $dateParts[1])) {
+                throw new RuntimeException('The employee import log has an invalid start date.');
+            }
+
+            $sequenceByDate[$date] = ($sequenceByDate[$date] ?? 0) + 1;
+            $log['batch_label'] = $date.'_'.str_pad((string) $sequenceByDate[$date], 2, '0', STR_PAD_LEFT);
+        }
+        unset($log);
+
+        if ($search !== '' && $search !== null) {
+            $logs = array_values(array_filter(
+                $logs,
+                fn (array $log): bool => $matchesSearchByBatch[$log['batch_id']],
+            ));
+        }
+
+        usort($logs, function (array $first, array $second): int {
+            $startedAtOrder = strcmp($second['started_at'], $first['started_at']);
+
+            return $startedAtOrder !== 0 ? $startedAtOrder : strcmp($second['batch_id'], $first['batch_id']);
+        });
 
         return $logs;
     }

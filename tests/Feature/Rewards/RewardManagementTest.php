@@ -254,6 +254,7 @@ test('user can download or print claim form voucher', function () {
     $reward = Reward::factory()->create([
         'category_id' => $category->id,
         'amount' => 15000,
+        'currency' => 'AED',
         'status' => 'approved',
         'description' => 'Remarkable contribution to company revenue growth.',
     ]);
@@ -267,7 +268,8 @@ test('user can download or print claim form voucher', function () {
     $response->assertOk();
     $response->assertSeeText($reward->claim_no);
     $response->assertSeeText('Excellence Award');
-    $response->assertSeeText('15,000.00');
+    $response->assertSeeText('AED 15,000.00');
+    $response->assertDontSee('$15,000.00');
     $response->assertSee('data-local-time="'.$history->done_on->toISOString().'"', false);
 });
 

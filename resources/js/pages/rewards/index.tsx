@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import {
     Award,
+    Banknote,
     Calendar,
     CheckCircle2,
     ChevronDown,
@@ -14,7 +15,6 @@ import {
     Filter,
     FolderTree,
     History,
-    IndianRupee,
     Plus,
     Printer,
     RefreshCw,
@@ -485,7 +485,7 @@ export default function RewardsIndex({
                                 Paid This Month
                             </CardTitle>
                             <div className="rounded-xl bg-emerald-500/10 p-2.5 text-emerald-600 dark:text-emerald-400">
-                                <IndianRupee className="size-5" />
+                                <Banknote className="size-5" />
                             </div>
                         </CardHeader>
                         <CardContent>

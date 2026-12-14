@@ -9,6 +9,7 @@ import { download } from '@/routes/employees/import/logs';
 
 type ImportBatch = {
     batch_id: string;
+    batch_label: string;
     status: string;
     file_name: string | null;
     actor_name: string | null;
@@ -86,7 +87,7 @@ export default function EmployeeImportLogs({
                                             </span>
                                         </div>
                                         <p className="text-muted-foreground">
-                                            Batch {batch.batch_id}
+                                            Batch {batch.batch_label}
                                             {' · '}
                                             by {batch.actor_name ?? 'Unknown'}
                                             {' · '}

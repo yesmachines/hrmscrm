@@ -54,6 +54,48 @@ test('writes fetchable batch logs and filters by employee number or name', funct
         ->and($service->all('not found'))->toBe([]);
 });
 
+test('labels batches by date and keeps sequence numbers when searching', function () {
+    $service = app(EmployeeImportLogFileService::class);
+    $firstDay = now()->startOfDay();
+    $secondDay = $firstDay->copy()->addDay();
+    $entries = [
+        [(string) Str::uuid(), $firstDay->copy()->addHour(), 'EMP-A'],
+        [(string) Str::uuid(), $firstDay->copy()->addHours(2), 'EMP-B'],
+        [(string) Str::uuid(), $secondDay->copy()->addHour(), 'EMP-C'],
+    ];
+
+    foreach ($entries as [$batchId, $startedAt, $employeeNumber]) {
+        $service->write($batchId, [
+            'batch_id' => $batchId,
+            'status' => 'completed',
+            'file_name' => 'employees.csv',
+            'started_at' => $startedAt->toIso8601String(),
+            'completed_at' => $startedAt->toIso8601String(),
+            'actor' => ['id' => 12, 'name' => 'HR User'],
+            'summary' => ['created' => 0, 'updated' => 1, 'warning_count' => 0],
+            'records' => [[
+                'employee_number' => $employeeNumber,
+                'employee_name' => $employeeNumber,
+                'action' => 'updated',
+                'changes' => [],
+            ]],
+            'errors' => [],
+            'warnings' => [],
+        ]);
+    }
+
+    $batches = $service->all();
+    $firstDayLabel = $firstDay->toDateString();
+    $secondDayLabel = $secondDay->toDateString();
+
+    expect($batches)->toHaveCount(3)
+        ->and($batches[0]['batch_label'])->toBe($secondDayLabel.'_01')
+        ->and($batches[1]['batch_label'])->toBe($firstDayLabel.'_02')
+        ->and($batches[2]['batch_label'])->toBe($firstDayLabel.'_01')
+        ->and($service->all('EMP-B')[0]['batch_label'])->toBe($firstDayLabel.'_02')
+        ->and($service->all('not found'))->toBe([]);
+});
+
 test('stores validation errors in the batch log', function () {
     $batchId = (string) Str::uuid();
     $service = app(EmployeeImportLogFileService::class);
