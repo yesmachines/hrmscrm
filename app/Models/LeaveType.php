@@ -50,13 +50,13 @@ class LeaveType extends Model
         }
 
         return match ($normalizedReligion) {
-            'hindu' => 'Hinduism',
-            'muslim', 'islamic' => 'Islam',
-            'christian' => 'Christianity',
-            'sikh' => 'Sikhism',
-            'buddhist' => 'Buddhism',
-            'jain' => 'Jainism',
-            'jewish' => 'Judaism',
+            'hinduism' => 'Hindu',
+            'islam', 'islamic' => 'Muslim',
+            'christianity' => 'Christian',
+            'sikhism' => 'Sikh',
+            'buddhism' => 'Buddhist',
+            'jainism' => 'Jain',
+            'judaism' => 'Jewish',
             default => $religion,
         };
     }

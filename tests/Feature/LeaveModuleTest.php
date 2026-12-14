@@ -388,13 +388,13 @@ test('leave type create and edit use configured gender and religion options', fu
             ])
             ->where('religionOptions', [
                 ['value' => 'Other', 'label' => 'Other'],
-                ['value' => 'Hinduism', 'label' => 'Hinduism'],
-                ['value' => 'Islam', 'label' => 'Islam'],
-                ['value' => 'Christianity', 'label' => 'Christianity'],
-                ['value' => 'Sikhism', 'label' => 'Sikhism'],
-                ['value' => 'Buddhism', 'label' => 'Buddhism'],
-                ['value' => 'Jainism', 'label' => 'Jainism'],
-                ['value' => 'Judaism', 'label' => 'Judaism'],
+                ['value' => 'Hindu', 'label' => 'Hindu'],
+                ['value' => 'Christian', 'label' => 'Christian'],
+                ['value' => 'Muslim', 'label' => 'Muslim'],
+                ['value' => 'Sikh', 'label' => 'Sikh'],
+                ['value' => 'Buddhist', 'label' => 'Buddhist'],
+                ['value' => 'Jain', 'label' => 'Jain'],
+                ['value' => 'Jewish', 'label' => 'Jewish'],
             ])
         );
 
@@ -413,7 +413,7 @@ test('leave type create and edit use configured gender and religion options', fu
         ->assertInertia(fn ($page) => $page
             ->component('leave-types/edit')
             ->where('leaveType.gender', 'female')
-            ->where('leaveType.religion', 'Christianity')
+            ->where('leaveType.religion', 'Christian')
             ->has('genderOptions', 2)
             ->has('religionOptions', 8)
         );
@@ -435,29 +435,29 @@ test('leave type gender and religion are validated against configured options an
 
     $this->actingAs($admin)
         ->post(route('leave-types.store'), [
-            'leave_name' => 'Islam Leave',
-            'code' => 'ISLAM',
+            'leave_name' => 'Muslim Leave',
+            'code' => 'MUSLIM',
             'gender' => 'FEMALE',
-            'religion' => 'Islam',
+            'religion' => 'Muslim',
         ])
         ->assertRedirect(route('leave-types.index'));
 
-    $leaveType = LeaveType::query()->where('code', 'ISLAM')->firstOrFail();
+    $leaveType = LeaveType::query()->where('code', 'MUSLIM')->firstOrFail();
     expect($leaveType->gender)->toBe('female')
-        ->and($leaveType->religion)->toBe('Islam');
+        ->and($leaveType->religion)->toBe('Muslim');
 
     $this->actingAs($admin)
         ->from(route('leave-types.edit', $leaveType))
         ->put(route('leave-types.update', $leaveType), [
-            'leave_name' => 'Islam Leave',
-            'code' => 'ISLAM',
+            'leave_name' => 'Muslim Leave',
+            'code' => 'MUSLIM',
             'gender' => 'all',
             'religion' => 'Hinduism',
         ])
         ->assertRedirect(route('leave-types.show', $leaveType));
 
     expect($leaveType->fresh()->gender)->toBeNull()
-        ->and($leaveType->fresh()->religion)->toBe('Hinduism');
+        ->and($leaveType->fresh()->religion)->toBe('Hindu');
 });
 
 test('leave type codes must be uppercase when created or updated', function () {
@@ -508,7 +508,7 @@ test('festival forms use configured religion options and retain legacy religions
     $legacyFestival = Festival::query()->create([
         'name' => 'Legacy Festival',
         'type' => 'festival',
-        'religion' => 'Muslim',
+        'religion' => 'Islam',
         'shortcode' => 'LEGACY26',
         'start_date' => '2026-11-13',
         'end_date' => '2026-11-13',
@@ -523,7 +523,7 @@ test('festival forms use configured religion options and retain legacy religions
             ->component('festivals/edit')
             ->where('religionOptions', [
                 ...$religionOptions,
-                ['value' => 'Muslim', 'label' => 'Muslim'],
+                ['value' => 'Islam', 'label' => 'Islam'],
             ]));
 
     $this->actingAs($admin)
