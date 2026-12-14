@@ -103,7 +103,7 @@ test('employee import requires the original hire date', function () {
     $number = 'MISSING-DATE-'.$suffix;
 
     $file = UploadedFile::fake()->createWithContent('employees.csv', implode("\n", [
-        'Employee Reference Number,Name,Department,Designation,Office Mobile Number',
+        'ID CARD NO,Name,Department,Designation,Office Mobile Number',
         "{$number},New Employee,{$department},Engineer,+97150{$suffix}",
     ]));
 
@@ -318,9 +318,46 @@ test('only admin and hr can access the import and the client template keeps its 
 
     $organisation = employeeImportOrganisation();
     $response = $this->get(route('employees.import.template'))->assertDownload('employee_profile_import_template.csv');
+    $headers = str_getcsv(trim($response->getContent()));
+
+    expect($headers)->toBe([
+        'ID CARD NO',
+        'Original Hire Date',
+        'Name',
+        'Gender',
+        'DOB (as per Passport)',
+        'Division',
+        'Department',
+        'Designation',
+        'Employment Status',
+        'Marital Status',
+        'Highest Educational Qualification',
+        'Nationality',
+        'Years of Experience',
+        'Personal Mail ID',
+        'Home Country Mobile Number',
+        'Office Mobile Number',
+        'Personal Mobile Number (UAE)',
+        'Address in UAE',
+        'Address in Home Country',
+        'Blood Group',
+        'Emergency Contact Person',
+        'UAE Emergency Contact Relationship with Employee',
+        'Emergency Contact Number UAE',
+        'Home Country Emergency Contact Person Name',
+        'Home Country Emergency Contact Relationship with Employee',
+        'Home Country Emergency Contact Person Contact Number (Regional Code)',
+        'Personal DOB',
+        'Visa Unit',
+        'Under Visa/Work Permit',
+        'Work Email',
+        'Office Location',
+        'Religion',
+        'Home Country',
+        'System Role',
+    ]);
+
     expect($response->getContent())
-        ->toStartWith('Employee Reference Number,Original Hire Date,Name,')
-        ->toContain('Work Email', 'Division', 'Office Location', 'Religion', 'Home Country', 'System Role')
         ->not->toContain('Company Name')
         ->not->toContain(
             'Salutation',
