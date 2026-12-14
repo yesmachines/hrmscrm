@@ -298,8 +298,21 @@ class RewardController extends Controller
             'approvalStatuses.doneByUser',
         ]);
 
+        $approvalStatuses = $reward->approvalStatuses->reverse();
+        $hrApproval = $approvalStatuses->first(fn ($approval): bool => $approval->status === 'approved'
+            && array_intersect(['hr', 'admin'], $approval->doneByUser?->roleNames() ?? []) !== []
+        );
+        $financeApproval = $approvalStatuses->first(function ($approval): bool {
+            $roles = $approval->doneByUser?->roleNames() ?? [];
+
+            return (in_array($approval->status, ['approved', 'paid'], true) && in_array('finance', $roles, true))
+                || ($approval->status === 'paid' && in_array('admin', $roles, true));
+        });
+
         return response()->view('rewards.claim-voucher', [
             'reward' => $reward,
+            'hrApproval' => $hrApproval,
+            'financeApproval' => $financeApproval,
         ]);
     }
 

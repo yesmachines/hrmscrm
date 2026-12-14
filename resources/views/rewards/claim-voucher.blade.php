@@ -169,7 +169,12 @@
             font-weight: 600;
             color: #475569;
         }
-
+        .sig-status {
+            margin-top: 8px;
+            font-size: 11px;
+            font-weight: 700;
+            color: #15803d;
+        }
         .no-print {
             display: flex;
             justify-content: center;
@@ -326,9 +331,15 @@
             </div>
             <div class="sig-box">
                 <div class="sig-line">HR Department Approval</div>
+                @if ($hrApproval)
+                    <div class="sig-status" data-approval-department="hr">Approved</div>
+                @endif
             </div>
             <div class="sig-box">
                 <div class="sig-line">Finance Disbursement Authority</div>
+                @if ($financeApproval)
+                    <div class="sig-status" data-approval-department="finance">{{ ucfirst($financeApproval->status) }}</div>
+                @endif
             </div>
         </div>
     </div>

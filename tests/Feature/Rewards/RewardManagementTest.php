@@ -183,6 +183,94 @@ test('finance user can mark an approved claim as paid', function () {
     ]);
 });
 
+test('reward voucher shows approval statuses under the matching department signatures', function () {
+    $hr = createHrmsLoginUser('hr');
+    $finance = createHrmsLoginUser('finance');
+    $this->actingAs(createHrmsLoginUser('admin'));
+
+    $category = RewardCategory::factory()->create();
+    $reward = Reward::factory()->create([
+        'category_id' => $category->id,
+        'status' => 'approved',
+    ]);
+    $reward->approvalStatuses()->createMany([
+        [
+            'done_by' => $hr->id,
+            'done_on' => now()->subDay(),
+            'comments' => 'Approved by HR.',
+            'status' => 'approved',
+        ],
+        [
+            'done_by' => $finance->id,
+            'done_on' => now(),
+            'comments' => 'Approved by Finance.',
+            'status' => 'approved',
+        ],
+    ]);
+
+    $response = $this->get(route('rewards.download-form', $reward));
+
+    $response->assertOk()
+        ->assertSee('data-approval-department="hr">Approved', false)
+        ->assertSee('data-approval-department="finance">Approved', false)
+        ->assertDontSee('data-approval-approver=', false);
+});
+
+test('admin approval appears under the HR and management signature only', function () {
+    $admin = createHrmsLoginUser('admin');
+    $this->actingAs($admin);
+
+    $category = RewardCategory::factory()->create();
+    $reward = Reward::factory()->create([
+        'category_id' => $category->id,
+        'status' => 'approved',
+    ]);
+    $reward->approvalStatuses()->create([
+        'done_by' => $admin->id,
+        'done_on' => now(),
+        'comments' => 'Approved by HR/Management.',
+        'status' => 'approved',
+    ]);
+
+    $response = $this->get(route('rewards.download-form', $reward));
+
+    $response->assertOk()
+        ->assertSee('data-approval-department="hr">Approved', false)
+        ->assertDontSee('data-approval-department="finance"', false);
+});
+
+test('admin payment appears as paid under finance disbursement', function () {
+    $admin = createHrmsLoginUser('admin');
+    $this->actingAs($admin);
+
+    $category = RewardCategory::factory()->create();
+    $reward = Reward::factory()->create([
+        'category_id' => $category->id,
+        'status' => 'paid',
+    ]);
+    $reward->approvalStatuses()->createMany([
+        [
+            'done_by' => $admin->id,
+            'done_on' => now()->subHour(),
+            'comments' => 'Approved by HR/Management.',
+            'status' => 'approved',
+        ],
+        [
+            'done_by' => $admin->id,
+            'done_on' => now(),
+            'comments' => 'Paid by HR/Management.',
+            'status' => 'paid',
+        ],
+    ]);
+
+    $response = $this->get(route('rewards.download-form', $reward));
+
+    $response->assertOk()
+        ->assertSee('data-approval-department="hr">Approved', false)
+        ->assertSee('data-approval-department="finance">Paid', false)
+        ->assertDontSee('data-approval-approver=', false);
+});
+
 test('admin can approve and mark claims as paid', function () {
     $admin = createHrmsLoginUser('admin');
     $this->actingAs($admin);
