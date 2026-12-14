@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Actions\CreateEmployee;
 use App\Actions\ImportEmployeeUpdate;
 use App\Models\Designation;
-use App\Models\EmployeeImportLog;
 use App\Models\EmployeeProfile;
 use App\Models\OfficeLocation;
 use App\Models\SalesCrm\Department;
@@ -219,48 +218,58 @@ class EmployeeProfileImportService
 
     /**
      * @param  array<int, array<string, string>>  $rows
-     * @return array{created: int, updated: int, total: int}
+     * @return array{
+     *     created: int,
+     *     updated: int,
+     *     total: int,
+     *     records: list<array{
+     *         row: int,
+     *         employee_id: int,
+     *         employee_number: string,
+     *         employee_name: string|null,
+     *         action: string,
+     *         changes: array<string, array{old: mixed, new: mixed}>
+     *     }>
+     * }
      */
     public function confirm(
         array $rows,
         CreateEmployee $createEmployee,
         ImportEmployeeUpdate $updateEmployee,
-        ?int $actorId,
-        ?string $actorName,
+        string $batchId,
+        EmployeeImportLogFileService $logFiles,
     ): array {
         if ($rows === []) {
             $this->invalidFile('There are no employees to import.');
         }
 
-        return Cache::lock('employee-bulk-import', 600)->block(5, function () use ($rows, $createEmployee, $updateEmployee, $actorId, $actorName): array {
+        return Cache::lock('employee-bulk-import', 600)->block(5, function () use ($rows, $createEmployee, $updateEmployee, $batchId, $logFiles): array {
             [$valid, $errors] = $this->validateRows($rows);
             if ($errors !== []) {
                 $this->invalidFile('Employee data changed after the preview. Upload the file again. '.$errors[0]['message']);
             }
 
-            return DB::connection('salescrm')->transaction(fn (): array => DB::transaction(function () use ($valid, $createEmployee, $updateEmployee, $actorId, $actorName): array {
-                $batchId = (string) Str::uuid();
+            return DB::connection('salescrm')->transaction(fn (): array => DB::transaction(function () use ($valid, $createEmployee, $updateEmployee, $batchId, $logFiles): array {
                 $created = 0;
                 $updated = 0;
+                $records = [];
 
-                foreach ($valid as $data) {
+                foreach ($valid as $line => $data) {
                     if ($data['__action'] === 'update') {
                         $employee = Employee::query()->findOrFail($data['__employee_id']);
 
                         if ($data['__changes'] !== []) {
                             $updateEmployee->handle($employee, $data);
-                            EmployeeImportLog::query()->create([
-                                'batch_id' => $batchId,
-                                'employee_id' => $employee->id,
-                                'emp_num' => $employee->emp_num,
-                                'employee_name' => $employee->user?->name,
-                                'action' => 'updated',
-                                'actor_id' => $actorId,
-                                'actor_name' => $actorName,
-                                'changes' => $data['__changes'],
-                            ]);
                         }
 
+                        $records[] = [
+                            'row' => $line,
+                            'employee_id' => $employee->id,
+                            'employee_number' => $employee->emp_num,
+                            'employee_name' => $employee->user?->name,
+                            'action' => $data['__changes'] === [] ? 'unchanged' : 'updated',
+                            'changes' => $data['__changes'],
+                        ];
                         $updated++;
 
                         continue;
@@ -275,20 +284,27 @@ class EmployeeProfileImportService
                         verifyEmail: false,
                     );
 
-                    EmployeeImportLog::query()->create([
-                        'batch_id' => $batchId,
+                    $records[] = [
+                        'row' => $line,
                         'employee_id' => $employee->id,
-                        'emp_num' => $employee->emp_num,
+                        'employee_number' => $employee->emp_num,
                         'employee_name' => $employee->user?->name,
                         'action' => 'created',
-                        'actor_id' => $actorId,
-                        'actor_name' => $actorName,
                         'changes' => [],
-                    ]);
+                    ];
                     $created++;
                 }
 
-                return ['created' => $created, 'updated' => $updated, 'total' => $created + $updated];
+                $result = [
+                    'created' => $created,
+                    'updated' => $updated,
+                    'total' => $created + $updated,
+                    'records' => $records,
+                ];
+
+                $logFiles->recordCompletion($batchId, $result);
+
+                return $result;
             }));
         });
     }

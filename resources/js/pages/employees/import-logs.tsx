@@ -1,50 +1,34 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
-import { create as importCreate } from '@/actions/App/Http/Controllers/Employees/EmployeeProfileImportController';
 import Heading from '@/components/heading';
-import Pagination from '@/components/pagination';
-import type { PaginationLink } from '@/components/pagination';
 import SearchInput from '@/components/search-input';
 import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/date-format';
-import { logs } from '@/routes/employees/import';
+import { create as importCreate, logs } from '@/routes/employees/import';
+import { download } from '@/routes/employees/import/logs';
 
-type Change = { old: unknown; new: unknown };
-
-type ImportLog = {
-    id: number;
-    emp_num: string;
-    employee_name: string | null;
-    action: 'created' | 'updated';
+type ImportBatch = {
+    batch_id: string;
+    status: string;
+    file_name: string | null;
     actor_name: string | null;
-    changes: Record<string, Change>;
-    created_at: string;
+    started_at: string;
+    completed_at: string | null;
+    summary: Record<string, number>;
+    record_count: number;
+    error_count: number;
 };
 
-type PaginatedLogs = {
-    data: ImportLog[];
-    links: PaginationLink[];
-};
-
-function formatValue(value: unknown): string {
-    if (value === null || value === undefined || value === '') {
-        return '—';
-    }
-
-    return String(value);
+function formatStatus(status: string): string {
+    return status.replaceAll('_', ' ');
 }
-
-const actionLabels: Record<string, string> = {
-    created: 'Created',
-    updated: 'Updated',
-};
 
 export default function EmployeeImportLogs({
     filters,
-    logs: importLogs,
+    batches,
 }: {
     filters: { search: string };
-    logs: PaginatedLogs;
+    batches: ImportBatch[];
 }) {
     const [search, setSearch] = useState(filters.search);
 
@@ -56,10 +40,12 @@ export default function EmployeeImportLogs({
                 <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
                     <Heading
                         title="Employee import history"
-                        description="Every employee created or updated through the profile import, with the exact fields that changed."
+                        description="Download a private JSON batch log containing row outcomes, errors, and changed-field values."
                     />
                     <Button variant="outline" asChild>
-                        <Link href={importCreate.url()}>Back to import</Link>
+                        <Link href={importCreate.url()}>
+                            Back to import
+                        </Link>
                     </Button>
                 </div>
 
@@ -78,82 +64,58 @@ export default function EmployeeImportLogs({
                         className="relative w-full sm:w-80"
                     />
 
-                    {importLogs.data.length === 0 ? (
+                    {batches.length === 0 ? (
                         <p className="text-sm text-muted-foreground">
-                            No import activity found.
+                            No import log files found.
                         </p>
                     ) : (
                         <ul className="divide-y border-y text-sm">
-                            {importLogs.data.map((entry) => (
-                                <li className="space-y-2 py-3" key={entry.id}>
-                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                        <span
-                                            className={`inline-block rounded px-1.5 py-0.5 text-xs font-medium ${
-                                                entry.action === 'updated'
-                                                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200'
-                                                    : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200'
-                                            }`}
-                                        >
-                                            {actionLabels[entry.action] ??
-                                                entry.action}
-                                        </span>
-                                        <span className="font-medium">
-                                            {entry.employee_name ??
-                                                'Unknown employee'}{' '}
-                                            ({entry.emp_num})
-                                        </span>
-                                        <span className="text-muted-foreground">
-                                            by{' '}
-                                            {entry.actor_name ?? 'Unknown'}
-                                        </span>
-                                        <time
-                                            className="text-muted-foreground"
-                                            dateTime={entry.created_at}
-                                        >
-                                            {formatDateTime(entry.created_at)}
-                                        </time>
+                            {batches.map((batch) => (
+                                <li
+                                    className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+                                    key={batch.batch_id}
+                                >
+                                    <div className="space-y-1">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <span className="rounded bg-muted px-2 py-0.5 text-xs font-medium capitalize">
+                                                {formatStatus(batch.status)}
+                                            </span>
+                                            <span className="font-medium">
+                                                {batch.file_name ??
+                                                    'Employee import'}
+                                            </span>
+                                        </div>
+                                        <p className="text-muted-foreground">
+                                            Batch {batch.batch_id}
+                                            {' · '}
+                                            by {batch.actor_name ?? 'Unknown'}
+                                            {' · '}
+                                            {formatDateTime(batch.started_at)}
+                                        </p>
+                                        <p className="text-muted-foreground">
+                                            {batch.summary.created ?? 0} created
+                                            {' · '}
+                                            {batch.summary.updated ?? 0} updated
+                                            {' · '}
+                                            {batch.error_count} errors
+                                            {' · '}
+                                            {batch.summary.warning_count ?? 0}{' '}
+                                            warnings
+                                        </p>
                                     </div>
-                                    {Object.keys(entry.changes).length > 0 && (
-                                        <table className="w-full max-w-xl text-left text-xs">
-                                            <thead>
-                                                <tr className="text-muted-foreground">
-                                                    <th className="pr-3">
-                                                        Field
-                                                    </th>
-                                                    <th className="pr-3">
-                                                        Before
-                                                    </th>
-                                                    <th>After</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {Object.entries(
-                                                    entry.changes,
-                                                ).map(([field, change]) => (
-                                                    <tr key={field}>
-                                                        <td className="pr-3 font-medium">
-                                                            {field}
-                                                        </td>
-                                                        <td className="pr-3">
-                                                            {formatValue(
-                                                                change.old,
-                                                            )}
-                                                        </td>
-                                                        <td>
-                                                            {formatValue(
-                                                                change.new,
-                                                            )}
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    )}
+                                    <Button variant="outline" asChild>
+                                        <a
+                                            href={download.url({
+                                                batch: batch.batch_id,
+                                            })}
+                                        >
+                                            Download JSON log
+                                        </a>
+                                    </Button>
                                 </li>
                             ))}
                         </ul>
                     )}
-                    <Pagination links={importLogs.links} />
                 </section>
             </div>
         </>

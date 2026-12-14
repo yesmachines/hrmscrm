@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\Designation;
-use App\Models\EmployeeImportLog;
 use App\Models\EmployeeProfile;
 use App\Models\OfficeLocation;
 use App\Models\Organisation;
@@ -12,10 +11,12 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
     $this->withoutMiddleware(EncryptCookies::class);
+    Storage::fake('local');
 
     $sales = DB::connection('salescrm');
     $sales->beginTransaction();
@@ -63,6 +64,17 @@ function employeeImportToken($response): string
     parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
 
     return $query['preview'];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function employeeImportLogFile(): array
+{
+    $files = Storage::disk('local')->files('employee-import-logs');
+    expect($files)->toHaveCount(1);
+
+    return json_decode(Storage::disk('local')->get($files[0]), true, flags: JSON_THROW_ON_ERROR);
 }
 
 function ensureEmployeeImportRole(string $roleName): void
@@ -282,9 +294,13 @@ test('preview rejects duplicate phones in the file and rechecks pending rows bef
         ->assertInertia(fn ($page) => $page->has('preview.valid', 2)->has('preview.errors', 3)
             ->where('preview.errors.0.message', 'Office mobile number appears more than once in this file.')
             ->where('preview.valid.1.number', 'P5-'.$suffix));
+    expect(employeeImportLogFile()['errors'])->toHaveCount(3);
     createProfileImportEmployee('BLOCK-'.$suffix, "056 {$suffix}");
     $this->post(route('employees.import.confirm'), ['token' => $token])->assertSessionHasErrors(['file']);
-    expect(Employee::query()->where('emp_num', 'P3-'.$suffix)->exists())->toBeFalse();
+    $log = employeeImportLogFile();
+    expect(Employee::query()->where('emp_num', 'P3-'.$suffix)->exists())->toBeFalse()
+        ->and($log['status'])->toBe('failed')
+        ->and(collect($log['errors'])->pluck('field'))->toContain('file');
 });
 
 test('only admin and hr can access the import and the client template keeps its order without sample data', function () {
@@ -521,16 +537,18 @@ test('existing employee row updates allowed employment and profile fields while 
         ->and($profile->gender)->toBe('M')
         ->and($profile->visa_from)->toBe($orgA->org_name);
 
-    $log = EmployeeImportLog::query()->where('employee_id', $existing->id)->sole();
-    expect($log->action)->toBe('updated')
-        ->and($log->emp_num)->toBe($existing->emp_num)
-        ->and($log->employee_name)->toBe('Existing Employee')
-        ->and($log->changes['Department'])->toMatchArray(['old' => $deptAName, 'new' => $deptBName])
-        ->and($log->changes['Designation'])->toMatchArray(['old' => $designationA->title, 'new' => $designationB->title])
-        ->and($log->changes['Employment Status'])->toMatchArray(['old' => 'fulltime', 'new' => 'parttime'])
-        ->and($log->changes['Nationality'])->toMatchArray(['old' => 'Indian', 'new' => 'Emirati'])
-        ->and($log->changes['Blood Group'])->toMatchArray(['old' => null, 'new' => 'O+'])
-        ->and($log->changes)->not->toHaveKey('Gender');
+    $log = employeeImportLogFile();
+    expect($log['records'][0]['action'])->toBe('updated')
+        ->and($log['records'][0]['employee_number'])->toBe($existing->emp_num)
+        ->and($log['records'][0]['employee_name'])->toBe('Existing Employee')
+        ->and($log['records'][0]['changes']['Department'])->toMatchArray(['old' => $deptAName, 'new' => $deptBName])
+        ->and($log['records'][0]['changes']['Designation'])->toMatchArray(['old' => $designationA->title, 'new' => $designationB->title])
+        ->and($log['records'][0]['changes']['Employment Status'])->toMatchArray(['old' => 'fulltime', 'new' => 'parttime'])
+        ->and($log['records'][0]['changes']['Nationality'])->toMatchArray(['old' => 'Indian', 'new' => 'Emirati'])
+        ->and($log['records'][0]['changes']['Blood Group'])->toMatchArray(['old' => null, 'new' => 'O+'])
+        ->and($log['records'][0]['changes'])->not->toHaveKey('Gender')
+        ->and($log['status'])->toBe('completed')
+        ->and($log['actor']['id'])->toBe($hr->id);
 });
 
 test('existing employee row is blocked when a protected field differs from the live record', function () {
@@ -564,8 +582,8 @@ test('existing employee row is blocked when a protected field differs from the l
             ->has('preview.errors', 1)
             ->where('preview.errors.0.message', 'Name cannot be changed for an existing employee.'));
 
-    expect($existing->fresh()->designation)->toBe('Engineer');
-    expect(EmployeeImportLog::query()->where('employee_id', $existing->id)->exists())->toBeFalse();
+    expect($existing->fresh()->designation)->toBe('Engineer')
+        ->and(employeeImportLogFile()['errors'][0]['number'])->toBe($existing->emp_num);
 });
 
 test('existing employee row is blocked when the office mobile number belongs to a different employee', function () {
@@ -604,41 +622,57 @@ test('employee import history page is searchable by employee number or name and 
         ->assertForbidden();
 
     $suffix = random_int(1000000, 9999999);
-    $employeeA = createProfileImportEmployee("LOG-A-{$suffix}");
-    $employeeB = createProfileImportEmployee("LOG-B-{$suffix}");
-
-    EmployeeImportLog::query()->create([
-        'batch_id' => (string) Str::uuid(),
-        'employee_id' => $employeeA->id,
-        'emp_num' => $employeeA->emp_num,
-        'employee_name' => 'Searchable Alpha',
-        'action' => 'created',
-        'actor_id' => $hr->id,
-        'actor_name' => $hr->name,
-        'changes' => [],
-    ]);
-    EmployeeImportLog::query()->create([
-        'batch_id' => (string) Str::uuid(),
-        'employee_id' => $employeeB->id,
-        'emp_num' => $employeeB->emp_num,
-        'employee_name' => 'Different Beta',
-        'action' => 'updated',
-        'actor_id' => $hr->id,
-        'actor_name' => $hr->name,
-        'changes' => ['Department' => ['old' => 'Old', 'new' => 'New']],
-    ]);
+    $batchA = (string) Str::uuid();
+    $batchB = (string) Str::uuid();
+    $baseLog = [
+        'status' => 'completed',
+        'file_name' => 'employees.csv',
+        'started_at' => now()->toIso8601String(),
+        'completed_at' => now()->toIso8601String(),
+        'actor' => ['id' => $hr->id, 'name' => $hr->name],
+        'summary' => ['created' => 1, 'updated' => 0, 'warning_count' => 0],
+        'errors' => [],
+        'warnings' => [],
+    ];
+    Storage::disk('local')->put('employee-import-logs/'.$batchA.'.json', json_encode([
+        ...$baseLog,
+        'batch_id' => $batchA,
+        'records' => [[
+            'employee_number' => "LOG-A-{$suffix}",
+            'employee_name' => 'Searchable Alpha',
+            'action' => 'created',
+            'changes' => [],
+        ]],
+    ], JSON_THROW_ON_ERROR));
+    Storage::disk('local')->put('employee-import-logs/'.$batchB.'.json', json_encode([
+        ...$baseLog,
+        'batch_id' => $batchB,
+        'records' => [[
+            'employee_number' => "LOG-B-{$suffix}",
+            'employee_name' => 'Different Beta',
+            'action' => 'updated',
+            'changes' => ['Department' => ['old' => 'Old', 'new' => 'New']],
+        ]],
+    ], JSON_THROW_ON_ERROR));
 
     $this->actingAs($hr)
         ->get(route('employees.import.logs', ['search' => 'Searchable']))
         ->assertOk()
         ->assertInertia(fn ($page) => $page->component('employees/import-logs')
-            ->has('logs.data', 1)
-            ->where('logs.data.0.emp_num', $employeeA->emp_num)
-            ->where('logs.data.0.employee_name', 'Searchable Alpha'));
+            ->has('batches', 1)
+            ->where('batches.0.batch_id', $batchA));
 
     $this->actingAs($hr)
-        ->get(route('employees.import.logs', ['search' => $employeeB->emp_num]))
+        ->get(route('employees.import.logs', ['search' => "LOG-B-{$suffix}"]))
         ->assertOk()
-        ->assertInertia(fn ($page) => $page->has('logs.data', 1)
-            ->where('logs.data.0.employee_name', 'Different Beta'));
+        ->assertInertia(fn ($page) => $page->has('batches', 1)
+            ->where('batches.0.batch_id', $batchB));
+
+    $this->actingAs($hr)
+        ->get(route('employees.import.logs.download', ['batch' => $batchA]))
+        ->assertDownload('employee-import-'.$batchA.'.json');
+
+    $this->actingAs(createHrmsLoginUser('finance'))
+        ->get(route('employees.import.logs.download', ['batch' => $batchA]))
+        ->assertForbidden();
 });

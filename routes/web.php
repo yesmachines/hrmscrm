@@ -56,6 +56,9 @@ Route::middleware(['auth', EnsureHrmsLoginRole::class])->group(function () {
         Route::get('errors', [EmployeeProfileImportController::class, 'errors'])->name('errors');
         Route::delete('/', [EmployeeProfileImportController::class, 'discard'])->name('discard');
         Route::get('logs', [EmployeeProfileImportController::class, 'logs'])->name('logs');
+        Route::get('logs/{batch}/download', [EmployeeProfileImportController::class, 'downloadLog'])
+            ->whereUuid('batch')
+            ->name('logs.download');
     });
     Route::resource('employees', EmployeeController::class);
     Route::patch('employees/{employee}/status', [EmployeeController::class, 'updateStatus'])->name('employees.update-status');
