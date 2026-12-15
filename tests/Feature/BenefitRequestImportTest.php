@@ -89,6 +89,7 @@ test('HR can upload the Excel template', function () {
     $this->actingAs($this->hr)
         ->from(route('benefit-requests.import'))
         ->post(route('benefit-requests.import.store'), [
+            'organisation_id' => $this->organisation->id,
             'file' => UploadedFile::fake()->createWithContent('benefits.xlsx', $xls),
         ])
         ->assertRedirect(route('benefit-requests.index'));
@@ -99,6 +100,129 @@ test('HR can upload the Excel template', function () {
         ->and($importedRequest->benefit_type_id)->toBe($this->benefitType->id)
         ->and($importedRequest->status)->toBe('paid')
         ->and($importedRequest->is_imported)->toBeTrue();
+});
+
+test('HR can import birthday vouchers from card numbers and voucher dates', function () {
+    $this->benefitType->update(['name' => 'Birthday Voucher']);
+    $voucherDate = today()->startOfYear();
+    $workbook = Xlsx::write('Birthday Vouchers', [
+        ["ID\nCARD NO", 'NAME', 'DOB', "MONTH BIRTHDAY\nVOUCHER RECEIVED", 'ORGINAL HIRE DATE', 'BIRTHDAY BENEFIT'],
+        [$this->employee->emp_num, 'Ignored Name', 'Ignored DOB', $voucherDate->format('d-M'), 'Ignored Hire Date', '200 AED'],
+    ]);
+    $payload = ['organisation_id' => $this->organisation->id, 'birthday_voucher' => '1'];
+
+    $this->actingAs($this->hr)->from(route('benefit-requests.index'))
+        ->post(route('benefit-requests.import.store'), [
+            ...$payload,
+            'file' => UploadedFile::fake()->createWithContent('birthday.xlsx', $workbook),
+        ])->assertRedirect(route('benefit-requests.index'))->assertSessionHasNoErrors();
+
+    $benefit = BenefitRequest::query()->sole();
+    expect($benefit->employee_id)->toBe($this->employee->id)
+        ->and($benefit->benefit_type_id)->toBe($this->benefitType->id)
+        ->and($benefit->request_date->toDateString())->toBe($voucherDate->toDateString())
+        ->and($benefit->paidAt()->toDateString())->toBe($voucherDate->toDateString())
+        ->and($benefit->status)->toBe('paid')
+        ->and($benefit->amount)->toBe('200.00')
+        ->and($benefit->currency)->toBe('AED');
+
+    $this->post(route('benefit-requests.import.store'), [
+        ...$payload,
+        'file' => UploadedFile::fake()->createWithContent('birthday.xlsx', $workbook),
+    ])->assertSessionHasErrors('file');
+
+    expect(BenefitRequest::query()->count())->toBe(1);
+});
+
+test('HR can import paid SELF workbooks with paid dates, blank currency and no relationship header', function () {
+    $this->benefitType->update(['name' => 'Self Airticket Allowance']);
+    $paidOn = today();
+    $headers = ['employee_code', 'employee Name', 'benefit_code', 'request_date', 'Category', 'description', 'status', 'amount', 'currency', 'request_no', 'paid on'];
+    $row = [$this->employee->emp_num, '', '', 'NA', 'SELF', 'SELF AIRTICKET ALLOWANCE', 'PAID', '1500', '', '', $paidOn->format('d-m-Y')];
+
+    $this->actingAs($this->hr)->from(route('benefit-requests.index'))
+        ->post(route('benefit-requests.import.store'), [
+            'organisation_id' => $this->organisation->id,
+            'benefit_type_in_description' => '1',
+            'file' => UploadedFile::fake()->createWithContent('self.xlsx', Xlsx::write('Benefits', [$headers, $row])),
+        ])->assertRedirect(route('benefit-requests.index'))->assertSessionHasNoErrors();
+
+    $benefit = BenefitRequest::query()->sole();
+    expect($benefit->benefit_type_id)->toBe($this->benefitType->id)
+        ->and($benefit->request_date->toDateString())->toBe($paidOn->toDateString())
+        ->and($benefit->currency)->toBe('AED')
+        ->and($benefit->relationship)->toBeNull()
+        ->and($benefit->paidAt()->toDateString())->toBe($paidOn->toDateString());
+});
+
+test('Description mode still rejects unusable dates and missing dependent relationships', function (string $requestDate, ?string $paidOn, bool $isDependent, string $expectedError) {
+    $this->benefitType->update([
+        'name' => 'Legacy Allowance',
+        'applies_to' => $isDependent ? 'dependent' : 'employee',
+        'allowed_relationships' => $isDependent ? ['child'] : [],
+    ]);
+    $headers = ['employee_code', 'request_date', 'Category', 'description', 'status', 'amount', 'currency', 'paid on'];
+    $row = [$this->employee->emp_num, $requestDate ?: today()->toDateString(), 'SELF', 'Legacy Allowance', 'PAID', '1500', 'AED', $paidOn ?? today()->toDateString()];
+
+    $this->actingAs($this->hr)->from(route('benefit-requests.index'))
+        ->post(route('benefit-requests.import.store'), [
+            'organisation_id' => $this->organisation->id,
+            'benefit_type_in_description' => '1',
+            'file' => UploadedFile::fake()->createWithContent('invalid.xlsx', Xlsx::write('Benefits', [$headers, $row])),
+        ])->assertSessionHasErrors('file');
+
+    expect(session('errors')->first('file'))->toContain($expectedError)
+        ->and(BenefitRequest::query()->count())->toBe(0);
+})->with([
+    'missing payment date' => ['NA', '', false, 'request_date is required'],
+    'invalid explicit request date' => ['invalid', null, false, "request_date 'invalid' is invalid"],
+    'dependent benefit' => ['', null, true, 'relationship is required for dependent benefits'],
+]);
+
+test('HR can match benefit types in Description without falling back to Category', function () {
+    $descriptionType = BenefitType::factory()->create([
+        'organisation_id' => $this->organisation->id,
+        'name' => 'Dependent Airticket Allowance 2026',
+        'applies_to' => 'dependent',
+        'allowed_relationships' => ['son'],
+    ]);
+    $otherOrganisation = Organisation::query()->create([
+        'org_name' => 'Outside description import', 'short_name' => 'ODI', 'status' => 1,
+    ]);
+    $outsideType = BenefitType::factory()->create([
+        'organisation_id' => $otherOrganisation->id,
+        'name' => 'Dependent Insurance',
+    ]);
+    $row = [
+        'employee_code' => $this->employee->employee_code,
+        'request_date' => today()->toDateString(),
+        'relationship' => 'SON',
+        'category' => $this->benefitType->name,
+        'description' => 'DEPENDENT AIRTICKET ALLOWANCE 2026',
+        'status' => 'PAID',
+        'amount' => '1500',
+        'currency' => 'AED',
+    ];
+    $payload = ['organisation_id' => $this->organisation->id, 'benefit_type_in_description' => '1'];
+
+    $this->actingAs($this->hr)->from(route('benefit-requests.index'))
+        ->post(route('benefit-requests.import.store'), [
+            ...$payload,
+            'file' => UploadedFile::fake()->createWithContent('mixed.xlsx', ($this->buildXls)([
+                $row,
+                [...$row, 'description' => $outsideType->name],
+            ])),
+        ])->assertSessionHasErrors('file');
+
+    expect(session('errors')->first('file'))->toContain("Row 3: Description '{$outsideType->name}' was not found")
+        ->and(BenefitRequest::query()->count())->toBe(0);
+
+    $this->post(route('benefit-requests.import.store'), [
+        ...$payload,
+        'file' => UploadedFile::fake()->createWithContent('benefits.xlsx', ($this->buildXls)([$row])),
+    ])->assertRedirect(route('benefit-requests.index'));
+
+    expect(BenefitRequest::query()->sole()->benefit_type_id)->toBe($descriptionType->id);
 });
 
 test('HR can import the sample layout with employee numbers and pending-dues adjustments', function () {
@@ -135,6 +259,7 @@ test('HR can import the sample layout with employee numbers and pending-dues adj
     $this->actingAs($this->hr)
         ->from(route('benefit-requests.import'))
         ->post(route('benefit-requests.import.store'), [
+            'organisation_id' => $this->organisation->id,
             'file' => UploadedFile::fake()->createWithContent('benefits.xlsx', $xls),
         ])
         ->assertRedirect(route('benefit-requests.index'));
@@ -190,6 +315,7 @@ test('HR can import history while preserving supplied request numbers and genera
     $this->actingAs($this->hr)
         ->from(route('benefit-requests.import'))
         ->post(route('benefit-requests.import.store'), [
+            'organisation_id' => $this->organisation->id,
             'file' => UploadedFile::fake()->createWithContent('benefits.xlsx', $xls),
         ])
         ->assertRedirect(route('benefit-requests.index'));
@@ -229,6 +355,7 @@ test('duplicate claims within a file reject the entire upload and identify their
     $response = $this->actingAs($this->hr)
         ->from(route('benefit-requests.import'))
         ->post(route('benefit-requests.import.store'), [
+            'organisation_id' => $this->organisation->id,
             'file' => UploadedFile::fake()->createWithContent('benefits.xlsx', $xls),
         ]);
 
@@ -276,6 +403,7 @@ test('a claim matching an existing request is rejected without creating other ro
     $this->actingAs($this->hr)
         ->from(route('benefit-requests.import'))
         ->post(route('benefit-requests.import.store'), [
+            'organisation_id' => $this->organisation->id,
             'file' => UploadedFile::fake()->createWithContent('benefits.xlsx', $xls),
         ])
         ->assertRedirect(route('benefit-requests.import'))
@@ -305,6 +433,7 @@ test('invalid rows reject the entire upload without partially importing valid ro
     $this->actingAs($this->hr)
         ->from(route('benefit-requests.import'))
         ->post(route('benefit-requests.import.store'), [
+            'organisation_id' => $this->organisation->id,
             'file' => UploadedFile::fake()->createWithContent('benefits.xlsx', $xls),
         ])
         ->assertRedirect(route('benefit-requests.import'))
@@ -359,6 +488,7 @@ test('import validates the current year, benefit organisation, and dependent rel
     $this->actingAs($this->hr)
         ->from(route('benefit-requests.import'))
         ->post(route('benefit-requests.import.store'), [
+            'organisation_id' => $this->organisation->id,
             'file' => UploadedFile::fake()->createWithContent('benefits.xlsx', $xls),
         ])
         ->assertRedirect(route('benefit-requests.import'))
@@ -369,6 +499,61 @@ test('import validates the current year, benefit organisation, and dependent rel
     expect($errorMessage)
         ->toContain("relationship 'wife' is not allowed")
         ->toContain('current year')
-        ->toContain("does not belong to the employee's organisation")
+        ->toContain("benefit_code '{$otherOrganisationBenefit->code}' was not found")
         ->and(BenefitRequest::query()->count())->toBe(0);
+});
+
+test('benefit import requires an active organisation', function (bool $inactive) {
+    $payload = ['file' => UploadedFile::fake()->create('benefits.xlsx')];
+    if ($inactive) {
+        $this->organisation->update(['status' => 0]);
+        $payload['organisation_id'] = $this->organisation->id;
+    }
+
+    $this->actingAs($this->hr)
+        ->from(route('benefit-requests.index'))
+        ->post(route('benefit-requests.import.store'), $payload)
+        ->assertRedirect(route('benefit-requests.index'))
+        ->assertSessionHasErrors('organisation_id');
+
+    expect(BenefitRequest::query()->count())->toBe(0);
+})->with([false, true]);
+
+test('benefit import scopes employee aliases and rejects the whole workbook for an out of scope row', function () {
+    $otherOrganisation = Organisation::query()->create([
+        'org_name' => 'Outside Benefits', 'short_name' => 'OBI', 'status' => 1,
+    ]);
+    $outsideEmployee = Employee::query()->create([
+        'user_id' => SalesCrmUser::factory()->create()->id,
+        'organisation_id' => $otherOrganisation->id,
+        'emp_num' => $this->employee->employee_code,
+        'employee_code' => 'OUT-'.Str::upper(Str::random(8)),
+        'designation' => 'Employee',
+        'division' => 'Operations',
+        'status' => 1,
+    ]);
+    $validRow = [
+        'employee_code' => $this->employee->employee_code,
+        'benefit_code' => $this->benefitType->code,
+        'request_date' => today()->toDateString(),
+        'description' => 'In-scope benefit.',
+        'status' => 'submitted',
+    ];
+    $outsideRow = [...$validRow, 'employee_code' => $outsideEmployee->employee_code];
+
+    $this->actingAs($this->hr)->from(route('benefit-requests.index'))
+        ->post(route('benefit-requests.import.store'), [
+            'organisation_id' => $this->organisation->id,
+            'file' => UploadedFile::fake()->createWithContent('mixed.xlsx', ($this->buildXls)([$validRow, $outsideRow])),
+        ])->assertSessionHasErrors('file');
+
+    expect(session('errors')->first('file'))->toContain('Row 3:', $outsideEmployee->employee_code)
+        ->and(BenefitRequest::query()->count())->toBe(0);
+
+    $this->post(route('benefit-requests.import.store'), [
+        'organisation_id' => $this->organisation->id,
+        'file' => UploadedFile::fake()->createWithContent('scoped.xlsx', ($this->buildXls)([$validRow])),
+    ])->assertRedirect(route('benefit-requests.index'));
+
+    expect(BenefitRequest::query()->sole()->employee_id)->toBe($this->employee->id);
 });

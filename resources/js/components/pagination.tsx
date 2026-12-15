@@ -6,14 +6,42 @@ export type PaginationLink = {
     active: boolean;
 };
 
-export default function Pagination({ links }: { links?: PaginationLink[] }) {
-    if (!links || links.length <= 3) {
+export default function Pagination({
+    links,
+    perPage,
+    onPerPageChange,
+}: {
+    links?: PaginationLink[];
+    perPage?: number;
+    onPerPageChange?: (perPage: number) => void;
+}) {
+    const pageLinks = links && links.length > 3 ? links : [];
+
+    if (!onPerPageChange && pageLinks.length === 0) {
         return null;
     }
 
     return (
-        <div className="flex flex-wrap gap-2">
-            {links.map((link, index) =>
+        <div className="flex flex-wrap items-center gap-2">
+            {onPerPageChange && (
+                <label className="mr-2 flex items-center gap-2 text-sm text-muted-foreground">
+                    Rows per page
+                    <select
+                        value={perPage}
+                        onChange={(event) =>
+                            onPerPageChange(Number(event.target.value))
+                        }
+                        className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground"
+                    >
+                        {[10, 25, 50].map((size) => (
+                            <option key={size} value={size}>
+                                {size}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            )}
+            {pageLinks.map((link, index) =>
                 link.url ? (
                     <Link
                         key={index}

@@ -17,6 +17,9 @@ class RewardCategoryController extends Controller
      */
     public function index(Request $request): Response
     {
+        $validated = $request->validate([
+            'per_page' => ['nullable', 'integer', 'in:10,25,50'],
+        ]);
         $search = trim((string) $request->input('search', ''));
 
         $categories = RewardCategory::query()
@@ -29,7 +32,7 @@ class RewardCategoryController extends Controller
                 });
             })
             ->orderBy('reward_name')
-            ->paginate(15)
+            ->paginate((int) ($validated['per_page'] ?? 10))
             ->withQueryString();
 
         return Inertia::render('rewards/categories', [

@@ -164,28 +164,31 @@ class BenefitRequestImportService
      *
      * @throws ValidationException
      */
-    public function importFile(UploadedFile $file, int $importerId): int
+    public function importFile(UploadedFile $file, int $importerId, ?int $organisationId = null, bool $benefitTypeInDescription = false, bool $birthdayVoucher = false): int
     {
         $rows = match (strtolower($file->getClientOriginalExtension())) {
             'csv', 'txt' => $this->readCsv($file),
-            'xlsx' => $this->readXlsx($file),
+            'xlsx' => $this->readXlsx($file, $benefitTypeInDescription, $birthdayVoucher),
             default => $this->throwImportErrors([
                 'Upload a CSV file or the provided XLSX template.',
             ]),
         };
-        $employeesByCode = $this->employeesByCode($rows);
+        $employeesByCode = $this->employeesByCode($rows, $organisationId);
         $benefitCodes = $this->benefitCodesFromRows($rows);
-        $benefitNames = $this->benefitNamesFromRows($rows);
+        $benefitNameColumn = $benefitTypeInDescription && ! $birthdayVoucher ? 'description' : 'category';
+        $benefitNames = $this->benefitNamesFromRows($rows, $benefitNameColumn);
 
         return DB::transaction(function () use (
             $rows,
             $employeesByCode,
             $benefitCodes,
             $benefitNames,
+            $benefitNameColumn,
             $importerId,
+            $organisationId,
         ): int {
-            $benefitTypesByCode = $this->benefitTypesByCode($benefitCodes);
-            $benefitTypesByName = $this->benefitTypesByName($benefitNames);
+            $benefitTypesByCode = $this->benefitTypesByCode($benefitCodes, $organisationId);
+            $benefitTypesByName = $this->benefitTypesByName($benefitNames, $organisationId);
             $parsedRows = [];
             $errors = [];
 
@@ -196,6 +199,7 @@ class BenefitRequestImportService
                     $employeesByCode,
                     $benefitTypesByCode,
                     $benefitTypesByName,
+                    $benefitNameColumn,
                     $errors,
                 );
 
@@ -329,7 +333,7 @@ class BenefitRequestImportService
     /**
      * @return list<array{row_number: int, data: array<string, string>}>
      */
-    private function readXlsx(UploadedFile $file): array
+    private function readXlsx(UploadedFile $file, bool $benefitTypeInDescription, bool $birthdayVoucher): array
     {
         try {
             $records = Xlsx::read((string) $file->getRealPath());
@@ -337,14 +341,74 @@ class BenefitRequestImportService
             $this->throwImportErrors([$exception->getMessage()]);
         }
 
-        return $this->rowsFromRecords($records, 'XLSX');
+        if ($birthdayVoucher) {
+            $records = $this->birthdayVoucherRecords($records);
+        }
+
+        return $this->rowsFromRecords($records, 'XLSX', $benefitTypeInDescription);
+    }
+
+    /**
+     * @param  list<array{row_number: int, cells: list<string>}>  $records
+     * @return list<array{row_number: int, cells: list<string>}>
+     */
+    private function birthdayVoucherRecords(array $records): array
+    {
+        $headers = array_map(
+            fn (string $header): string => preg_replace('/\s+/', ' ', $this->normalizeIdentifier($header)) ?? '',
+            $records[0]['cells'] ?? [],
+        );
+        $columns = [];
+
+        foreach (['ID CARD NO', 'MONTH BIRTHDAY VOUCHER RECEIVED', 'BIRTHDAY BENEFIT'] as $requiredHeader) {
+            $matches = array_keys($headers, $requiredHeader, true);
+            if (count($matches) !== 1) {
+                $this->throwImportErrors(["The birthday voucher workbook must contain exactly one '{$requiredHeader}' column."]);
+            }
+            $columns[] = $matches[0];
+        }
+
+        [$employeeColumn, $dateColumn, $amountColumn] = $columns;
+        $mappedRecords = [[
+            'row_number' => 1,
+            'cells' => ['employee_code', 'request_date', 'relationship', 'category', 'description', 'status', 'amount', 'currency', 'paid_on'],
+        ]];
+
+        foreach (array_slice($records, 1) as $record) {
+            $employee = trim($record['cells'][$employeeColumn] ?? '');
+            $voucherDate = trim($record['cells'][$dateColumn] ?? '');
+            $amount = trim($record['cells'][$amountColumn] ?? '');
+            if ($employee === '' && $voucherDate === '' && $amount === '') {
+                continue;
+            }
+
+            if (preg_match('/\A(\d{1,2})-([A-Za-z]{3})\z/', $voucherDate, $dateParts) === 1) {
+                $dateWithYear = str_pad($dateParts[1], 2, '0', STR_PAD_LEFT).'-'.$dateParts[2].'-'.today()->format('Y');
+                $date = DateTimeImmutable::createFromFormat('!d-M-Y', $dateWithYear);
+                if ($date !== false && strcasecmp($date->format('d-M-Y'), $dateWithYear) === 0) {
+                    $voucherDate = $date->format('Y-m-d');
+                }
+            }
+
+            $currency = 'AED';
+            if (preg_match('/\A(\d+(?:\.\d{1,2})?)\s*([A-Za-z]{3})\z/', $amount, $amountParts) === 1) {
+                [, $amount, $currency] = $amountParts;
+            }
+
+            $mappedRecords[] = [
+                'row_number' => $record['row_number'],
+                'cells' => [$employee, $voucherDate, '', 'Birthday Voucher', 'Birthday Voucher', 'paid', $amount, $currency, $voucherDate],
+            ];
+        }
+
+        return $mappedRecords;
     }
 
     /**
      * @param  list<array{row_number: int, cells: list<string|null>}>  $records
      * @return list<array{row_number: int, data: array<string, string>}>
      */
-    private function rowsFromRecords(array $records, string $format): array
+    private function rowsFromRecords(array $records, string $format, bool $allowMissingRelationship = false): array
     {
         if ($records === [] || $records[0]['cells'] === []) {
             $this->throwImportErrors(["The {$format} file is empty or has no header row."]);
@@ -365,6 +429,10 @@ class BenefitRequestImportService
         }
 
         $missingHeaders = array_values(array_diff(self::REQUIRED_HEADERS, $headers));
+
+        if ($allowMissingRelationship) {
+            $missingHeaders = array_values(array_diff($missingHeaders, ['relationship']));
+        }
 
         if ($missingHeaders !== []) {
             $headerErrors[] = "Missing required {$format} headers: ".implode(', ', $missingHeaders).'.';
@@ -435,7 +503,7 @@ class BenefitRequestImportService
      * @param  list<array{row_number: int, data: array<string, string>}>  $rows
      * @return array<string, list<array{id: int, organisation_id: int|null}>>
      */
-    private function employeesByCode(array $rows): array
+    private function employeesByCode(array $rows, ?int $organisationId): array
     {
         $employeeCodes = [];
 
@@ -454,6 +522,7 @@ class BenefitRequestImportService
         $codes = array_values($employeeCodes);
         $placeholders = implode(',', array_fill(0, count($codes), '?'));
         $employees = Employee::query()
+            ->when($organisationId !== null, fn ($query) => $query->where('organisation_id', $organisationId))
             ->where(function ($query) use ($placeholders, $codes): void {
                 $query->whereRaw('UPPER(TRIM(employee_code)) IN ('.$placeholders.')', $codes)
                     ->orWhereRaw('UPPER(TRIM(emp_num)) IN ('.$placeholders.')', $codes);
@@ -503,12 +572,12 @@ class BenefitRequestImportService
      * @param  list<array{row_number: int, data: array<string, string>}>  $rows
      * @return list<string>
      */
-    private function benefitNamesFromRows(array $rows): array
+    private function benefitNamesFromRows(array $rows, string $benefitNameColumn): array
     {
         $benefitNames = [];
 
         foreach ($rows as $row) {
-            $benefitName = $this->normalizeIdentifier($row['data']['category'] ?? '');
+            $benefitName = $this->normalizeIdentifier($row['data'][$benefitNameColumn] ?? '');
 
             if ($benefitName !== '' && trim($row['data']['benefit_code'] ?? '') === '') {
                 $benefitNames[$benefitName] = $benefitName;
@@ -522,7 +591,7 @@ class BenefitRequestImportService
      * @param  list<string>  $benefitNames
      * @return array<string, BenefitType>
      */
-    private function benefitTypesByName(array $benefitNames): array
+    private function benefitTypesByName(array $benefitNames, ?int $organisationId): array
     {
         if ($benefitNames === []) {
             return [];
@@ -531,6 +600,7 @@ class BenefitRequestImportService
         $placeholders = implode(',', array_fill(0, count($benefitNames), '?'));
         $benefitTypes = BenefitType::query()
             ->whereRaw('UPPER(TRIM(name)) IN ('.$placeholders.')', $benefitNames)
+            ->when($organisationId !== null, fn ($query) => $query->where('organisation_id', $organisationId))
             ->orderBy('id')
             ->lockForUpdate()
             ->get(['id', 'name', 'code', 'organisation_id', 'applies_to', 'allowed_relationships']);
@@ -548,7 +618,7 @@ class BenefitRequestImportService
      * @param  list<string>  $benefitCodes
      * @return array<string, BenefitType>
      */
-    private function benefitTypesByCode(array $benefitCodes): array
+    private function benefitTypesByCode(array $benefitCodes, ?int $organisationId): array
     {
         if ($benefitCodes === []) {
             return [];
@@ -557,6 +627,7 @@ class BenefitRequestImportService
         $placeholders = implode(',', array_fill(0, count($benefitCodes), '?'));
         $benefitTypes = BenefitType::query()
             ->whereRaw('UPPER(TRIM(code)) IN ('.$placeholders.')', $benefitCodes)
+            ->when($organisationId !== null, fn ($query) => $query->where('organisation_id', $organisationId))
             ->orderBy('id')
             ->lockForUpdate()
             ->get(['id', 'code', 'organisation_id', 'applies_to', 'allowed_relationships']);
@@ -583,6 +654,7 @@ class BenefitRequestImportService
         array $employeesByCode,
         array $benefitTypesByCode,
         array $benefitTypesByName,
+        string $benefitNameColumn,
         array &$errors,
     ): ?array {
         $rowErrors = [];
@@ -604,7 +676,8 @@ class BenefitRequestImportService
         }
 
         $benefitCode = trim($row['benefit_code'] ?? '');
-        $categoryName = trim($row['category'] ?? '');
+        $benefitName = trim($row[$benefitNameColumn] ?? '');
+        $benefitNameLabel = ucfirst($benefitNameColumn);
         $benefitType = null;
 
         if ($benefitCode !== '') {
@@ -613,16 +686,16 @@ class BenefitRequestImportService
             if ($benefitType === null) {
                 $rowErrors[] = "Row {$rowNumber}: benefit_code '{$benefitCode}' was not found.";
             }
-        } elseif ($categoryName !== '') {
+        } elseif ($benefitName !== '') {
             if ($employee !== null) {
-                $benefitType = $benefitTypesByName[$employee['organisation_id'].'|'.$this->normalizeIdentifier($categoryName)] ?? null;
+                $benefitType = $benefitTypesByName[$employee['organisation_id'].'|'.$this->normalizeIdentifier($benefitName)] ?? null;
 
                 if ($benefitType === null) {
-                    $rowErrors[] = "Row {$rowNumber}: Category '{$categoryName}' was not found for the employee's organisation.";
+                    $rowErrors[] = "Row {$rowNumber}: {$benefitNameLabel} '{$benefitName}' was not found for the employee's organisation.";
                 }
             }
         } else {
-            $rowErrors[] = "Row {$rowNumber}: benefit_code or Category is required.";
+            $rowErrors[] = "Row {$rowNumber}: benefit_code or {$benefitNameLabel} is required.";
         }
 
         if (
@@ -632,12 +705,6 @@ class BenefitRequestImportService
         ) {
             $rowErrors[] = "Row {$rowNumber}: benefit_code '{$benefitCode}' does not belong to the employee's organisation.";
         }
-
-        $requestDate = $this->validatedRequestDate(
-            trim($row['request_date'] ?? ''),
-            $rowNumber,
-            $rowErrors,
-        );
 
         $remarks = trim($row['description'] ?? '');
 
@@ -659,8 +726,24 @@ class BenefitRequestImportService
 
         $paidOn = $this->validatedPaidOn(trim($row['paid_on'] ?? ''), $rowNumber, $rowErrors);
 
+        $isLegacySelfPayment = $benefitNameColumn === 'description'
+            && $benefitType?->applies_to === 'employee'
+            && $status === BenefitRequestStatus::Paid->value
+            && $this->normalizeIdentifier($row['category'] ?? '') === 'SELF';
+
+        $requestDateInput = trim($row['request_date'] ?? '');
+        if ($isLegacySelfPayment && in_array($this->normalizeIdentifier($requestDateInput), ['', 'NA'], true)) {
+            $requestDateInput = $paidOn ?? '';
+        }
+
+        $requestDate = $this->validatedRequestDate($requestDateInput, $rowNumber, $rowErrors);
+
         $amountInput = trim($row['amount'] ?? '');
         $currencyInput = trim($row['currency'] ?? '');
+        if ($isLegacySelfPayment && $amountInput !== '' && $currencyInput === '') {
+            $currencyInput = 'AED';
+        }
+
         $amount = null;
         $currency = null;
 

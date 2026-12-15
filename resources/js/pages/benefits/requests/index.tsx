@@ -1,9 +1,10 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { Eye, FileSpreadsheet, RefreshCw, Upload, UploadCloud, UserPlus } from 'lucide-react';
+import { Eye, FileSpreadsheet, Gift, RefreshCw, Upload, UploadCloud, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
     Dialog,
     DialogContent,
@@ -13,6 +14,8 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { dashboard } from '@/routes';
 
 type BenefitRequestRow = {
@@ -48,14 +51,22 @@ const statusClass: Record<string, string> = {
 export default function BenefitRequestsIndex({
     requests,
     filters,
+    organisations,
 }: {
     requests: PaginatedRequests;
     filters: Filters;
+    organisations: { id: number; org_name: string }[];
 }) {
     const [search, setSearch] = useState(filters.search);
     const [status, setStatus] = useState(filters.status);
     const [importDialogOpen, setImportDialogOpen] = useState(false);
-    const importForm = useForm<{ file: File | null }>({ file: null });
+    const importForm = useForm<{ organisation_id: string; benefit_type_in_description: boolean; birthday_voucher: boolean; file: File | null }>({
+        organisation_id: '',
+        benefit_type_in_description: false,
+        birthday_voucher: false,
+        file: null,
+    });
+    const isBirthdayVoucher = importForm.data.birthday_voucher;
 
     const closeImportDialog = () => {
         setImportDialogOpen(false);
@@ -100,6 +111,13 @@ export default function BenefitRequestsIndex({
                         <Button variant="outline" onClick={() => setImportDialogOpen(true)}>
                             <Upload className="mr-2 size-4" />
                             Import
+                        </Button>
+                        <Button variant="outline" onClick={() => {
+                            importForm.setData('birthday_voucher', true);
+                            setImportDialogOpen(true);
+                        }}>
+                            <Gift className="mr-2 size-4" />
+                            Import Birthday Vouchers
                         </Button>
                     </div>
                 </div>
@@ -250,14 +268,49 @@ export default function BenefitRequestsIndex({
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             <FileSpreadsheet className="size-5 text-emerald-600" />
-                            Bulk Import Benefit Requests
+                            {isBirthdayVoucher ? 'Import Birthday Vouchers' : 'Bulk Import Benefit Requests'}
                         </DialogTitle>
                         <DialogDescription>
-                            Upload a completed Excel spreadsheet to import benefit requests.
+                            {isBirthdayVoucher ? 'Birthday Voucher payment records' : 'Upload a completed Excel spreadsheet to import benefit requests.'}
                         </DialogDescription>
                     </DialogHeader>
 
                     <form onSubmit={submitImport} className="space-y-4 pt-2">
+                        <div className="space-y-2">
+                            <Label htmlFor="benefits-import-organisation">
+                                Organisation <span className="text-destructive" aria-hidden="true">*</span>
+                            </Label>
+                            <Select
+                                required
+                                value={importForm.data.organisation_id}
+                                onValueChange={(value) => importForm.setData('organisation_id', value)}
+                            >
+                                <SelectTrigger id="benefits-import-organisation" className="w-full" aria-invalid={Boolean(importForm.errors.organisation_id)}>
+                                    <SelectValue placeholder="Select an organisation" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {organisations.map((organisation) => (
+                                        <SelectItem key={organisation.id} value={String(organisation.id)}>
+                                            {organisation.org_name}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <InputError message={importForm.errors.organisation_id} />
+                        </div>
+                        {!isBirthdayVoucher && (
+                            <div className="space-y-2">
+                                <div className="flex items-center gap-2">
+                                    <Checkbox
+                                        id="benefits-import-type-in-description"
+                                        checked={importForm.data.benefit_type_in_description}
+                                        onCheckedChange={(checked) => importForm.setData('benefit_type_in_description', checked === true)}
+                                    />
+                                    <Label htmlFor="benefits-import-type-in-description">Benefit type is in Description</Label>
+                                </div>
+                                <InputError message={importForm.errors.benefit_type_in_description} />
+                            </div>
+                        )}
                         <div className="rounded-lg border border-dashed border-border bg-muted/20 p-4 text-center">
                             <UploadCloud className="mx-auto mb-2 size-8 text-muted-foreground/70" />
                             <p className="text-sm font-medium">
@@ -278,14 +331,24 @@ export default function BenefitRequestsIndex({
                             <InputError message={importForm.errors.file} className="mt-2" />
                         </div>
 
+                        {isBirthdayVoucher ? (
+                            <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-3 gap-y-2 border-t pt-3 text-sm">
+                                <dt className="font-medium">ID Card No</dt><dd className="text-muted-foreground">Employee code</dd>
+                                <dt className="font-medium">Month Birthday Voucher Received</dt><dd className="text-muted-foreground">Request and payment date</dd>
+                                <dt className="font-medium">Birthday Benefit</dt><dd className="text-muted-foreground">Amount and currency</dd>
+                            </dl>
+                        ) : (
                         <div className="space-y-1.5 rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">
                             <p className="flex items-center gap-1.5 font-semibold text-foreground">
                                 <FileSpreadsheet className="size-3.5 text-primary" />
                                 Instructions & Columns:
                             </p>
                             <p>• <strong>employee_code</strong>: Employee code of the claimant.</p>
-                            <p>• <strong>benefit_code</strong>: Leave blank to match by <strong>Category</strong> name.</p>
+                            <p>• <strong>benefit_code</strong>: Leave blank to match by <strong>{importForm.data.benefit_type_in_description ? 'Description' : 'Category'}</strong> name.</p>
                             <p>• <strong>request_date</strong> / <strong>paid on</strong>: Use DD-MM-YYYY. Request date must be in the current year.</p>
+                            {importForm.data.benefit_type_in_description && (
+                                <p>• Paid <strong>SELF</strong> rows use <strong>paid on</strong> when the request date is blank or NA, and AED when currency is blank.</p>
+                            )}
                             <p>• <strong>status</strong>: submitted, approved, rejected, paid, or cancelled.</p>
                             <p>• Save as an Excel Workbook (.xlsx). Older .xls files are not supported.</p>
                             <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -299,6 +362,7 @@ export default function BenefitRequestsIndex({
                                 </a>
                             </div>
                         </div>
+                        )}
 
                         <DialogFooter className="pt-2">
                             <Button
@@ -311,7 +375,7 @@ export default function BenefitRequestsIndex({
                             </Button>
                             <Button
                                 type="submit"
-                                disabled={importForm.data.file === null || importForm.processing}
+                                disabled={!importForm.data.organisation_id || importForm.data.file === null || importForm.processing}
                                 className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700"
                             >
                                 {importForm.processing ? (
