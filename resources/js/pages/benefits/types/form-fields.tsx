@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 import InputError from '@/components/input-error';
 import { Input } from '@/components/ui/input';
@@ -30,17 +31,22 @@ const fieldClass =
 function Field({
     label,
     name,
+    required,
     error,
     children,
 }: {
     label: string;
     name: string;
+    required?: boolean;
     error?: string;
     children: ReactNode;
 }) {
     return (
         <div className="grid gap-2">
-            <Label htmlFor={name}>{label}</Label>
+            <Label htmlFor={name}>
+                {label}
+                {required && <span className="text-destructive" aria-hidden="true">*</span>}
+            </Label>
             {children}
             <InputError message={error} />
         </div>
@@ -60,6 +66,8 @@ export default function BenefitTypeFormFields({
     organisations,
     defaults = {},
 }: Props) {
+    const [appliesTo, setAppliesTo] = useState(defaults.applies_to ?? 'employee');
+
     return (
         <section className="space-y-4 rounded-2xl border border-border bg-white p-5 shadow-sm">
             <div>
@@ -75,6 +83,7 @@ export default function BenefitTypeFormFields({
                 <Field
                     label="Organisation"
                     name="organisation_id"
+                    required
                     error={errors.organisation_id}
                 >
                     <select
@@ -95,7 +104,7 @@ export default function BenefitTypeFormFields({
                     </select>
                 </Field>
 
-                <Field label="Benefit name" name="name" error={errors.name}>
+                <Field label="Benefit name" name="name" required error={errors.name}>
                     <Input
                         id="name"
                         name="name"
@@ -104,7 +113,7 @@ export default function BenefitTypeFormFields({
                     />
                 </Field>
 
-                <Field label="Code" name="code" error={errors.code}>
+                <Field label="Code" name="code" required error={errors.code}>
                     <Input
                         id="code"
                         name="code"
@@ -121,13 +130,15 @@ export default function BenefitTypeFormFields({
                 <Field
                     label="Applies to"
                     name="applies_to"
+                    required
                     error={errors.applies_to}
                 >
                     <select
                         id="applies_to"
                         name="applies_to"
                         required
-                        defaultValue={defaults.applies_to ?? 'employee'}
+                        value={appliesTo}
+                        onChange={(event) => setAppliesTo(event.target.value)}
                         className={fieldClass}
                     >
                         <option value="employee">Employee</option>
@@ -138,6 +149,7 @@ export default function BenefitTypeFormFields({
                 <Field
                     label="Marital status eligibility"
                     name="marital_status"
+                    required
                     error={errors.marital_status}
                 >
                     <select
@@ -156,6 +168,7 @@ export default function BenefitTypeFormFields({
                 <Field
                     label="Annual claim limit"
                     name="claim_count"
+                    required
                     error={errors.claim_count}
                 >
                     <Input
@@ -172,6 +185,7 @@ export default function BenefitTypeFormFields({
                 <Field
                     label="Minimum service (years)"
                     name="minimum_service_year"
+                    required
                     error={errors.minimum_service_year}
                 >
                     <Input
@@ -184,7 +198,7 @@ export default function BenefitTypeFormFields({
                     />
                 </Field>
 
-                <Field label="Status" name="status" error={errors.status}>
+                <Field label="Status" name="status" required error={errors.status}>
                     <select
                         id="status"
                         name="status"
@@ -205,11 +219,13 @@ export default function BenefitTypeFormFields({
                 <Field
                     label="Allowed relationships"
                     name="allowed_relationships"
+                    required={appliesTo === 'dependent'}
                     error={errors.allowed_relationships}
                 >
                     <Input
                         id="allowed_relationships"
                         name="allowed_relationships"
+                        aria-required={appliesTo === 'dependent'}
                         placeholder="child, wife, father, mother"
                         defaultValue={asText(defaults.allowed_relationships)}
                     />
@@ -218,6 +234,7 @@ export default function BenefitTypeFormFields({
                 <Field
                     label="Required documents"
                     name="allowed_documents"
+                    required
                     error={errors.allowed_documents}
                 >
                     <Textarea

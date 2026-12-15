@@ -393,7 +393,9 @@ export default function RewardCategoriesIndex({
                         </div>
 
                         <div className="space-y-1.5">
-                            <Label htmlFor="create_status">Status</Label>
+                            <Label htmlFor="create_status">
+                                Status <span className="text-destructive">*</span>
+                            </Label>
                             <Select
                                 value={String(createForm.data.status)}
                                 onValueChange={(val) =>
@@ -519,7 +521,9 @@ export default function RewardCategoriesIndex({
                         </div>
 
                         <div className="space-y-1.5">
-                            <Label htmlFor="edit_status">Status</Label>
+                            <Label htmlFor="edit_status">
+                                Status <span className="text-destructive">*</span>
+                            </Label>
                             <Select
                                 value={String(editForm.data.status)}
                                 onValueChange={(val) =>

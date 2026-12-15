@@ -145,7 +145,9 @@ export default function BenefitRequestCreate({
                 >
                     <div className="grid gap-4 sm:grid-cols-2">
                         <div className="grid gap-2">
-                            <Label htmlFor="employee_id">Employee</Label>
+                            <Label htmlFor="employee_id">
+                                Employee <span className="text-destructive" aria-hidden="true">*</span>
+                            </Label>
                             <select
                                 id="employee_id"
                                 name="employee_id"
@@ -171,7 +173,9 @@ export default function BenefitRequestCreate({
                         </div>
 
                         <div className="grid gap-2">
-                            <Label htmlFor="benefit_type_id">Benefit type</Label>
+                            <Label htmlFor="benefit_type_id">
+                                Benefit type <span className="text-destructive" aria-hidden="true">*</span>
+                            </Label>
                             <select
                                 id="benefit_type_id"
                                 name="benefit_type_id"
@@ -213,7 +217,7 @@ export default function BenefitRequestCreate({
                         {selectedBenefit?.applies_to === 'dependent' && (
                             <div className="grid gap-2">
                                 <Label htmlFor="relationship">
-                                    Relationship
+                                    Relationship <span className="text-destructive" aria-hidden="true">*</span>
                                 </Label>
                                 <select
                                     id="relationship"
@@ -250,7 +254,9 @@ export default function BenefitRequestCreate({
                         )}
 
                         <div className="grid gap-2 sm:col-span-2">
-                            <Label htmlFor="description">Description</Label>
+                            <Label htmlFor="description">
+                                Description <span className="text-destructive" aria-hidden="true">*</span>
+                            </Label>
                             <Textarea
                                 id="description"
                                 name="description"
@@ -294,7 +300,8 @@ export default function BenefitRequestCreate({
                                         className="grid gap-2"
                                     >
                                         <Label htmlFor={`document-${index}`}>
-                                            {document.name}
+                                            {document.name}{' '}
+                                            <span className="text-destructive" aria-hidden="true">*</span>
                                         </Label>
                                         <Input
                                             id={`document-${index}`}

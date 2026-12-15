@@ -36,6 +36,7 @@ Route::prefix('v1')->group(function () {
 
         // Benefits Endpoints (Employee Mobile App)
         Route::get('benefits', [BenefitController::class, 'index'])->name('api.v1.benefits.index');
+        Route::get('benefits/statuses', [BenefitController::class, 'statuses'])->name('api.v1.benefits.statuses');
         Route::get('benefits/types/{benefitType}/claim-form', [BenefitController::class, 'claimForm'])
             ->name('api.v1.benefits.types.claim-form');
         Route::get('benefits/requests', [BenefitController::class, 'requests'])->name('api.v1.benefits.requests.index');

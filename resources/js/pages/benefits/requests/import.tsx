@@ -36,7 +36,9 @@ export default function BenefitRequestImport() {
                     <form onSubmit={submit} className="space-y-4">
                         <div className="rounded-lg border border-dashed border-border bg-muted/20 p-4 text-center">
                             <UploadCloud className="mx-auto mb-2 size-8 text-muted-foreground/70" />
-                            <p className="text-sm font-medium">Select Excel Spreadsheet</p>
+                            <p className="text-sm font-medium">
+                                Select Excel Spreadsheet <span className="text-destructive" aria-hidden="true">*</span>
+                            </p>
                             <p className="mb-3 mt-0.5 text-xs text-muted-foreground">
                                 Maximum file size: 5MB (.xls)
                             </p>

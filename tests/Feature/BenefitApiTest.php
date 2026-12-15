@@ -47,6 +47,15 @@ beforeEach(function () {
     ]);
 });
 
+test('authenticated users can list benefit request statuses', function () {
+    $this->getJson('/api/v1/benefits/statuses')->assertUnauthorized();
+
+    $this->withToken($this->token)->getJson('/api/v1/benefits/statuses')
+        ->assertOk()
+        ->assertJsonPath('data.statuses.4', ['value' => 'paid', 'label' => 'Paid'])
+        ->assertJsonCount(6, 'data.statuses');
+});
+
 test('employee can list eligible benefits and submit a request with all required documents', function () {
     $eligible = $this->withToken($this->token)->getJson('/api/v1/benefits');
 
@@ -91,6 +100,12 @@ test('employee can list eligible benefits and submit a request with all required
 
     Storage::disk('local')->assertExists($claimForm->document_file);
     Storage::disk('local')->assertExists($passport->document_file);
+
+    $this->getJson('/api/v1/benefits/requests')
+        ->assertOk()
+        ->assertJsonStructure(['data' => ['requests' => [['approved_at', 'paid_at']]]])
+        ->assertJsonPath('data.requests.0.approved_at', null)
+        ->assertJsonPath('data.requests.0.paid_at', null);
 });
 
 test('documents without names are matched in order to the required documents', function () {
@@ -162,7 +177,7 @@ test('employee must satisfy previous claim document requirements before submitti
         'benefit_type_id' => $this->benefitType->id,
         'employee_id' => $this->employee->id,
         'request_date' => today()->subDay()->toDateString(),
-        'status' => 'completed',
+        'status' => 'paid',
     ]);
 
     $this->withToken($this->token)
@@ -190,7 +205,7 @@ test('an expired previous claim form does not block a new claim when other docum
         'benefit_type_id' => $this->benefitType->id,
         'employee_id' => $this->employee->id,
         'request_date' => today()->subDay()->toDateString(),
-        'status' => 'completed',
+        'status' => 'paid',
     ]);
 
     BenefitDocument::factory()->create([
@@ -226,12 +241,12 @@ test('an expired previous claim form does not block a new claim when other docum
         ->assertCreated();
 });
 
-test('completed imported claims without attachments satisfy previous document requirements', function () {
+test('paid imported claims without attachments satisfy previous document requirements', function () {
     BenefitRequest::factory()->create([
         'benefit_type_id' => $this->benefitType->id,
         'employee_id' => $this->employee->id,
         'request_date' => today()->subDay()->toDateString(),
-        'status' => 'completed',
+        'status' => 'paid',
         'is_imported' => true,
     ]);
 
@@ -334,7 +349,7 @@ test('benefits that fail marital status or annual claim count are not listed', f
     BenefitRequest::factory()->create([
         'benefit_type_id' => $this->benefitType->id,
         'employee_id' => $this->employee->id,
-        'status' => 'completed',
+        'status' => 'paid',
         'request_date' => today()->toDateString(),
     ]);
     BenefitRequest::factory()->create([

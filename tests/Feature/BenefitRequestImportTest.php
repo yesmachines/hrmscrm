@@ -97,7 +97,7 @@ test('HR can upload the Excel template', function () {
 
     expect($importedRequest->employee_id)->toBe($this->employee->id)
         ->and($importedRequest->benefit_type_id)->toBe($this->benefitType->id)
-        ->and($importedRequest->status)->toBe('completed')
+        ->and($importedRequest->status)->toBe('paid')
         ->and($importedRequest->is_imported)->toBeTrue();
 });
 
@@ -144,14 +144,17 @@ test('HR can import the sample layout with employee numbers and pending-dues adj
     $paidHistory = $paidRequest->approvalStatuses()->firstOrFail();
     $adjustedHistory = $adjustedRequest->approvalStatuses()->firstOrFail();
 
-    expect($paidRequest->status)->toBe('completed')
+    expect($paidRequest->status)->toBe('paid')
+        ->and($paidRequest->paidAt()?->toDateString())->toBe($paidOn->toDateString())
+        ->and($paidRequest->approvedAt())->toBeNull()
         ->and($paidRequest->amount)->toBe('1500.00')
         ->and($paidRequest->request_date->toDateString())->toBe(today()->toDateString())
-        ->and($paidHistory->status)->toBe('approved')
+        ->and($paidHistory->status)->toBe('paid')
         ->and($paidHistory->comments)->toBe('Imported status: PAID.')
         ->and($paidHistory->done_by)->toBe($this->hr->id)
         ->and($paidHistory->done_on->toDateString())->toBe($paidOn->toDateString())
-        ->and($adjustedRequest->status)->toBe('completed')
+        ->and($adjustedRequest->status)->toBe('paid')
+        ->and($adjustedRequest->paidAt())->toBeNull()
         ->and($adjustedHistory->comments)->toBe('Imported status: ADJUSTED AGAINST PENDING DUES.')
         ->and($adjustedHistory->done_on->toDateString())->toBe(today()->toDateString());
 });
@@ -195,7 +198,7 @@ test('HR can import history while preserving supplied request numbers and genera
 
     expect($requests)->toHaveCount(2)
         ->and($requests[0]->request_no)->toBe('LEGACY-BEN-001')
-        ->and($requests[0]->status)->toBe('completed')
+        ->and($requests[0]->status)->toBe('paid')
         ->and($requests[0]->amount)->toBe('125.50')
         ->and($requests[0]->currency)->toBe('AED')
         ->and($requests[0]->is_imported)->toBeTrue()
@@ -214,7 +217,7 @@ test('duplicate claims within a file reject the entire upload and identify their
         'benefit_code' => $this->benefitType->code,
         'request_date' => today()->toDateString(),
         'description' => 'Duplicate imported benefit.',
-        'status' => 'completed',
+        'status' => 'paid',
         'amount' => '100.00',
         'currency' => 'AED',
     ];
@@ -263,7 +266,7 @@ test('a claim matching an existing request is rejected without creating other ro
             'benefit_code' => $this->benefitType->code,
             'request_date' => today()->toDateString(),
             'description' => 'Duplicate existing benefit.',
-            'status' => 'completed',
+            'status' => 'paid',
             'amount' => '100.00',
             'currency' => 'AED',
             'request_no' => 'LEGACY-BEN-004',

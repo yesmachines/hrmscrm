@@ -207,8 +207,12 @@ test('HR can approve and complete a request with an approved claim watermark', f
         ->post(route('benefit-requests.complete', $approvedRequest))
         ->assertRedirect(route('benefit-requests.show', $approvedRequest));
 
-    expect($approvedRequest->fresh()->status)->toBe('completed')
-        ->and($approvedRequest->approvalStatuses()->count())->toBe($historyCount);
+    expect($approvedRequest->fresh()->status)->toBe('paid')
+        ->and($approvedRequest->approvalStatuses()->count())->toBe($historyCount + 1);
+
+    $payment = $approvedRequest->approvalStatuses()->where('status', 'paid')->sole();
+    expect($payment->done_by)->toBe($this->hr->id)
+        ->and($payment->done_on)->not->toBeNull();
 });
 
 test('HR cannot approve a request with a non-PDF claim form', function () {

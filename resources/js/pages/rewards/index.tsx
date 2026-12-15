@@ -1182,7 +1182,7 @@ return;
                                         </h4>
                                         <div className="space-y-1.5">
                                             <Label htmlFor="action_comments" className="text-xs">
-                                                Approval / Rejection Comments {selectedReward.status === 'pending' && <span className="text-muted-foreground">(Required if rejecting)</span>}
+                                                Approval / Rejection Comments {selectedReward.status === 'pending' && <span className="text-muted-foreground">(<span className="text-destructive" aria-hidden="true">*</span> Required if rejecting)</span>}
                                             </Label>
                                             <Input
                                                 id="action_comments"
@@ -1321,7 +1321,9 @@ return;
                     <form onSubmit={handleBulkImport} className="space-y-4 pt-2">
                         <div className="rounded-lg border border-dashed border-border p-4 bg-muted/20 text-center">
                             <UploadCloud className="mx-auto size-8 text-muted-foreground/70 mb-2" />
-                            <p className="text-sm font-medium">Select Excel Spreadsheet</p>
+                            <p className="text-sm font-medium">
+                                Select Excel Spreadsheet <span className="text-destructive" aria-hidden="true">*</span>
+                            </p>
                             <p className="text-xs text-muted-foreground mt-0.5 mb-3">
                                 Maximum file size: 5MB (.xlsx)
                             </p>

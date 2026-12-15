@@ -313,12 +313,84 @@
                 ]
             }
         },
+        "/api/v1/benefits/statuses": {
+            "get": {
+                "tags": [
+                    "Benefits"
+                ],
+                "summary": "List benefit request status values and labels",
+                "operationId": "ff4fdca3496702cde801c7357fcf215e",
+                "responses": {
+                    "200": {
+                        "description": "Benefit statuses fetched successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "statusCode": {
+                                            "type": "integer",
+                                            "example": 200
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "data": {
+                                            "properties": {
+                                                "statuses": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "required": [
+                                                            "value",
+                                                            "label"
+                                                        ],
+                                                        "properties": {
+                                                            "value": {
+                                                                "type": "string",
+                                                                "example": "paid",
+                                                                "enum": [
+                                                                    "draft",
+                                                                    "submitted",
+                                                                    "approved",
+                                                                    "rejected",
+                                                                    "paid",
+                                                                    "cancelled"
+                                                                ]
+                                                            },
+                                                            "label": {
+                                                                "type": "string",
+                                                                "example": "Paid"
+                                                            }
+                                                        },
+                                                        "type": "object"
+                                                    }
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/v1/benefits/requests": {
             "get": {
                 "tags": [
                     "Benefits"
                 ],
                 "summary": "List the authenticated employee’s benefit requests",
+                "description": "Each request includes approved_at and paid_at as ISO 8601 timestamps, or null when unavailable.",
                 "operationId": "82bb6b040f172c03c29193a7c9cad051",
                 "parameters": [
                     {
@@ -333,7 +405,7 @@
                                 "submitted",
                                 "approved",
                                 "rejected",
-                                "completed",
+                                "paid",
                                 "cancelled"
                             ]
                         }
@@ -364,7 +436,45 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Benefit requests fetched successfully"
+                        "description": "Benefit requests fetched successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "requests": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "required": [
+                                                            "approved_at",
+                                                            "paid_at"
+                                                        ],
+                                                        "properties": {
+                                                            "approved_at": {
+                                                                "description": "Recorded approval time, or null.",
+                                                                "type": "string",
+                                                                "format": "date-time",
+                                                                "nullable": true
+                                                            },
+                                                            "paid_at": {
+                                                                "description": "Recorded payment time, or null.",
+                                                                "type": "string",
+                                                                "format": "date-time",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        "type": "object"
+                                                    }
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "description": "Unauthenticated"
@@ -1501,6 +1611,31 @@
                 ]
             }
         },
+        "/api/v1/home": {
+            "get": {
+                "tags": [
+                    "Dashboard"
+                ],
+                "summary": "Get employee home dashboard cards",
+                "operationId": "f7152b61253b9b4d63fecb28c7460571",
+                "responses": {
+                    "200": {
+                        "description": "Home dashboard data retrieved successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "404": {
+                        "description": "Employee record not found"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/v1/hr/benefits/organisations": {
             "get": {
                 "tags": [
@@ -2103,7 +2238,7 @@
                                 "submitted",
                                 "approved",
                                 "rejected",
-                                "completed",
+                                "paid",
                                 "cancelled"
                             ]
                         }
@@ -2164,7 +2299,45 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Benefit requests fetched successfully"
+                        "description": "Benefit requests fetched successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "requests": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "required": [
+                                                            "approved_at",
+                                                            "paid_at"
+                                                        ],
+                                                        "properties": {
+                                                            "approved_at": {
+                                                                "description": "Recorded approval time, or null.",
+                                                                "type": "string",
+                                                                "format": "date-time",
+                                                                "nullable": true
+                                                            },
+                                                            "paid_at": {
+                                                                "description": "Recorded payment time, or null.",
+                                                                "type": "string",
+                                                                "format": "date-time",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        "type": "object"
+                                                    }
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "description": "Unauthenticated"
@@ -2452,7 +2625,7 @@
                 "tags": [
                     "HR Benefits"
                 ],
-                "summary": "Mark an approved benefit request as completed (paid)",
+                "summary": "Mark an approved benefit request as paid",
                 "operationId": "f9b25a096fe3c04460bbf082fd70c3e5",
                 "parameters": [
                     {
@@ -2467,7 +2640,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Benefit request marked completed successfully"
+                        "description": "Benefit request marked paid successfully"
                     },
                     "401": {
                         "description": "Unauthenticated"
@@ -2479,7 +2652,7 @@
                         "description": "Benefit request not found"
                     },
                     "422": {
-                        "description": "Only approved requests can be completed"
+                        "description": "Only approved requests can be marked paid"
                     }
                 },
                 "security": [
@@ -2556,13 +2729,13 @@
                     {
                         "name": "format",
                         "in": "query",
-                        "description": "Template format: xls (default) or csv.",
+                        "description": "Template format: xlsx (default) or csv.",
                         "required": false,
                         "schema": {
                             "type": "string",
-                            "default": "xls",
+                            "default": "xlsx",
                             "enum": [
-                                "xls",
+                                "xlsx",
                                 "csv"
                             ]
                         }
@@ -2570,7 +2743,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Template download (.xls or .csv)"
+                        "description": "Template download (.xlsx or .csv)"
                     },
                     "401": {
                         "description": "Unauthenticated"
@@ -2595,7 +2768,7 @@
                     "HR Benefits"
                 ],
                 "summary": "Bulk import current-year benefit history",
-                "description": "Upload a CSV file or the provided XLS template. The import is all-or-nothing: if any row is invalid or a duplicate, nothing is imported and the row errors are returned. Attachments are not imported.",
+                "description": "Upload a CSV file or the provided XLSX template. The import is all-or-nothing: if any row is invalid or a duplicate, nothing is imported and the row errors are returned. Attachments are not imported.",
                 "operationId": "493368428efc7aa29aab82c61aa20e4f",
                 "requestBody": {
                     "required": true,
@@ -2607,7 +2780,7 @@
                                 ],
                                 "properties": {
                                     "file": {
-                                        "description": "CSV or XLS file up to 5 MB.",
+                                        "description": "CSV or XLSX file up to 5 MB.",
                                         "type": "string",
                                         "format": "binary"
                                     }
@@ -3847,6 +4020,29 @@
                 ]
             }
         },
+        "/api/v1/rewards/recognition": {
+            "get": {
+                "tags": [
+                    "Rewards"
+                ],
+                "summary": "Get current-month reward recognition recipients",
+                "description": "Get current-month recognition recipients grouped by reward category shortcode.",
+                "operationId": "769293b40ff1cb3c861630628be6be87",
+                "responses": {
+                    "200": {
+                        "description": "Recognition recipients fetched successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/v1/rewards": {
             "get": {
                 "tags": [
@@ -4399,7 +4595,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "File download stream (.xls or .csv)"
+                        "description": "File download stream (.xlsx or .csv)"
                     },
                     "401": {
                         "description": "Unauthenticated"
@@ -4674,6 +4870,29 @@
                     },
                     "422": {
                         "description": "Validation error"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/visits/today": {
+            "get": {
+                "tags": [
+                    "Visits"
+                ],
+                "summary": "List all visits scheduled for today",
+                "description": "List all visits scheduled for today, regardless of who created them.",
+                "operationId": "d5aa8d5b62665b3100dd69c8c97b638b",
+                "responses": {
+                    "200": {
+                        "description": "Today's visits include id, visitors, company, created_by, status, expected_start_date, and expected_end_date"
                     },
                     "401": {
                         "description": "Unauthenticated"
