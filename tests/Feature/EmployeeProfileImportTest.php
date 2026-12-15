@@ -7,6 +7,7 @@ use App\Models\Organisation;
 use App\Models\SalesCrm\Division;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User;
+use App\Support\Xlsx;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -119,6 +120,31 @@ test('employee import requires the original hire date', function () {
         ->assertInertia(fn ($page) => $page->has('preview.valid', 0)
             ->has('preview.errors', 1)
             ->where('preview.errors.0.message', 'The Original Hire Date field is required.'));
+});
+
+test('hr can preview employee profiles from an xlsx workbook', function () {
+    $hr = createHrmsLoginUser('hr');
+    $department = employeeImportDepartment();
+    $organisation = employeeImportOrganisation();
+    ensureEmployeeImportRole('stores');
+    $suffix = random_int(1000000, 9999999);
+    $file = UploadedFile::fake()->createWithContent('employees.xlsx', Xlsx::write('Employees', [
+        ['ID CARD NO', 'Original Hire Date', 'Name', 'Department', 'Designation', 'Office Mobile Number'],
+        ['XLSX-'.$suffix, '01/01/2020', 'XLSX Employee', $department, 'Engineer', '+97150'.$suffix],
+    ]));
+
+    $response = $this->actingAs($hr)->withoutVite()
+        ->post(route('employees.import.store'), [
+            'file' => $file,
+            'organisation_id' => $organisation->id,
+        ])
+        ->assertSessionDoesntHaveErrors()
+        ->assertRedirect();
+    $token = employeeImportToken($response);
+
+    $this->get(route('employees.import.create', ['preview' => $token]))
+        ->assertInertia(fn ($page) => $page->has('preview.valid', 1)
+            ->where('preview.valid.0.number', 'XLSX-'.$suffix));
 });
 
 test('hr previews duplicates and approves the import of only new employees and profile details', function () {

@@ -318,9 +318,10 @@ export default function EmployeeProfileImport({
                             defaults to Full Time when blank.
                         </li>
                         <li>
-                            Upload the completed Excel template or save your own
-                            spreadsheet as CSV UTF-8. Use DD/MM/YYYY for dates.
-                            Limit: 2,000 rows and 5 MB per file.
+                            Upload the completed Excel template (.xls), an
+                            .xlsx workbook, or save your spreadsheet as CSV
+                            UTF-8. Use DD/MM/YYYY for dates. Limit: 2,000 rows
+                            and 5 MB per file.
                         </li>
                     </ul>
                     <div className="flex flex-wrap gap-3">
@@ -398,7 +399,7 @@ export default function EmployeeProfileImport({
                                     id="file"
                                     name="file"
                                     type="file"
-                                    accept=".csv,.xls,.xml"
+                                    accept=".csv,.xls,.xlsx,.xml"
                                     required
                                 />
                                 <InputError

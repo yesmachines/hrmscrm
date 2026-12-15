@@ -97,15 +97,15 @@ class EmployeeProfileImportController extends Controller
 
         try {
             $validated = $request->validate([
-                'file' => ['required', 'file', 'mimes:csv,txt,xls,xml', 'extensions:csv,xls,xml', 'max:5120'],
+                'file' => ['required', 'file', 'mimes:csv,txt,xls,xlsx,xml', 'extensions:csv,xls,xlsx,xml', 'max:5120'],
                 'organisation_id' => [
                     'required',
                     'integer',
                     Rule::exists('organisations', 'id')->where('status', 1)->whereNull('deleted_at'),
                 ],
             ], [
-                'file.mimes' => 'Upload the completed Excel template or a CSV file.',
-                'file.extensions' => 'Upload the completed Excel template or a CSV file.',
+                'file.mimes' => 'Upload the completed Excel template (.xls or .xlsx) or a CSV file.',
+                'file.extensions' => 'Upload the completed Excel template (.xls or .xlsx) or a CSV file.',
             ]);
             $organisation = Organisation::query()->findOrFail($validated['organisation_id']);
             $preview = $importService->preview($validated['file'], (int) $validated['organisation_id']);

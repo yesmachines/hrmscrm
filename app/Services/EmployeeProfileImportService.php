@@ -13,6 +13,7 @@ use App\Models\SalesCrm\Employee;
 use App\Support\EmployeeProfileRules;
 use App\Support\SalesCrmRoles;
 use App\Support\SpreadsheetXml;
+use App\Support\Xlsx;
 use Generator;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use SimpleXMLElement;
 
 class EmployeeProfileImportService
@@ -759,9 +761,11 @@ class EmployeeProfileImportService
      */
     private function readRows(UploadedFile $file, array $fields): array
     {
-        $records = in_array(strtolower($file->getClientOriginalExtension()), ['xls', 'xml'], true)
-            ? $this->excelRecords($file)
-            : $this->csvRecords($file);
+        $records = match (strtolower($file->getClientOriginalExtension())) {
+            'xls', 'xml' => $this->excelRecords($file),
+            'xlsx' => $this->xlsxRecords($file),
+            default => $this->csvRecords($file),
+        };
         if (! $records->valid()) {
             $this->invalidFile('The file is empty. Add your employee details before uploading it.');
         }
@@ -851,6 +855,20 @@ class EmployeeProfileImportService
             }
         } finally {
             fclose($handle);
+        }
+    }
+
+    /** @return Generator<int, list<string>> */
+    private function xlsxRecords(UploadedFile $file): Generator
+    {
+        try {
+            $records = Xlsx::read((string) $file->getRealPath());
+        } catch (InvalidArgumentException $exception) {
+            $this->invalidFile($exception->getMessage());
+        }
+
+        foreach ($records as $record) {
+            yield $record['row_number'] => $record['cells'];
         }
     }
 
