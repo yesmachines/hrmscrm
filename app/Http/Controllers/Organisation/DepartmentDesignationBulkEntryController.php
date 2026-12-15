@@ -24,7 +24,7 @@ class DepartmentDesignationBulkEntryController extends Controller
         $validated = $request->validate([
             'rows' => ['required', 'array', 'min:1', 'max:100'],
             'rows.*.name' => ['required', 'string', 'max:255'],
-            'rows.*.code' => ['nullable', 'string', 'max:50'],
+            'rows.*.code' => ['required', 'string', 'max:50'],
         ]);
 
         $rows = collect($validated['rows'])->map(fn (array $row): array => [

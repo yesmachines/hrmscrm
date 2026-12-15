@@ -21,6 +21,23 @@ test('authenticated users can view department and designation bulk entry', funct
         );
 });
 
+test('bulk department entry requires a code', function () {
+    $user = createHrmsLoginUser('admin');
+    $name = 'Bulk Entry Department Missing Code '.Str::upper(Str::random(8));
+
+    $this->actingAs($user)
+        ->from(route('organisation.catalog.bulk-entry'))
+        ->post(route('organisation.catalog.bulk-entry.departments'), [
+            'rows' => [[
+                'name' => $name,
+                'code' => '',
+            ]],
+        ])
+        ->assertSessionHasErrors('rows.0.code');
+
+    expect(Department::query()->where('name', $name)->exists())->toBeFalse();
+});
+
 test('bulk designation entry saves active records for active departments', function () {
     $user = createHrmsLoginUser('admin');
     $token = Str::upper(Str::random(8));
