@@ -83,6 +83,7 @@ class BenefitRequestImportService
     private const STATUS_ALIASES = [
         'paid' => 'completed',
         'adjusted' => 'completed',
+        'adjusted against pending dues' => 'completed',
     ];
 
     /**
@@ -461,17 +462,27 @@ class BenefitRequestImportService
         $codes = array_values($employeeCodes);
         $placeholders = implode(',', array_fill(0, count($codes), '?'));
         $employees = Employee::query()
-            ->whereRaw('UPPER(TRIM(employee_code)) IN ('.$placeholders.')', $codes)
-            ->get(['id', 'employee_code', 'organisation_id']);
+            ->where(function ($query) use ($placeholders, $codes): void {
+                $query->whereRaw('UPPER(TRIM(employee_code)) IN ('.$placeholders.')', $codes)
+                    ->orWhereRaw('UPPER(TRIM(emp_num)) IN ('.$placeholders.')', $codes);
+            })
+            ->get(['id', 'employee_code', 'emp_num', 'organisation_id']);
         $employeesByCode = [];
 
         foreach ($employees as $employee) {
-            $employeeCode = $this->normalizeIdentifier((string) $employee->employee_code);
+            $employeeIdentifiers = array_unique([
+                $this->normalizeIdentifier((string) $employee->employee_code),
+                $this->normalizeIdentifier((string) $employee->emp_num),
+            ]);
 
-            $employeesByCode[$employeeCode][] = [
-                'id' => $employee->id,
-                'organisation_id' => $employee->organisation_id,
-            ];
+            foreach ($employeeIdentifiers as $employeeIdentifier) {
+                if ($employeeIdentifier !== '' && isset($employeeCodes[$employeeIdentifier])) {
+                    $employeesByCode[$employeeIdentifier][] = [
+                        'id' => $employee->id,
+                        'organisation_id' => $employee->organisation_id,
+                    ];
+                }
+            }
         }
 
         return $employeesByCode;

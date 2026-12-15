@@ -101,7 +101,7 @@ test('HR can upload the Excel template', function () {
         ->and($importedRequest->is_imported)->toBeTrue();
 });
 
-test('HR can import the sample layout with category names, DD-MM-YYYY dates, and paid or adjusted statuses', function () {
+test('HR can import the sample layout with employee numbers and pending-dues adjustments', function () {
     $secondBenefitType = BenefitType::factory()->create([
         'organisation_id' => $this->organisation->id,
         'name' => 'Second Imported Benefit',
@@ -122,11 +122,11 @@ test('HR can import the sample layout with category names, DD-MM-YYYY dates, and
             'paid_on' => $paidOn->format('d-m-Y'),
         ],
         [
-            'employee_code' => $this->employee->employee_code,
+            'employee_code' => $this->employee->emp_num,
             'category' => $secondBenefitType->name,
             'request_date' => today()->format('d-m-Y'),
             'description' => 'Adjusted benefit.',
-            'status' => 'ADJUSTED',
+            'status' => 'Adjusted Against Pending Dues',
             'amount' => '250.50',
             'currency' => 'AED',
         ],
@@ -152,7 +152,7 @@ test('HR can import the sample layout with category names, DD-MM-YYYY dates, and
         ->and($paidHistory->done_by)->toBe($this->hr->id)
         ->and($paidHistory->done_on->toDateString())->toBe($paidOn->toDateString())
         ->and($adjustedRequest->status)->toBe('completed')
-        ->and($adjustedHistory->comments)->toBe('Imported status: ADJUSTED.')
+        ->and($adjustedHistory->comments)->toBe('Imported status: ADJUSTED AGAINST PENDING DUES.')
         ->and($adjustedHistory->done_on->toDateString())->toBe(today()->toDateString());
 });
 
