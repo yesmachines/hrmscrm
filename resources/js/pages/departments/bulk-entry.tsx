@@ -122,8 +122,8 @@ export default function DepartmentDesignationBulkEntry() {
                     </div>
                     <p className="text-sm text-muted-foreground">
                         Copy the Department Name and Department Code columns
-                        (skip the header). Code is optional. Paste one row per
-                        line; use tab-separated columns.
+                        (skip the header). Department Code is required. Paste
+                        one row per line with tab-separated columns.
                     </p>
                     <form className="space-y-4" onSubmit={submitDepartments}>
                         <textarea
@@ -158,7 +158,8 @@ export default function DepartmentDesignationBulkEntry() {
                     </div>
                     <p className="text-sm text-muted-foreground">
                         Save departments first. Then copy the Department,
-                        Designation, and Shortcode columns (skip the header).
+                        Designation, and Designation Code columns (skip the
+                        header).
                         The same designation title can belong to different
                         departments.
                     </p>
@@ -173,7 +174,7 @@ export default function DepartmentDesignationBulkEntry() {
                             }
                             rows={12}
                             className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30"
-                            aria-label="Department, designation, and shortcode rows"
+                            aria-label="Department, designation, and designation code rows"
                         />
                         <FormErrors errors={designationsForm.errors} />
                         <Button
