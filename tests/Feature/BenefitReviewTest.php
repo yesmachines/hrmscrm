@@ -47,6 +47,26 @@ beforeEach(function (): void {
     ]);
 });
 
+test('benefit types paginate at the selected size and keep their filters', function () {
+    BenefitType::factory()->count(26)->create([
+        'organisation_id' => $this->organisation->id,
+        'name' => 'Pagination Benefit',
+        'status' => 1,
+    ]);
+
+    $this->actingAs($this->hr)
+        ->get(route('benefit-types.index', ['search' => 'Pagination', 'status' => 1, 'per_page' => 25]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('benefits/types/index')
+            ->has('benefitTypes.data', 25)
+            ->where('benefitTypes.per_page', 25)
+            ->where('benefitTypes.total', 26)
+            ->where('benefitTypes.next_page_url', route('benefit-types.index', [
+                'search' => 'Pagination', 'status' => 1, 'per_page' => 25, 'page' => 2,
+            ])));
+});
+
 test('HR benefit type form receives organisation choices', function () {
     $this->actingAs($this->hr)
         ->get(route('benefit-types.create'))

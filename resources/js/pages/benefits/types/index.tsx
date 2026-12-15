@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import Heading from '@/components/heading';
+import Pagination from '@/components/pagination';
 import StatusToggle from '@/components/status-toggle';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,6 +24,7 @@ type BenefitTypeRow = {
 
 type PaginatedBenefitTypes = {
     data: BenefitTypeRow[];
+    per_page: number;
     links: { url: string | null; label: string; active: boolean }[];
 };
 
@@ -45,7 +47,7 @@ export default function BenefitTypesIndex({
         event.preventDefault();
         router.get(
             '/benefit-types',
-            { search, status },
+            { search, status, per_page: benefitTypes.per_page },
             { preserveState: true, replace: true },
         );
     };
@@ -176,30 +178,16 @@ export default function BenefitTypesIndex({
                     </div>
                 </div>
 
-                {benefitTypes.links.length > 3 && (
-                    <div className="flex flex-wrap gap-2">
-                        {benefitTypes.links.map((link, index) =>
-                            link.url ? (
-                                <Link
-                                    key={index}
-                                    href={link.url}
-                                    className={`rounded-md border px-3 py-1.5 text-sm ${
-                                        link.active
-                                            ? 'border-primary bg-primary text-primary-foreground'
-                                            : 'border-border bg-white text-foreground hover:bg-muted'
-                                    }`}
-                                    dangerouslySetInnerHTML={{ __html: link.label }}
-                                />
-                            ) : (
-                                <span
-                                    key={index}
-                                    className="rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground opacity-50"
-                                    dangerouslySetInnerHTML={{ __html: link.label }}
-                                />
-                            ),
-                        )}
-                    </div>
-                )}
+                <Pagination
+                    links={benefitTypes.links}
+                    perPage={benefitTypes.per_page}
+                    onPerPageChange={(per_page) =>
+                        router.get('/benefit-types', { ...filters, per_page }, {
+                            preserveState: true,
+                            preserveScroll: true,
+                        })
+                    }
+                />
             </div>
         </>
     );

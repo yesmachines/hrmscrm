@@ -7,7 +7,7 @@ use App\Support\Xlsx;
 use Database\Seeders\RewardCategorySeeder;
 use Illuminate\Http\UploadedFile;
 
-test('reward category seeder replaces unused old categories and preserves categories with claims', function () {
+test('reward category catalog can be seeded and obsolete categories pruned without losing claims', function () {
     $unusedCategory = RewardCategory::factory()->create([
         'reward_name' => 'Employee of the Month',
         'short_code' => 'EOM',
@@ -16,15 +16,29 @@ test('reward category seeder replaces unused old categories and preserves catego
         'reward_name' => 'Old Reward',
         'short_code' => 'OLD-REWARD',
     ]);
-    Reward::factory()->create(['category_id' => $categoryWithClaim->id]);
+    $claim = Reward::factory()->create(['category_id' => $categoryWithClaim->id]);
+    $claim->delete();
+    $renamedCategory = RewardCategory::factory()->create([
+        'reward_name' => 'Seek Machine Reward',
+        'short_code' => 'SEEK-MACHINE',
+        'details' => 'Keep existing criteria.',
+    ]);
     $seeder = app(RewardCategorySeeder::class);
     $seeder->run();
     $seeder->run();
 
-    expect(RewardCategory::query()->count())->toBe(29)
+    $this->artisan('rewards:prune-categories')->assertSuccessful();
+    expect($unusedCategory->fresh()->trashed())->toBeFalse()
+        ->and($categoryWithClaim->fresh()->status)->toBe(1);
+
+    $this->artisan('rewards:prune-categories', ['--apply' => true])->assertSuccessful();
+
+    expect(RewardCategory::query()->active()->count())->toBe(33)
         ->and(RewardCategory::withTrashed()->findOrFail($unusedCategory->id)->trashed())->toBeTrue()
-        ->and($categoryWithClaim->fresh())->not->toBeNull()
-        ->and($categoryWithClaim->fresh()->trashed())->toBeFalse();
+        ->and($categoryWithClaim->fresh()->status)->toBe(0)
+        ->and(Reward::withTrashed()->findOrFail($claim->id)->category_id)->toBe($categoryWithClaim->id)
+        ->and($renamedCategory->fresh()->reward_name)->toBe('Seek Machine Customer Addition Reward')
+        ->and($renamedCategory->fresh()->details)->toBe('Keep existing criteria.');
 
     $this->assertDatabaseHas('reward_categories', [
         'reward_name' => 'Marketing Reward',
@@ -34,6 +48,11 @@ test('reward category seeder replaces unused old categories and preserves catego
     $this->assertDatabaseHas('reward_categories', [
         'reward_name' => 'New Client Reward',
         'short_code' => 'NEW-CLIENT',
+        'status' => 1,
+    ]);
+    $this->assertDatabaseHas('reward_categories', [
+        'reward_name' => 'YA Special Job Reward',
+        'short_code' => 'YA-SPECIAL-JOB',
         'status' => 1,
     ]);
 });
@@ -76,6 +95,22 @@ test('authenticated hr or admin users can view reward categories page', function
     $response = $this->get(route('reward-categories.index'));
     $response->assertOk();
     $response->assertInertia(fn ($page) => $page->component('rewards/categories'));
+});
+
+test('reward categories paginate at the selected size and keep the search', function () {
+    RewardCategory::factory()->count(26)->create(['reward_name' => 'Pagination Reward']);
+
+    $this->actingAs(createHrmsLoginUser('hr'))
+        ->get(route('reward-categories.index', ['search' => 'Pagination', 'per_page' => 25]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('rewards/categories')
+            ->has('categories.data', 25)
+            ->where('categories.per_page', 25)
+            ->where('categories.total', 26)
+            ->where('categories.next_page_url', route('reward-categories.index', [
+                'search' => 'Pagination', 'per_page' => 25, 'page' => 2,
+            ])));
 });
 
 test('admin can create a new reward category', function () {

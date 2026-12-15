@@ -50,6 +50,7 @@ interface RewardCategoryItem {
 
 interface PaginatedRewardCategories {
     data: RewardCategoryItem[];
+    per_page: number;
     links: { url: string | null; label: string; active: boolean }[];
 }
 
@@ -166,7 +167,7 @@ export default function RewardCategoriesIndex({
                         onSearch={(value) => {
                             router.get(
                                 '/reward-categories',
-                                value ? { search: value } : {},
+                                { search: value, per_page: categories.per_page },
                                 { preserveState: true, replace: true },
                             );
                         }}
@@ -323,7 +324,16 @@ export default function RewardCategoriesIndex({
                     </div>
                 </div>
 
-                <Pagination links={categories.links} />
+                <Pagination
+                    links={categories.links}
+                    perPage={categories.per_page}
+                    onPerPageChange={(per_page) =>
+                        router.get('/reward-categories', { ...filters, per_page }, {
+                            preserveState: true,
+                            preserveScroll: true,
+                        })
+                    }
+                />
             </div>
 
             {/* Modal: Create Reward Category */}

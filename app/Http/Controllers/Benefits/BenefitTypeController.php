@@ -20,6 +20,7 @@ class BenefitTypeController extends Controller
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', 'in:0,1'],
+            'per_page' => ['nullable', 'integer', 'in:10,25,50'],
         ]);
 
         $benefitTypes = BenefitType::query()
@@ -40,7 +41,7 @@ class BenefitTypeController extends Controller
                 fn ($query) => $query->where('status', (int) $filters['status']),
             )
             ->orderByDesc('id')
-            ->paginate(15)
+            ->paginate((int) ($filters['per_page'] ?? 10))
             ->withQueryString()
             ->through(fn (BenefitType $benefitType): array => $this->typePayload($benefitType));
 
