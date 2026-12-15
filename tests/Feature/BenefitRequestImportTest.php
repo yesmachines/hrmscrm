@@ -8,9 +8,9 @@ use App\Models\Organisation;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User as SalesCrmUser;
 use App\Services\BenefitRequestImportService;
+use App\Support\Xlsx;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
-use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function (): void {
     $this->organisation = Organisation::query()->create([
@@ -38,47 +38,32 @@ beforeEach(function (): void {
         'allowed_relationships' => [],
     ]);
 
-    $this->buildCsv = function (array $rows): string {
-        $handle = fopen('php://temp', 'r+');
+    $this->buildXls = function (array $rows): string {
+        $headers = BenefitRequestImportService::EXCEL_HEADERS;
+        $keys = array_map(
+            fn (string $header): string => str_replace(' ', '_', strtolower($header)),
+            $headers,
+        );
 
-        if ($handle === false) {
-            throw new RuntimeException('Failed to create a test CSV stream.');
-        }
-
-        fputcsv($handle, BenefitRequestImportService::HEADERS, ',', '"', '');
-
-        foreach ($rows as $row) {
-            fputcsv(
-                $handle,
-                array_map(
-                    fn (string $header): string => (string) ($row[$header] ?? ''),
-                    BenefitRequestImportService::HEADERS,
+        return Xlsx::write('Benefits', [
+            $headers,
+            ...array_map(
+                fn (array $row): array => array_map(
+                    fn (string $key): string => (string) ($row[$key] ?? ''),
+                    $keys,
                 ),
-                ',',
-                '"',
-                '',
-            );
-        }
-
-        rewind($handle);
-        $csv = stream_get_contents($handle);
-        fclose($handle);
-
-        if ($csv === false) {
-            throw new RuntimeException('Failed to read the test CSV stream.');
-        }
-
-        return $csv;
+                $rows,
+            ),
+        ]);
     };
+
+    $this->readXlsx = fn (string $contents): array => readXlsxContents($contents);
 });
 
-test('HR can open the import page and download XLS and CSV templates', function () {
+test('HR can download the Excel template and the old import page redirects to the list', function () {
     $this->actingAs($this->hr)
         ->get(route('benefit-requests.import'))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('benefits/requests/import')
-        );
+        ->assertRedirect(route('benefit-requests.index'));
 
     $response = $this->actingAs($this->hr)
         ->get(route('benefit-requests.import.template'));
@@ -86,39 +71,25 @@ test('HR can open the import page and download XLS and CSV templates', function 
     $response->assertOk()
         ->assertHeader(
             'Content-Disposition',
-            'attachment; filename="benefit_requests_import_template.xls"',
+            'attachment; filename="benefit_requests_import_template.xlsx"',
         );
 
-    $this->assertStringContainsString('<Workbook', $response->getContent());
-    $this->assertStringContainsString('employee_code', $response->getContent());
+    $rows = ($this->readXlsx)($response->getContent());
 
-    $csvResponse = $this->actingAs($this->hr)
-        ->get(route('benefit-requests.import.template', ['format' => 'csv']));
-
-    $csvResponse->assertOk()
-        ->assertHeader(
-            'Content-Disposition',
-            'attachment; filename="benefit_requests_import_template.csv"',
-        );
-
-    $this->assertStringContainsString(
-        implode(',', BenefitRequestImportService::HEADERS),
-        $csvResponse->getContent(),
-    );
+    expect($response->headers->get('Content-Type'))->toBe(Xlsx::MIME_TYPE)
+        ->and($rows[0]['cells'])->toBe(BenefitRequestImportService::EXCEL_HEADERS);
 });
 
-test('HR can upload the Excel-compatible XLS template', function () {
-    $xls = app(BenefitRequestImportService::class)->generateTemplateExcel();
-    $xls = str_replace(
-        ['EMP001', 'BEN001'],
-        [$this->employee->employee_code, $this->benefitType->code],
-        $xls,
-    );
+test('HR can upload the Excel template', function () {
+    $rows = ($this->readXlsx)(app(BenefitRequestImportService::class)->generateTemplateExcel());
+    $rows[1]['cells'][0] = $this->employee->employee_code;
+    $rows[1]['cells'][4] = $this->benefitType->name;
+    $xls = Xlsx::write('Benefits', [$rows[0]['cells'], $rows[1]['cells']]);
 
     $this->actingAs($this->hr)
         ->from(route('benefit-requests.import'))
         ->post(route('benefit-requests.import.store'), [
-            'file' => UploadedFile::fake()->createWithContent('benefits.xls', $xls),
+            'file' => UploadedFile::fake()->createWithContent('benefits.xlsx', $xls),
         ])
         ->assertRedirect(route('benefit-requests.index'));
 
@@ -130,6 +101,61 @@ test('HR can upload the Excel-compatible XLS template', function () {
         ->and($importedRequest->is_imported)->toBeTrue();
 });
 
+test('HR can import the sample layout with category names, DD-MM-YYYY dates, and paid or adjusted statuses', function () {
+    $secondBenefitType = BenefitType::factory()->create([
+        'organisation_id' => $this->organisation->id,
+        'name' => 'Second Imported Benefit',
+        'code' => 'BEN-'.Str::upper(Str::random(6)),
+        'applies_to' => 'employee',
+        'allowed_relationships' => [],
+    ]);
+    $paidOn = today()->subDay();
+    $xls = ($this->buildXls)([
+        [
+            'employee_code' => $this->employee->employee_code,
+            'category' => strtoupper($this->benefitType->name),
+            'request_date' => today()->format('d-m-Y'),
+            'description' => 'Paid benefit.',
+            'status' => 'PAID',
+            'amount' => '1500',
+            'currency' => 'AED',
+            'paid_on' => $paidOn->format('d-m-Y'),
+        ],
+        [
+            'employee_code' => $this->employee->employee_code,
+            'category' => $secondBenefitType->name,
+            'request_date' => today()->format('d-m-Y'),
+            'description' => 'Adjusted benefit.',
+            'status' => 'ADJUSTED',
+            'amount' => '250.50',
+            'currency' => 'AED',
+        ],
+    ]);
+
+    $this->actingAs($this->hr)
+        ->from(route('benefit-requests.import'))
+        ->post(route('benefit-requests.import.store'), [
+            'file' => UploadedFile::fake()->createWithContent('benefits.xlsx', $xls),
+        ])
+        ->assertRedirect(route('benefit-requests.index'));
+
+    $paidRequest = BenefitRequest::query()->where('benefit_type_id', $this->benefitType->id)->firstOrFail();
+    $adjustedRequest = BenefitRequest::query()->where('benefit_type_id', $secondBenefitType->id)->firstOrFail();
+    $paidHistory = $paidRequest->approvalStatuses()->firstOrFail();
+    $adjustedHistory = $adjustedRequest->approvalStatuses()->firstOrFail();
+
+    expect($paidRequest->status)->toBe('completed')
+        ->and($paidRequest->amount)->toBe('1500.00')
+        ->and($paidRequest->request_date->toDateString())->toBe(today()->toDateString())
+        ->and($paidHistory->status)->toBe('approved')
+        ->and($paidHistory->comments)->toBe('Imported status: PAID.')
+        ->and($paidHistory->done_by)->toBe($this->hr->id)
+        ->and($paidHistory->done_on->toDateString())->toBe($paidOn->toDateString())
+        ->and($adjustedRequest->status)->toBe('completed')
+        ->and($adjustedHistory->comments)->toBe('Imported status: ADJUSTED.')
+        ->and($adjustedHistory->done_on->toDateString())->toBe(today()->toDateString());
+});
+
 test('HR can import history while preserving supplied request numbers and generating blank ones', function () {
     $secondBenefitType = BenefitType::factory()->create([
         'organisation_id' => $this->organisation->id,
@@ -138,7 +164,7 @@ test('HR can import history while preserving supplied request numbers and genera
         'allowed_relationships' => [],
     ]);
 
-    $csv = ($this->buildCsv)([
+    $xls = ($this->buildXls)([
         [
             'employee_code' => $this->employee->employee_code,
             'benefit_code' => $this->benefitType->code,
@@ -161,7 +187,7 @@ test('HR can import history while preserving supplied request numbers and genera
     $this->actingAs($this->hr)
         ->from(route('benefit-requests.import'))
         ->post(route('benefit-requests.import.store'), [
-            'file' => UploadedFile::fake()->createWithContent('benefits.csv', $csv),
+            'file' => UploadedFile::fake()->createWithContent('benefits.xlsx', $xls),
         ])
         ->assertRedirect(route('benefit-requests.index'));
 
@@ -192,7 +218,7 @@ test('duplicate claims within a file reject the entire upload and identify their
         'amount' => '100.00',
         'currency' => 'AED',
     ];
-    $csv = ($this->buildCsv)([
+    $xls = ($this->buildXls)([
         [...$row, 'request_no' => 'LEGACY-BEN-002'],
         [...$row, 'request_no' => 'LEGACY-BEN-003'],
     ]);
@@ -200,7 +226,7 @@ test('duplicate claims within a file reject the entire upload and identify their
     $response = $this->actingAs($this->hr)
         ->from(route('benefit-requests.import'))
         ->post(route('benefit-requests.import.store'), [
-            'file' => UploadedFile::fake()->createWithContent('benefits.csv', $csv),
+            'file' => UploadedFile::fake()->createWithContent('benefits.xlsx', $xls),
         ]);
 
     $response->assertRedirect(route('benefit-requests.import'))
@@ -224,7 +250,7 @@ test('a claim matching an existing request is rejected without creating other ro
         'applies_to' => 'employee',
         'allowed_relationships' => [],
     ]);
-    $csv = ($this->buildCsv)([
+    $xls = ($this->buildXls)([
         [
             'employee_code' => $this->employee->employee_code,
             'benefit_code' => $secondBenefitType->code,
@@ -247,7 +273,7 @@ test('a claim matching an existing request is rejected without creating other ro
     $this->actingAs($this->hr)
         ->from(route('benefit-requests.import'))
         ->post(route('benefit-requests.import.store'), [
-            'file' => UploadedFile::fake()->createWithContent('benefits.csv', $csv),
+            'file' => UploadedFile::fake()->createWithContent('benefits.xlsx', $xls),
         ])
         ->assertRedirect(route('benefit-requests.import'))
         ->assertSessionHasErrors('file');
@@ -256,7 +282,7 @@ test('a claim matching an existing request is rejected without creating other ro
 });
 
 test('invalid rows reject the entire upload without partially importing valid rows', function () {
-    $csv = ($this->buildCsv)([
+    $xls = ($this->buildXls)([
         [
             'employee_code' => $this->employee->employee_code,
             'benefit_code' => $this->benefitType->code,
@@ -276,7 +302,7 @@ test('invalid rows reject the entire upload without partially importing valid ro
     $this->actingAs($this->hr)
         ->from(route('benefit-requests.import'))
         ->post(route('benefit-requests.import.store'), [
-            'file' => UploadedFile::fake()->createWithContent('benefits.csv', $csv),
+            'file' => UploadedFile::fake()->createWithContent('benefits.xlsx', $xls),
         ])
         ->assertRedirect(route('benefit-requests.import'))
         ->assertSessionHasErrors('file');
@@ -302,7 +328,7 @@ test('import validates the current year, benefit organisation, and dependent rel
         'applies_to' => 'employee',
         'allowed_relationships' => [],
     ]);
-    $csv = ($this->buildCsv)([
+    $xls = ($this->buildXls)([
         [
             'employee_code' => $this->employee->employee_code,
             'benefit_code' => $dependentBenefit->code,
@@ -330,7 +356,7 @@ test('import validates the current year, benefit organisation, and dependent rel
     $this->actingAs($this->hr)
         ->from(route('benefit-requests.import'))
         ->post(route('benefit-requests.import.store'), [
-            'file' => UploadedFile::fake()->createWithContent('benefits.csv', $csv),
+            'file' => UploadedFile::fake()->createWithContent('benefits.xlsx', $xls),
         ])
         ->assertRedirect(route('benefit-requests.import'))
         ->assertSessionHasErrors('file');

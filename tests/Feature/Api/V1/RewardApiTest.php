@@ -5,6 +5,7 @@ use App\Models\RewardCategory;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User as SalesCrmUser;
 use App\Support\SalesCrmRoles;
+use App\Support\Xlsx;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -413,9 +414,10 @@ test('hr user can download bulk import csv or excel template', function () {
         ->get('/api/v1/hr/rewards/template?format=excel');
 
     $responseExcel->assertOk()
-        ->assertHeader('Content-Type', 'application/vnd.ms-excel; charset=UTF-8');
-    expect($responseExcel->getContent())->toContain('Workbook')
-        ->toContain('Reward_Import_Template');
+        ->assertHeader('Content-Type', Xlsx::MIME_TYPE)
+        ->assertHeader('Content-Disposition', 'attachment; filename="rewards_bulk_import_template.xlsx"');
+    $rows = readXlsxContents($responseExcel->getContent());
+    expect($rows[0]['cells'][0])->toBe('EMP ID');
 
     $responseCsv = $this->withToken($this->hrToken)
         ->get('/api/v1/hr/rewards/template?format=csv');

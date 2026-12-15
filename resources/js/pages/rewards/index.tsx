@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import {
     Award,
@@ -26,19 +25,12 @@ import {
     X,
     XCircle,
 } from 'lucide-react';
+import { useState } from 'react';
 import EmployeeCombobox from '@/components/employee-combobox';
 import Heading from '@/components/heading';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import {
     Dialog,
     DialogContent,
@@ -47,6 +39,14 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -216,7 +216,10 @@ export default function RewardsIndex({
 
     const handleBulkImport = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!importFile) return;
+
+        if (!importFile) {
+return;
+}
 
         setIsImporting(true);
         const formData = new FormData();
@@ -240,19 +243,25 @@ export default function RewardsIndex({
 
         const formData = new FormData();
         formData.append('category_id', formCategoryId);
+
         if (formSubmittedBy && formSubmittedBy !== 'none') {
             formData.append('submitted_by', formSubmittedBy);
         }
+
         formData.append('amount', formAmount);
         formData.append('currency', formCurrency);
         formData.append('status', formStatus);
+
         if (formSubmittedDate) {
             formData.append('submitted_date', formSubmittedDate);
         }
+
         if (formComments) {
             formData.append('comments', formComments);
         }
+
         formData.append('description', formDescription);
+
         if (formDocument) {
             formData.append('document', formDocument);
         }
@@ -270,10 +279,13 @@ export default function RewardsIndex({
     };
 
     const handleUpdateStatus = (newStatus: 'approved' | 'paid' | 'rejected') => {
-        if (!selectedReward) return;
+        if (!selectedReward) {
+return;
+}
 
         if (newStatus === 'rejected' && !actionComment.trim()) {
             alert('Rejection reason / comment is required when rejecting a reward claim.');
+
             return;
         }
 
@@ -315,6 +327,7 @@ export default function RewardsIndex({
 
     const formatCurrency = (val: number | string, curr: string = 'AED') => {
         const num = Number(val) || 0;
+
         try {
             return new Intl.NumberFormat('en-US', {
                 style: 'currency',
@@ -413,7 +426,7 @@ export default function RewardsIndex({
                                             className="gap-2 cursor-pointer flex items-center"
                                         >
                                             <FileSpreadsheet className="size-4 text-emerald-600" />
-                                            <span>Export Rewards (.xls)</span>
+                                            <span>Export Rewards (.xlsx)</span>
                                         </a>
                                     </DropdownMenuItem>
                                     <DropdownMenuSeparator />
@@ -423,11 +436,11 @@ export default function RewardsIndex({
                                     <DropdownMenuItem asChild>
                                         <a
                                             href="/rewards/template?format=excel"
-                                            download="rewards_bulk_import_template.xls"
+                                            download="rewards_bulk_import_template.xlsx"
                                             className="gap-2 cursor-pointer flex items-center"
                                         >
                                             <FileSpreadsheet className="size-4 text-emerald-600" />
-                                            <span>Sample Excel (.xls)</span>
+                                            <span>Sample Excel (.xlsx)</span>
                                         </a>
                                     </DropdownMenuItem>
                                 </DropdownMenuContent>
@@ -560,6 +573,7 @@ export default function RewardsIndex({
                                 { key: 'rejected', label: 'Rejected' },
                             ].map((tab) => {
                                 const active = statusFilter === tab.key;
+
                                 return (
                                     <button
                                         key={tab.key}
@@ -1300,7 +1314,7 @@ export default function RewardsIndex({
                             Bulk Import Employee Rewards
                         </DialogTitle>
                         <DialogDescription>
-                            Upload a completed Excel XML spreadsheet to import rewards.
+                            Upload a completed Excel spreadsheet to import rewards.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -1309,11 +1323,11 @@ export default function RewardsIndex({
                             <UploadCloud className="mx-auto size-8 text-muted-foreground/70 mb-2" />
                             <p className="text-sm font-medium">Select Excel Spreadsheet</p>
                             <p className="text-xs text-muted-foreground mt-0.5 mb-3">
-                                Maximum file size: 5MB (.xls, .xml)
+                                Maximum file size: 5MB (.xlsx)
                             </p>
                             <Input
                                 type="file"
-                                accept=".xls,.xml"
+                                accept=".xlsx"
                                 required
                                 onChange={(e) => setImportFile(e.target.files?.[0] || null)}
                                 className="cursor-pointer"
@@ -1329,15 +1343,15 @@ export default function RewardsIndex({
                             <p>• <strong>MONTH</strong>: Use YYYY-MM. Currency defaults to AED.</p>
                             <p>• <strong>STATUS</strong>: pending, approved, or paid (defaults to pending).</p>
                             <p>• Leave pending dues and deduction columns empty; rewards do not support these fields.</p>
-                            <p>• Save as XML Spreadsheet 2003. Binary Excel and .xlsx files are not supported.</p>
+                            <p>• Save as an Excel Workbook (.xlsx). Older .xls files are not supported.</p>
                             <div className="pt-2 flex flex-wrap items-center gap-3">
                                 <a
                                     href="/rewards/template?format=excel"
-                                    download="rewards_bulk_import_template.xls"
+                                    download="rewards_bulk_import_template.xlsx"
                                     className="text-emerald-600 hover:text-emerald-700 hover:underline font-semibold inline-flex items-center gap-1.5"
                                 >
                                     <FileSpreadsheet className="size-3.5" />
-                                    Download Sample Excel (.xls) &rarr;
+                                    Download Sample Excel (.xlsx) &rarr;
                                 </a>
                             </div>
                         </div>

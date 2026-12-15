@@ -102,7 +102,7 @@ export default function BenefitRequestShow({
                         {benefitRequest.imported_by
                             ? ` by ${benefitRequest.imported_by}`
                             : ''}
-                        . No attachments or approval actions were created during import.
+                        . No attachments were created during import.
                     </p>
                 )}
 

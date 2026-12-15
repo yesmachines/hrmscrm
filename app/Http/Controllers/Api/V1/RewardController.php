@@ -8,6 +8,7 @@ use App\Models\RewardCategory;
 use App\Models\SalesCrm\Employee;
 use App\Services\RewardBulkImportService;
 use App\Support\SalesCrmRoles;
+use App\Support\Xlsx;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -939,7 +940,7 @@ class RewardController extends Controller
             new OA\Parameter(name: 'format', in: 'query', description: 'Template format: excel (default) or csv', required: false, schema: new OA\Schema(type: 'string', enum: ['excel', 'csv'], example: 'excel')),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'File download stream (.xls or .csv)'),
+            new OA\Response(response: 200, description: 'File download stream (.xlsx or .csv)'),
             new OA\Response(response: 401, description: 'Unauthenticated'),
             new OA\Response(response: 403, description: 'Forbidden (HR/Finance required)'),
         ]
@@ -957,11 +958,11 @@ class RewardController extends Controller
             ]);
         }
 
-        $excelXml = $importService->generateTemplateExcel();
+        $workbook = $importService->generateTemplateExcel();
 
-        return response($excelXml, 200, [
-            'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="rewards_bulk_import_template.xls"',
+        return response($workbook, 200, [
+            'Content-Type' => Xlsx::MIME_TYPE,
+            'Content-Disposition' => 'attachment; filename="rewards_bulk_import_template.xlsx"',
         ]);
     }
 

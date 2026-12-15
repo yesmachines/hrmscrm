@@ -449,7 +449,7 @@ test('HR can download import templates and import current-year history all or no
     $this->withToken($this->hrToken)
         ->get('/api/v1/hr/benefits/requests/import/template')
         ->assertOk()
-        ->assertHeader('Content-Disposition', 'attachment; filename="benefit_requests_import_template.xls"');
+        ->assertHeader('Content-Disposition', 'attachment; filename="benefit_requests_import_template.xlsx"');
 
     $this->withToken($this->hrToken)
         ->getJson('/api/v1/hr/benefits/requests/import/template?format=pdf')

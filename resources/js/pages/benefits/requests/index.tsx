@@ -1,8 +1,17 @@
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Eye, FileSpreadsheet, RefreshCw, Upload, UploadCloud, UserPlus } from 'lucide-react';
 import { useState } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
-import { Eye, Upload, UserPlus } from 'lucide-react';
 import Heading from '@/components/heading';
+import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { dashboard } from '@/routes';
 
@@ -45,6 +54,22 @@ export default function BenefitRequestsIndex({
 }) {
     const [search, setSearch] = useState(filters.search);
     const [status, setStatus] = useState(filters.status);
+    const [importDialogOpen, setImportDialogOpen] = useState(false);
+    const importForm = useForm<{ file: File | null }>({ file: null });
+
+    const closeImportDialog = () => {
+        setImportDialogOpen(false);
+        importForm.reset();
+        importForm.clearErrors();
+    };
+
+    const submitImport = (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        importForm.post('/benefit-requests/import', {
+            forceFormData: true,
+            onSuccess: closeImportDialog,
+        });
+    };
 
     const applyFilters = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -72,11 +97,9 @@ export default function BenefitRequestsIndex({
                                 Apply on behalf
                             </Link>
                         </Button>
-                        <Button variant="outline" asChild>
-                            <Link href="/benefit-requests/import">
-                                <Upload className="mr-2 size-4" />
-                                Import current-year history
-                            </Link>
+                        <Button variant="outline" onClick={() => setImportDialogOpen(true)}>
+                            <Upload className="mr-2 size-4" />
+                            Import
                         </Button>
                     </div>
                 </div>
@@ -218,6 +241,93 @@ export default function BenefitRequestsIndex({
                     </div>
                 )}
             </div>
+
+            <Dialog
+                open={importDialogOpen}
+                onOpenChange={(open) => (open ? setImportDialogOpen(true) : closeImportDialog())}
+            >
+                <DialogContent className="max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <FileSpreadsheet className="size-5 text-emerald-600" />
+                            Bulk Import Benefit Requests
+                        </DialogTitle>
+                        <DialogDescription>
+                            Upload a completed Excel spreadsheet to import benefit requests.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={submitImport} className="space-y-4 pt-2">
+                        <div className="rounded-lg border border-dashed border-border bg-muted/20 p-4 text-center">
+                            <UploadCloud className="mx-auto mb-2 size-8 text-muted-foreground/70" />
+                            <p className="text-sm font-medium">Select Excel Spreadsheet</p>
+                            <p className="mb-3 mt-0.5 text-xs text-muted-foreground">
+                                Maximum file size: 5MB (.xlsx)
+                            </p>
+                            <Input
+                                type="file"
+                                accept=".xlsx"
+                                required
+                                onChange={(event) =>
+                                    importForm.setData('file', event.target.files?.[0] ?? null)
+                                }
+                                className="cursor-pointer"
+                            />
+                            <InputError message={importForm.errors.file} className="mt-2" />
+                        </div>
+
+                        <div className="space-y-1.5 rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">
+                            <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                                <FileSpreadsheet className="size-3.5 text-primary" />
+                                Instructions & Columns:
+                            </p>
+                            <p>• <strong>employee_code</strong>: Employee code of the claimant.</p>
+                            <p>• <strong>benefit_code</strong>: Leave blank to match by <strong>Category</strong> name.</p>
+                            <p>• <strong>request_date</strong> / <strong>paid on</strong>: Use DD-MM-YYYY. Request date must be in the current year.</p>
+                            <p>• <strong>status</strong>: submitted, approved, rejected, completed, cancelled, paid, or adjusted.</p>
+                            <p>• Save as an Excel Workbook (.xlsx). Older .xls files are not supported.</p>
+                            <div className="flex flex-wrap items-center gap-3 pt-2">
+                                <a
+                                    href="/benefit-requests/import/template"
+                                    download="benefit_requests_import_template.xlsx"
+                                    className="inline-flex items-center gap-1.5 font-semibold text-emerald-600 hover:text-emerald-700 hover:underline"
+                                >
+                                    <FileSpreadsheet className="size-3.5" />
+                                    Download Sample Excel (.xlsx) &rarr;
+                                </a>
+                            </div>
+                        </div>
+
+                        <DialogFooter className="pt-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={closeImportDialog}
+                                disabled={importForm.processing}
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                type="submit"
+                                disabled={importForm.data.file === null || importForm.processing}
+                                className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700"
+                            >
+                                {importForm.processing ? (
+                                    <>
+                                        <RefreshCw className="size-4 animate-spin" />
+                                        Importing...
+                                    </>
+                                ) : (
+                                    <>
+                                        <UploadCloud className="size-4" />
+                                        Upload & Import
+                                    </>
+                                )}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
         </>
     );
 }

@@ -15,6 +15,7 @@ use App\Services\BenefitEligibilityService;
 use App\Services\BenefitRequestImportService;
 use App\Services\BenefitRequestService;
 use App\Services\BenefitTypeService;
+use App\Support\Xlsx;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -730,10 +731,10 @@ class HrBenefitController extends Controller
         security: [['sanctum' => []]],
         tags: ['HR Benefits'],
         parameters: [
-            new OA\Parameter(name: 'format', in: 'query', description: 'Template format: xls (default) or csv.', required: false, schema: new OA\Schema(type: 'string', enum: ['xls', 'csv'], default: 'xls')),
+            new OA\Parameter(name: 'format', in: 'query', description: 'Template format: xlsx (default) or csv.', required: false, schema: new OA\Schema(type: 'string', enum: ['xlsx', 'csv'], default: 'xlsx')),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Template download (.xls or .csv)'),
+            new OA\Response(response: 200, description: 'Template download (.xlsx or .csv)'),
             new OA\Response(response: 401, description: 'Unauthenticated'),
             new OA\Response(response: 403, description: 'Forbidden (HR or admin required)'),
             new OA\Response(response: 404, description: 'Unsupported format'),
@@ -743,7 +744,7 @@ class HrBenefitController extends Controller
         Request $request,
         BenefitRequestImportService $importService,
     ): Response|JsonResponse {
-        $format = strtolower((string) $request->query('format', 'xls'));
+        $format = strtolower((string) $request->query('format', 'xlsx'));
 
         if ($format === 'csv') {
             return response($importService->generateTemplateCsv(), 200, [
@@ -752,20 +753,20 @@ class HrBenefitController extends Controller
             ]);
         }
 
-        if ($format !== 'xls') {
+        if ($format !== 'xlsx') {
             return $this->errorResponse('Unsupported template format.', 404);
         }
 
         return response($importService->generateTemplateExcel(), 200, [
-            'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="benefit_requests_import_template.xls"',
+            'Content-Type' => Xlsx::MIME_TYPE,
+            'Content-Disposition' => 'attachment; filename="benefit_requests_import_template.xlsx"',
         ]);
     }
 
     #[OA\Post(
         path: '/api/v1/hr/benefits/requests/import',
         summary: 'Bulk import current-year benefit history',
-        description: 'Upload a CSV file or the provided XLS template. The import is all-or-nothing: if any row is invalid or a duplicate, nothing is imported and the row errors are returned. Attachments are not imported.',
+        description: 'Upload a CSV file or the provided XLSX template. The import is all-or-nothing: if any row is invalid or a duplicate, nothing is imported and the row errors are returned. Attachments are not imported.',
         security: [['sanctum' => []]],
         tags: ['HR Benefits'],
         requestBody: new OA\RequestBody(
@@ -775,7 +776,7 @@ class HrBenefitController extends Controller
                 schema: new OA\Schema(
                     required: ['file'],
                     properties: [
-                        new OA\Property(property: 'file', type: 'string', format: 'binary', description: 'CSV or XLS file up to 5 MB.'),
+                        new OA\Property(property: 'file', type: 'string', format: 'binary', description: 'CSV or XLSX file up to 5 MB.'),
                     ],
                 ),
             ),
@@ -795,8 +796,7 @@ class HrBenefitController extends Controller
             'file' => [
                 'required',
                 'file',
-                'mimes:csv,txt,xls,xml',
-                'extensions:csv,txt,xls',
+                'extensions:csv,txt,xlsx',
                 'max:5120',
             ],
         ]);
@@ -805,7 +805,7 @@ class HrBenefitController extends Controller
 
         if (! $file instanceof UploadedFile) {
             throw ValidationException::withMessages([
-                'file' => 'Choose a CSV or XLS file to import.',
+                'file' => 'Choose a CSV or XLSX file to import.',
             ]);
         }
 

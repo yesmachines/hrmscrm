@@ -6,7 +6,7 @@ use App\Models\Reward;
 use App\Models\RewardCategory;
 use App\Models\SalesCrm\Employee;
 use App\Support\SalesCrmRoles;
-use App\Support\SpreadsheetXml;
+use App\Support\Xlsx;
 use Carbon\Carbon;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\UploadedFile;
@@ -81,7 +81,7 @@ class RewardBulkImportService
     }
 
     /**
-     * Generate sample Excel spreadsheet (.xls / SpreadsheetML) template.
+     * Generate sample Excel spreadsheet (.xlsx) template.
      */
     public function generateTemplateExcel(): string
     {
@@ -89,7 +89,7 @@ class RewardBulkImportService
     }
 
     /**
-     * Generate the rewards export sheet (SpreadsheetML .xls).
+     * Generate the rewards export sheet (.xlsx).
      *
      * @param  Collection<int, Reward>  $rewards
      */
@@ -103,86 +103,39 @@ class RewardBulkImportService
     {
         $deductions = ['LRF', 'GIRAF RENT', 'EXTRA TELEPHONE CHARGE', 'LOAN AMOUNT'];
         $headers = ['EMP ID', 'NAME', 'MONTH', 'TYPE/CATEGORY', 'AMOUNT', 'PENDING DUES (IF ANY)', 'DEDUCTION TYPE', 'DEDUCTION AMOUNT', 'STATUS'];
-        $widths = [70, 160, 90, 180, 80, 150, 170, 130, 90];
-
-        $xml = '<?xml version="1.0" encoding="UTF-8"?>'."\n";
-        $xml .= '<?mso-application progid="Excel.Sheet"?>'."\n";
-        $xml .= '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"'
-            .' xmlns:o="urn:schemas-microsoft-com:office:office"'
-            .' xmlns:x="urn:schemas-microsoft-com:office:excel"'
-            .' xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">';
-        $xml .= '<Styles><Style ss:ID="EmployeeId"><NumberFormat ss:Format="0"/></Style><Style ss:ID="HeaderStyle"><Font ss:Bold="1" ss:Color="#FFFFFF"/>'
-            .'<Interior ss:Color="#1F4E79" ss:Pattern="Solid"/>'
-            .'<Alignment ss:Horizontal="Center" ss:Vertical="Center"/></Style></Styles>';
-        $xml .= '<Worksheet ss:Name="'.($rewards === null ? 'Reward_Import_Template' : 'Rewards').'"><Table>';
-
-        foreach ($widths as $index => $width) {
-            $xml .= '<Column ss:Width="'.$width.'"'.($index === 0 ? ' ss:StyleID="EmployeeId"' : '').'/>';
-        }
-
-        $xml .= '<Row ss:Height="22">';
-        foreach ($headers as $header) {
-            $xml .= '<Cell ss:StyleID="HeaderStyle"><Data ss:Type="String">'.htmlspecialchars($header, ENT_XML1, 'UTF-8').'</Data></Cell>';
-        }
-        $xml .= '</Row>';
+        $rows = [$headers];
 
         if ($rewards === null) {
             foreach ($deductions as $deduction) {
-                $xml .= '<Row>'.str_repeat('<Cell/>', 6).'<Cell><Data ss:Type="String">'.$deduction.'</Data></Cell></Row>';
+                $rows[] = [null, null, null, null, null, null, $deduction];
             }
         }
 
         foreach ($rewards ?? [] as $reward) {
-            $cells = [
-                ['Number', (string) $reward->submitted_by],
-                ['String', (string) ($reward->employee?->user?->name ?? '')],
-                ['String', $reward->submitted_date?->format('F Y') ?? ''],
-                ['String', (string) ($reward->category?->reward_name ?? '')],
-                ['Number', (string) $reward->amount],
-                ['String', ''],
-                ['String', ''],
-                ['String', ''],
-                ['String', ucfirst((string) $reward->status)],
+            $rows[] = [
+                (int) $reward->submitted_by,
+                (string) ($reward->employee?->user?->name ?? ''),
+                $reward->submitted_date?->format('F Y') ?? '',
+                (string) ($reward->category?->reward_name ?? ''),
+                (float) $reward->amount,
+                '',
+                '',
+                '',
+                ucfirst((string) $reward->status),
             ];
-
-            $xml .= '<Row>';
-            foreach ($cells as [$type, $value]) {
-                $xml .= '<Cell><Data ss:Type="'.$type.'">'.htmlspecialchars($value, ENT_XML1, 'UTF-8').'</Data></Cell>';
-            }
-            $xml .= '</Row>';
         }
 
-        $xml .= '</Table>';
-        $xml .= '<DataValidation xmlns="urn:schemas-microsoft-com:office:excel"><Range>R2C1:R65536C1</Range>'
-            .'<Type>Whole</Type><Qualifier>Greater</Qualifier><Value>0</Value><ErrorStyle>Stop</ErrorStyle></DataValidation>';
-        $xml .= '<DataValidation xmlns="urn:schemas-microsoft-com:office:excel"><Range>R2C7:R1000C7</Range>'
-            .'<Type>List</Type><Value>"'.implode(',', $deductions).'"</Value></DataValidation>';
-
-        return $xml.'</Worksheet></Workbook>';
+        return Xlsx::write($rewards === null ? 'Reward_Import_Template' : 'Rewards', $rows, [10, 24, 16, 30, 12, 24, 28, 20, 12], [
+            ['type' => 'whole', 'operator' => 'greaterThan', 'range' => 'A2:A65536', 'formula' => '0'],
+            ['type' => 'list', 'range' => 'G2:G1000', 'formula' => '"'.implode(',', $deductions).'"'],
+        ]);
     }
 
     public function importExcel(UploadedFile $file, Authenticatable $uploader): array
     {
-        $contents = file_get_contents($file->getRealPath());
-        if ($contents === false || str_contains(strtoupper($contents), '<!DOCTYPE') || str_contains(strtoupper($contents), '<!ENTITY')) {
-            throw new \InvalidArgumentException('Invalid Excel XML spreadsheet.');
-        }
-
-        $previous = libxml_use_internal_errors(true);
-        try {
-            $workbook = simplexml_load_string($contents, \SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOCDATA);
-        } finally {
-            libxml_clear_errors();
-            libxml_use_internal_errors($previous);
-        }
-        if ($workbook === false) {
-            throw new \InvalidArgumentException('Use the downloaded template and save it as an XML Spreadsheet 2003 (.xls). Binary .xls and .xlsx files are not supported.');
-        }
-
-        $workbook->registerXPathNamespace('ss', SpreadsheetXml::NAMESPACE_URI);
-        $rows = $workbook->xpath('/ss:Workbook/ss:Worksheet[1]/ss:Table/ss:Row') ?: [];
+        $rows = Xlsx::read((string) $file->getRealPath());
         $headers = ['EMP ID', 'NAME', 'MONTH', 'TYPE/CATEGORY', 'AMOUNT', 'PENDING DUES (IF ANY)', 'DEDUCTION TYPE', 'DEDUCTION AMOUNT', 'STATUS'];
-        if (! isset($rows[0]) || array_values(SpreadsheetXml::rowValues($rows[0])) !== $headers) {
+        if (! isset($rows[0]) || $rows[0]['cells'] !== $headers) {
             throw new \InvalidArgumentException('The Excel file must contain the columns from the downloaded rewards template.');
         }
 
@@ -194,16 +147,12 @@ class RewardBulkImportService
         try {
             fputcsv($stream, self::HEADERS);
             $dataRows = 0;
-            foreach (array_slice($rows, 1) as $index => $row) {
-                $values = SpreadsheetXml::rowValues($row);
-                $values = array_replace(array_fill(0, 9, ''), array_map('trim', $values));
-                if (count(array_filter($values, fn ($value) => $value !== '')) === 0) {
-                    continue;
-                }
+            foreach (array_slice($rows, 1) as $row) {
+                $values = array_replace(array_fill(0, 9, ''), $row['cells']);
                 if ($values[0] === '' && count(array_filter($values, fn ($value) => $value !== '')) === 1 && in_array($values[6], ['LRF', 'GIRAF RENT', 'EXTRA TELEPHONE CHARGE', 'LOAN AMOUNT'], true)) {
                     continue;
                 }
-                $rowNumber = $index + 2;
+                $rowNumber = $row['row_number'];
                 if ($values[5] !== '' || $values[6] !== '' || $values[7] !== '') {
                     throw new \InvalidArgumentException("Row {$rowNumber}: Pending dues and deductions are not supported for rewards; leave these columns empty.");
                 }

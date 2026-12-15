@@ -46,7 +46,25 @@ expect()->extend('toBeOne', function () {
 
 use App\Models\SalesCrm\User as SalesCrmUser;
 use App\Support\SalesCrmRoles;
+use App\Support\Xlsx;
 use Illuminate\Support\Facades\DB;
+
+/**
+ * Read the rows of an .xlsx workbook held in memory.
+ *
+ * @return list<array{row_number: int, cells: list<string>}>
+ */
+function readXlsxContents(string $contents): array
+{
+    $path = tempnam(sys_get_temp_dir(), 'xlsx-test');
+    file_put_contents($path, $contents);
+
+    try {
+        return Xlsx::read($path);
+    } finally {
+        unlink($path);
+    }
+}
 
 /**
  * Create a Sales CRM user that is allowed to log in to HRMS (admin, hr, or finance).

@@ -5,14 +5,13 @@ namespace App\Services;
 use App\Models\BenefitRequest;
 use App\Models\BenefitType;
 use App\Models\SalesCrm\Employee;
+use App\Support\Xlsx;
 use DateTimeImmutable;
-use DOMDocument;
-use DOMElement;
-use DOMXPath;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use RuntimeException;
 
 /**
@@ -27,6 +26,8 @@ use RuntimeException;
  *     relationship: string|null,
  *     remarks: string,
  *     status: string,
+ *     status_label: string|null,
+ *     paid_on: string|null,
  *     amount: string|null,
  *     currency: string|null
  * }
@@ -51,9 +52,44 @@ class BenefitRequestImportService
     /**
      * @var list<string>
      */
-    private const REQUIRED_HEADERS = [
+    public const EXCEL_HEADERS = [
         'employee_code',
         'benefit_code',
+        'request_date',
+        'relationship',
+        'Category',
+        'description',
+        'status',
+        'amount',
+        'currency',
+        'request_no',
+        'paid on',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    private const OPTIONAL_HEADERS = [
+        'employee_name',
+        'category',
+        'paid_on',
+    ];
+
+    /**
+     * Imported statuses that are stored as completed requests.
+     *
+     * @var array<string, string>
+     */
+    private const STATUS_ALIASES = [
+        'paid' => 'completed',
+        'adjusted' => 'completed',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    private const REQUIRED_HEADERS = [
+        'employee_code',
         'request_date',
         'relationship',
         'description',
@@ -72,8 +108,6 @@ class BenefitRequestImportService
         'completed',
         'cancelled',
     ];
-
-    private const SPREADSHEET_NAMESPACE = 'urn:schemas-microsoft-com:office:spreadsheet';
 
     private const MAX_ERROR_MESSAGES = 20;
 
@@ -115,48 +149,27 @@ class BenefitRequestImportService
     public function generateTemplateExcel(): string
     {
         $rows = [
-            self::HEADERS,
+            self::EXCEL_HEADERS,
             [
                 'EMP001',
-                'BEN001',
-                today()->toDateString(),
                 '',
+                today()->format('d-m-Y'),
+                '',
+                'Replace with the benefit type name',
                 'Replace with the historical benefit claim description.',
-                'completed',
+                'PAID',
                 '100.00',
                 'AED',
                 '',
+                today()->format('d-m-Y'),
             ],
         ];
-        $xml = '<?xml version="1.0" encoding="UTF-8"?>'."\n";
-        $xml .= '<?mso-application progid="Excel.Sheet"?>'."\n";
-        $xml .= '<Workbook xmlns="'.self::SPREADSHEET_NAMESPACE.'"';
-        $xml .= ' xmlns:o="urn:schemas-microsoft-com:office:office"';
-        $xml .= ' xmlns:x="urn:schemas-microsoft-com:office:excel"';
-        $xml .= ' xmlns:ss="'.self::SPREADSHEET_NAMESPACE.'">'."\n";
-        $xml .= ' <Worksheet ss:Name="Benefit_Import_Template">'."\n";
-        $xml .= "  <Table>\n";
 
-        foreach ($rows as $row) {
-            $xml .= "   <Row>\n";
-
-            foreach ($row as $value) {
-                $escapedValue = htmlspecialchars($value, ENT_QUOTES | ENT_XML1, 'UTF-8');
-                $xml .= '    <Cell><Data ss:Type="String">'.$escapedValue.'</Data></Cell>'."\n";
-            }
-
-            $xml .= "   </Row>\n";
-        }
-
-        $xml .= "  </Table>\n";
-        $xml .= " </Worksheet>\n";
-        $xml .= '</Workbook>';
-
-        return $xml;
+        return Xlsx::write('Benefit_Import_Template', $rows, [16, 16, 14, 16, 30, 50, 12, 12, 10, 14, 14]);
     }
 
     /**
-     * Import a complete CSV or Excel 2003 XML workbook without partial writes.
+     * Import a complete CSV or .xlsx workbook without partial writes.
      *
      * @throws ValidationException
      */
@@ -164,21 +177,24 @@ class BenefitRequestImportService
     {
         $rows = match (strtolower($file->getClientOriginalExtension())) {
             'csv', 'txt' => $this->readCsv($file),
-            'xls' => $this->readSpreadsheetMl($file),
+            'xlsx' => $this->readXlsx($file),
             default => $this->throwImportErrors([
-                'Upload a CSV file or the provided XLS template.',
+                'Upload a CSV file or the provided XLSX template.',
             ]),
         };
         $employeesByCode = $this->employeesByCode($rows);
         $benefitCodes = $this->benefitCodesFromRows($rows);
+        $benefitNames = $this->benefitNamesFromRows($rows);
 
         return DB::transaction(function () use (
             $rows,
             $employeesByCode,
             $benefitCodes,
+            $benefitNames,
             $importerId,
         ): int {
             $benefitTypesByCode = $this->benefitTypesByCode($benefitCodes);
+            $benefitTypesByName = $this->benefitTypesByName($benefitNames);
             $parsedRows = [];
             $errors = [];
 
@@ -188,6 +204,7 @@ class BenefitRequestImportService
                     $row['row_number'],
                     $employeesByCode,
                     $benefitTypesByCode,
+                    $benefitTypesByName,
                     $errors,
                 );
 
@@ -220,7 +237,7 @@ class BenefitRequestImportService
             foreach ($parsedRows as $row) {
                 $requestNo = $row['request_no'] ?? $this->generateRequestNumber($reservedRequestNumbers);
 
-                BenefitRequest::query()->create([
+                $benefitRequest = BenefitRequest::query()->create([
                     'benefit_type_id' => $row['benefit_type_id'],
                     'employee_id' => $row['employee_id'],
                     'request_no' => $requestNo,
@@ -233,6 +250,15 @@ class BenefitRequestImportService
                     'is_imported' => true,
                     'imported_by' => $importerId,
                 ]);
+
+                if ($row['status_label'] !== null || $row['paid_on'] !== null) {
+                    $benefitRequest->approvalStatuses()->create([
+                        'done_by' => $importerId,
+                        'done_on' => ($row['paid_on'] ?? $row['request_date']).' 00:00:00',
+                        'comments' => 'Imported status: '.($row['status_label'] ?? strtoupper($row['status'])).'.',
+                        'status' => 'approved',
+                    ]);
+                }
             }
 
             return count($parsedRows);
@@ -310,127 +336,15 @@ class BenefitRequestImportService
     /**
      * @return list<array{row_number: int, data: array<string, string>}>
      */
-    private function readSpreadsheetMl(UploadedFile $file): array
+    private function readXlsx(UploadedFile $file): array
     {
-        $path = $file->getRealPath();
-
-        if (! is_string($path) || $path === '' || ! is_readable($path)) {
-            $this->throwImportErrors(['The uploaded XLS file cannot be read.']);
-        }
-
-        $contents = file_get_contents($path);
-
-        if ($contents === false) {
-            $this->throwImportErrors(['Failed to read the uploaded XLS file.']);
-        }
-
-        if (stripos($contents, '<!DOCTYPE') !== false || stripos($contents, '<!ENTITY') !== false) {
-            $this->throwImportErrors(['The uploaded XLS file contains unsupported XML declarations.']);
-        }
-
-        $document = new DOMDocument;
-        $document->resolveExternals = false;
-        $document->substituteEntities = false;
-        $previousLibxmlErrorSetting = libxml_use_internal_errors(true);
-
         try {
-            $loaded = $document->loadXML(
-                $contents,
-                LIBXML_NONET | LIBXML_NOBLANKS | LIBXML_NOCDATA,
-            );
-        } finally {
-            libxml_clear_errors();
-            libxml_use_internal_errors($previousLibxmlErrorSetting);
+            $records = Xlsx::read((string) $file->getRealPath());
+        } catch (InvalidArgumentException $exception) {
+            $this->throwImportErrors([$exception->getMessage()]);
         }
 
-        if (! $loaded) {
-            $this->throwImportErrors([
-                'The XLS file must use the provided Excel 2003 XML template format. You can also upload a CSV file.',
-            ]);
-        }
-
-        $xpath = new DOMXPath($document);
-        $xpath->registerNamespace('ss', self::SPREADSHEET_NAMESPACE);
-        $rowNodes = $xpath->query('/ss:Workbook/ss:Worksheet[1]/ss:Table[1]/ss:Row');
-
-        if ($rowNodes === false || $rowNodes->length === 0) {
-            $this->throwImportErrors(['The XLS workbook has no rows in its first worksheet.']);
-        }
-
-        $records = [];
-        $nextRowNumber = 1;
-
-        foreach ($rowNodes as $rowNode) {
-            if (! $rowNode instanceof DOMElement) {
-                continue;
-            }
-
-            $rowIndexAttribute = $rowNode->getAttributeNS(self::SPREADSHEET_NAMESPACE, 'Index');
-            $rowNumber = $rowIndexAttribute === ''
-                ? $nextRowNumber
-                : filter_var($rowIndexAttribute, FILTER_VALIDATE_INT);
-
-            if (
-                ! is_int($rowNumber)
-                || $rowNumber < $nextRowNumber
-                || $rowNumber > 100000
-            ) {
-                $this->throwImportErrors(['The XLS workbook contains an invalid row index.']);
-            }
-
-            $nextRowNumber = $rowNumber + 1;
-            $cellNodes = $xpath->query('./ss:Cell', $rowNode);
-
-            if ($cellNodes === false) {
-                $this->throwImportErrors(['The XLS workbook contains an invalid row.']);
-            }
-
-            $cells = [];
-            $nextColumnNumber = 1;
-
-            foreach ($cellNodes as $cellNode) {
-                if (! $cellNode instanceof DOMElement) {
-                    continue;
-                }
-
-                $columnIndexAttribute = $cellNode->getAttributeNS(self::SPREADSHEET_NAMESPACE, 'Index');
-                $columnNumber = $columnIndexAttribute === ''
-                    ? $nextColumnNumber
-                    : filter_var($columnIndexAttribute, FILTER_VALIDATE_INT);
-
-                if (
-                    ! is_int($columnNumber)
-                    || $columnNumber < $nextColumnNumber
-                    || $columnNumber > 100
-                ) {
-                    $this->throwImportErrors(['The XLS workbook contains an invalid column index.']);
-                }
-
-                while ($nextColumnNumber < $columnNumber) {
-                    $cells[] = '';
-                    $nextColumnNumber++;
-                }
-
-                $dataNodes = $xpath->query('./ss:Data', $cellNode);
-
-                if ($dataNodes === false) {
-                    $this->throwImportErrors(['The XLS workbook contains an invalid cell.']);
-                }
-
-                $dataNode = $dataNodes->item(0);
-                $cells[] = $dataNode instanceof DOMElement
-                    ? trim($dataNode->textContent)
-                    : '';
-                $nextColumnNumber = $columnNumber + 1;
-            }
-
-            $records[] = [
-                'row_number' => $rowNumber,
-                'cells' => $cells,
-            ];
-        }
-
-        return $this->rowsFromRecords($records, 'XLS');
+        return $this->rowsFromRecords($records, 'XLSX');
     }
 
     /**
@@ -444,7 +358,7 @@ class BenefitRequestImportService
         }
 
         $headers = array_map(
-            fn (mixed $header): string => strtolower(trim((string) $header)),
+            fn (mixed $header): string => preg_replace('/\s+/', '_', strtolower(trim((string) $header))) ?? '',
             $records[0]['cells'],
         );
         $headerErrors = [];
@@ -463,7 +377,11 @@ class BenefitRequestImportService
             $headerErrors[] = "Missing required {$format} headers: ".implode(', ', $missingHeaders).'.';
         }
 
-        $unknownHeaders = array_values(array_diff($headers, self::HEADERS));
+        if (! in_array('benefit_code', $headers, true) && ! in_array('category', $headers, true)) {
+            $headerErrors[] = "The {$format} file needs a benefit_code or Category column.";
+        }
+
+        $unknownHeaders = array_values(array_diff($headers, self::HEADERS, self::OPTIONAL_HEADERS));
 
         if ($unknownHeaders !== []) {
             $headerErrors[] = "Unknown {$format} headers: ".implode(', ', $unknownHeaders).'.';
@@ -579,6 +497,51 @@ class BenefitRequestImportService
     }
 
     /**
+     * @param  list<array{row_number: int, data: array<string, string>}>  $rows
+     * @return list<string>
+     */
+    private function benefitNamesFromRows(array $rows): array
+    {
+        $benefitNames = [];
+
+        foreach ($rows as $row) {
+            $benefitName = $this->normalizeIdentifier($row['data']['category'] ?? '');
+
+            if ($benefitName !== '' && trim($row['data']['benefit_code'] ?? '') === '') {
+                $benefitNames[$benefitName] = $benefitName;
+            }
+        }
+
+        return array_values($benefitNames);
+    }
+
+    /**
+     * @param  list<string>  $benefitNames
+     * @return array<string, BenefitType>
+     */
+    private function benefitTypesByName(array $benefitNames): array
+    {
+        if ($benefitNames === []) {
+            return [];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($benefitNames), '?'));
+        $benefitTypes = BenefitType::query()
+            ->whereRaw('UPPER(TRIM(name)) IN ('.$placeholders.')', $benefitNames)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get(['id', 'name', 'code', 'organisation_id', 'applies_to', 'allowed_relationships']);
+        $benefitTypesByName = [];
+
+        foreach ($benefitTypes as $benefitType) {
+            $key = $benefitType->organisation_id.'|'.$this->normalizeIdentifier($benefitType->name);
+            $benefitTypesByName[$key] ??= $benefitType;
+        }
+
+        return $benefitTypesByName;
+    }
+
+    /**
      * @param  list<string>  $benefitCodes
      * @return array<string, BenefitType>
      */
@@ -607,27 +570,16 @@ class BenefitRequestImportService
      * @param  array<string, string>  $row
      * @param  array<string, list<array{id: int, organisation_id: int|null}>>  $employeesByCode
      * @param  array<string, BenefitType>  $benefitTypesByCode
+     * @param  array<string, BenefitType>  $benefitTypesByName
      * @param  list<string>  $errors
-     * @return array{
-     *     row_number: int,
-     *     employee_code: string,
-     *     benefit_code: string,
-     *     employee_id: int,
-     *     benefit_type_id: int,
-     *     request_no: string|null,
-     *     request_date: string,
-     *     relationship: string|null,
-     *     remarks: string,
-     *     status: string,
-     *     amount: string|null,
-     *     currency: string|null
-     * }|null
+     * @return ParsedBenefitRequestRow|null
      */
     private function parseRow(
         array $row,
         int $rowNumber,
         array $employeesByCode,
         array $benefitTypesByCode,
+        array $benefitTypesByName,
         array &$errors,
     ): ?array {
         $rowErrors = [];
@@ -649,16 +601,25 @@ class BenefitRequestImportService
         }
 
         $benefitCode = trim($row['benefit_code'] ?? '');
+        $categoryName = trim($row['category'] ?? '');
         $benefitType = null;
 
-        if ($benefitCode === '') {
-            $rowErrors[] = "Row {$rowNumber}: benefit_code is required.";
-        } else {
+        if ($benefitCode !== '') {
             $benefitType = $benefitTypesByCode[$this->normalizeIdentifier($benefitCode)] ?? null;
 
             if ($benefitType === null) {
                 $rowErrors[] = "Row {$rowNumber}: benefit_code '{$benefitCode}' was not found.";
             }
+        } elseif ($categoryName !== '') {
+            if ($employee !== null) {
+                $benefitType = $benefitTypesByName[$employee['organisation_id'].'|'.$this->normalizeIdentifier($categoryName)] ?? null;
+
+                if ($benefitType === null) {
+                    $rowErrors[] = "Row {$rowNumber}: Category '{$categoryName}' was not found for the employee's organisation.";
+                }
+            }
+        } else {
+            $rowErrors[] = "Row {$rowNumber}: benefit_code or Category is required.";
         }
 
         if (
@@ -683,11 +644,15 @@ class BenefitRequestImportService
             $rowErrors[] = "Row {$rowNumber}: description cannot exceed 65535 bytes.";
         }
 
-        $status = strtolower(trim($row['status'] ?? ''));
+        $statusInput = strtolower(trim($row['status'] ?? ''));
+        $statusLabel = isset(self::STATUS_ALIASES[$statusInput]) ? strtoupper($statusInput) : null;
+        $status = self::STATUS_ALIASES[$statusInput] ?? $statusInput;
 
         if (! in_array($status, self::ALLOWED_STATUSES, true)) {
-            $rowErrors[] = "Row {$rowNumber}: status '{$status}' is invalid. Allowed: ".implode(', ', self::ALLOWED_STATUSES).'.';
+            $rowErrors[] = "Row {$rowNumber}: status '{$statusInput}' is invalid. Allowed: ".implode(', ', [...self::ALLOWED_STATUSES, ...array_keys(self::STATUS_ALIASES)]).'.';
         }
+
+        $paidOn = $this->validatedPaidOn(trim($row['paid_on'] ?? ''), $rowNumber, $rowErrors);
 
         $amountInput = trim($row['amount'] ?? '');
         $currencyInput = trim($row['currency'] ?? '');
@@ -756,7 +721,7 @@ class BenefitRequestImportService
         return [
             'row_number' => $rowNumber,
             'employee_code' => $employeeCode,
-            'benefit_code' => $benefitCode,
+            'benefit_code' => $benefitType->code,
             'employee_id' => $employee['id'],
             'benefit_type_id' => $benefitType->id,
             'request_no' => $requestNo === '' ? null : $requestNo,
@@ -764,6 +729,8 @@ class BenefitRequestImportService
             'relationship' => $relationship,
             'remarks' => $remarks,
             'status' => $status,
+            'status_label' => $statusLabel,
+            'paid_on' => $paidOn,
             'amount' => $amount,
             'currency' => $currency,
         ];
@@ -775,23 +742,15 @@ class BenefitRequestImportService
     private function validatedRequestDate(string $value, int $rowNumber, array &$errors): ?string
     {
         if ($value === '') {
-            $errors[] = "Row {$rowNumber}: request_date is required in YYYY-MM-DD format.";
+            $errors[] = "Row {$rowNumber}: request_date is required in DD-MM-YYYY or YYYY-MM-DD format.";
 
             return null;
         }
 
-        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
-        $dateErrors = DateTimeImmutable::getLastErrors();
+        $date = $this->parseDate($value);
 
-        if (
-            $date === false
-            || $date->format('Y-m-d') !== $value
-            || (
-                is_array($dateErrors)
-                && ($dateErrors['warning_count'] > 0 || $dateErrors['error_count'] > 0)
-            )
-        ) {
-            $errors[] = "Row {$rowNumber}: request_date '{$value}' is invalid. Use YYYY-MM-DD.";
+        if ($date === null) {
+            $errors[] = "Row {$rowNumber}: request_date '{$value}' is invalid. Use DD-MM-YYYY or YYYY-MM-DD.";
 
             return null;
         }
@@ -805,6 +764,56 @@ class BenefitRequestImportService
         }
 
         return $date->format('Y-m-d');
+    }
+
+    /**
+     * @param  list<string>  $errors
+     */
+    private function validatedPaidOn(string $value, int $rowNumber, array &$errors): ?string
+    {
+        if ($value === '') {
+            return null;
+        }
+
+        $date = $this->parseDate($value);
+
+        if ($date === null) {
+            $errors[] = "Row {$rowNumber}: paid on '{$value}' is invalid. Use DD-MM-YYYY or YYYY-MM-DD.";
+
+            return null;
+        }
+
+        if ($date->format('Y-m-d') > today()->toDateString()) {
+            $errors[] = "Row {$rowNumber}: paid on cannot be in the future.";
+
+            return null;
+        }
+
+        return $date->format('Y-m-d');
+    }
+
+    private function parseDate(string $value): ?DateTimeImmutable
+    {
+        if (preg_match('/\A(\d{4}-\d{2}-\d{2})[T ]\d{2}:\d{2}:\d{2}/', $value, $matches) === 1) {
+            $value = $matches[1];
+        }
+
+        foreach (['!Y-m-d', '!d-m-Y', '!d/m/Y'] as $format) {
+            $date = DateTimeImmutable::createFromFormat($format, $value);
+            $dateErrors = DateTimeImmutable::getLastErrors();
+
+            if (
+                $date !== false
+                && (
+                    $dateErrors === false
+                    || ($dateErrors['warning_count'] === 0 && $dateErrors['error_count'] === 0)
+                )
+            ) {
+                return $date;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -844,20 +853,7 @@ class BenefitRequestImportService
     }
 
     /**
-     * @param  list<array{
-     *     row_number: int,
-     *     employee_code: string,
-     *     benefit_code: string,
-     *     employee_id: int,
-     *     benefit_type_id: int,
-     *     request_no: string|null,
-     *     request_date: string,
-     *     relationship: string|null,
-     *     remarks: string,
-     *     status: string,
-     *     amount: string|null,
-     *     currency: string|null
-     * }>  $rows
+     * @param  list<ParsedBenefitRequestRow>  $rows
      * @return list<string>
      */
     private function findFileDuplicates(array $rows): array
@@ -896,20 +892,7 @@ class BenefitRequestImportService
     }
 
     /**
-     * @param  list<array{
-     *     row_number: int,
-     *     employee_code: string,
-     *     benefit_code: string,
-     *     employee_id: int,
-     *     benefit_type_id: int,
-     *     request_no: string|null,
-     *     request_date: string,
-     *     relationship: string|null,
-     *     remarks: string,
-     *     status: string,
-     *     amount: string|null,
-     *     currency: string|null
-     * }>  $rows
+     * @param  list<ParsedBenefitRequestRow>  $rows
      * @return list<string>
      */
     private function findExistingDuplicates(array $rows): array

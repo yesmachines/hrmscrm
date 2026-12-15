@@ -3,7 +3,7 @@
 use App\Models\Reward;
 use App\Models\RewardCategory;
 use App\Models\SalesCrm\Employee;
-use App\Support\SpreadsheetXml;
+use App\Support\Xlsx;
 use Database\Seeders\RewardCategorySeeder;
 use Illuminate\Http\UploadedFile;
 
@@ -484,14 +484,11 @@ test('hr user can download bulk import csv and excel template via web', function
     // Default or explicit excel format
     $responseExcel = $this->get(route('rewards.template', ['format' => 'excel']));
     $responseExcel->assertOk()
-        ->assertHeader('Content-Type', 'application/vnd.ms-excel; charset=UTF-8');
-    expect($responseExcel->getContent())->toContain('Workbook')
-        ->toContain('Reward_Import_Template');
-    $sheet = simplexml_load_string($responseExcel->getContent());
-    $sheet->registerXPathNamespace('ss', 'urn:schemas-microsoft-com:office:spreadsheet');
-    expect(array_map('strval', $sheet->xpath('//ss:Row[1]/ss:Cell/ss:Data')))->toBe([
+        ->assertHeader('Content-Type', Xlsx::MIME_TYPE);
+    $rows = readXlsxContents($responseExcel->getContent());
+    expect($rows[0]['cells'])->toBe([
         'EMP ID', 'NAME', 'MONTH', 'TYPE/CATEGORY', 'AMOUNT', 'PENDING DUES (IF ANY)', 'DEDUCTION TYPE', 'DEDUCTION AMOUNT', 'STATUS',
-    ])->and(array_map('strval', $sheet->xpath('//ss:Row[position()>1]/ss:Cell[7]/ss:Data')))->toBe([
+    ])->and(array_map(fn (array $row): string => $row['cells'][6], array_slice($rows, 1)))->toBe([
         'LRF', 'GIRAF RENT', 'EXTRA TELEPHONE CHARGE', 'LOAN AMOUNT',
     ]);
 
@@ -525,14 +522,14 @@ test('hr user can export rewards as excel with payroll style columns', function 
 
     $response = $this->get(route('rewards.export'));
     $response->assertOk()
-        ->assertHeader('Content-Type', 'application/vnd.ms-excel; charset=UTF-8');
+        ->assertHeader('Content-Type', Xlsx::MIME_TYPE);
 
-    expect($response->getContent())
-        ->toContain('EMP ID', 'PENDING DUES (IF ANY)', 'DEDUCTION TYPE', 'DEDUCTION AMOUNT', 'STATUS')
-        ->toContain('November 2026', 'Spot Award', 'Approved', 'LRF,GIRAF RENT');
-    $sheet = simplexml_load_string($response->getContent());
-    $sheet->registerXPathNamespace('ss', 'urn:schemas-microsoft-com:office:spreadsheet');
-    expect(array_map('strval', $sheet->xpath('//ss:Row[2]/ss:Cell[1]/ss:Data[@ss:Type="Number"]')))->toBe([(string) $employee->id]);
+    $rows = readXlsxContents($response->getContent());
+    expect($rows[0]['cells'])->toBe([
+        'EMP ID', 'NAME', 'MONTH', 'TYPE/CATEGORY', 'AMOUNT', 'PENDING DUES (IF ANY)', 'DEDUCTION TYPE', 'DEDUCTION AMOUNT', 'STATUS',
+    ])->and($rows[1]['cells'])->toBe([
+        (string) $employee->id, $employeeUser->name, 'November 2026', 'Spot Award', '1500', '', '', '', 'Approved',
+    ]);
 });
 
 test('hr user can upload the rewards excel template', function () {
@@ -548,13 +545,13 @@ test('hr user can upload the rewards excel template', function () {
         'status' => 1,
     ]);
     $category = RewardCategory::factory()->create(['reward_name' => 'Excel Test Reward']);
-    $workbook = SpreadsheetXml::template('Rewards', [
+    $workbook = Xlsx::write('Rewards', [
         ['EMP ID', 'NAME', 'MONTH', 'TYPE/CATEGORY', 'AMOUNT', 'PENDING DUES (IF ANY)', 'DEDUCTION TYPE', 'DEDUCTION AMOUNT', 'STATUS'],
         [(string) $employee->id, $employeeUser->name, '2026-11', $category->reward_name, '100', '', '', '', 'pending'],
     ]);
 
     $response = $this->post(route('rewards.bulk-import'), [
-        'file' => UploadedFile::fake()->createWithContent('rewards.xls', $workbook),
+        'file' => UploadedFile::fake()->createWithContent('rewards.xlsx', $workbook),
     ]);
 
     $response->assertRedirect(route('rewards.index'))->assertSessionHas('success');
@@ -570,13 +567,13 @@ test('excel rewards import rejects unsupported deductions without creating rewar
     $hrUser = createHrmsLoginUser('hr');
     $this->actingAs($hrUser);
 
-    $workbook = SpreadsheetXml::template('Rewards', [
+    $workbook = Xlsx::write('Rewards', [
         ['EMP ID', 'NAME', 'MONTH', 'TYPE/CATEGORY', 'AMOUNT', 'PENDING DUES (IF ANY)', 'DEDUCTION TYPE', 'DEDUCTION AMOUNT', 'STATUS'],
         ['1', '', '2026-11', 'Example', '100', '', 'LRF', '25', 'pending'],
     ]);
 
     $response = $this->post(route('rewards.bulk-import'), [
-        'file' => UploadedFile::fake()->createWithContent('rewards.xml', $workbook),
+        'file' => UploadedFile::fake()->createWithContent('rewards.xlsx', $workbook),
     ]);
 
     $response->assertRedirect(route('rewards.index'))

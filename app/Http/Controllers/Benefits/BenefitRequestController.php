@@ -13,6 +13,7 @@ use App\Services\BenefitApprovalService;
 use App\Services\BenefitEligibilityService;
 use App\Services\BenefitRequestImportService;
 use App\Services\BenefitRequestService;
+use App\Support\Xlsx;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -90,29 +91,17 @@ class BenefitRequestController extends Controller
         ]);
     }
 
-    public function import(): Response
+    public function import(): RedirectResponse
     {
-        return Inertia::render('benefits/requests/import');
+        return to_route('benefit-requests.index');
     }
 
     public function downloadImportTemplate(
-        Request $request,
         BenefitRequestImportService $importService,
     ): HttpResponse {
-        $format = strtolower((string) $request->query('format', 'xls'));
-
-        if ($format === 'csv') {
-            return response($importService->generateTemplateCsv(), 200, [
-                'Content-Type' => 'text/csv; charset=UTF-8',
-                'Content-Disposition' => 'attachment; filename="benefit_requests_import_template.csv"',
-            ]);
-        }
-
-        abort_unless($format === 'xls', 404);
-
         return response($importService->generateTemplateExcel(), 200, [
-            'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="benefit_requests_import_template.xls"',
+            'Content-Type' => Xlsx::MIME_TYPE,
+            'Content-Disposition' => 'attachment; filename="benefit_requests_import_template.xlsx"',
         ]);
     }
 
@@ -124,8 +113,7 @@ class BenefitRequestController extends Controller
             'file' => [
                 'required',
                 'file',
-                'mimes:csv,txt,xls,xml',
-                'extensions:csv,txt,xls',
+                'extensions:xlsx',
                 'max:5120',
             ],
         ]);
@@ -134,7 +122,7 @@ class BenefitRequestController extends Controller
 
         if (! $file instanceof UploadedFile) {
             throw ValidationException::withMessages([
-                'file' => 'Choose a CSV or XLS file to import.',
+                'file' => 'Choose an XLSX file to import.',
             ]);
         }
 

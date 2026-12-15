@@ -8,6 +8,7 @@ use App\Models\RewardCategory;
 use App\Models\SalesCrm\Employee;
 use App\Services\RewardBulkImportService;
 use App\Support\SalesCrmRoles;
+use App\Support\Xlsx;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -97,11 +98,11 @@ class RewardController extends Controller
 
         $this->applyFilters($query, $request);
 
-        $xml = $importService->generateExportExcel($query->orderByDesc('id')->get());
+        $workbook = $importService->generateExportExcel($query->orderByDesc('id')->get());
 
-        return response($xml, 200, [
-            'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="rewards_export_'.now()->format('Ymd_His').'.xls"',
+        return response($workbook, 200, [
+            'Content-Type' => Xlsx::MIME_TYPE,
+            'Content-Disposition' => 'attachment; filename="rewards_export_'.now()->format('Ymd_His').'.xlsx"',
         ]);
     }
 
@@ -347,11 +348,11 @@ class RewardController extends Controller
             ]);
         }
 
-        $excelXml = $importService->generateTemplateExcel();
+        $workbook = $importService->generateTemplateExcel();
 
-        return response($excelXml, 200, [
-            'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="rewards_bulk_import_template.xls"',
+        return response($workbook, 200, [
+            'Content-Type' => Xlsx::MIME_TYPE,
+            'Content-Disposition' => 'attachment; filename="rewards_bulk_import_template.xlsx"',
         ]);
     }
 
@@ -363,12 +364,12 @@ class RewardController extends Controller
         $user = $request->user();
 
         $request->validate([
-            'file' => ['required', 'file', 'extensions:csv,txt,xls,xml', 'max:5120'],
+            'file' => ['required', 'file', 'extensions:csv,txt,xlsx', 'max:5120'],
         ]);
 
         try {
             $file = $request->file('file');
-            $result = in_array(strtolower($file->getClientOriginalExtension()), ['xls', 'xml'], true)
+            $result = strtolower($file->getClientOriginalExtension()) === 'xlsx'
                 ? $importService->importExcel($file, $user)
                 : $importService->importCsv($file, $user);
 
