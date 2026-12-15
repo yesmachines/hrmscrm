@@ -15,6 +15,7 @@ use App\Services\BenefitEligibilityService;
 use App\Services\BenefitRequestImportService;
 use App\Services\BenefitRequestService;
 use App\Services\BenefitTypeService;
+use App\Support\BenefitRequestStatus;
 use App\Support\Xlsx;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -337,7 +338,7 @@ class HrBenefitController extends Controller
             new OA\Parameter(name: 'employeeId', in: 'query', description: 'Filter by employee ID.', required: false, schema: new OA\Schema(type: 'integer', minimum: 1)),
             new OA\Parameter(name: 'year', in: 'query', description: 'Filter by request year.', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 9999)),
             new OA\Parameter(name: 'month', in: 'query', description: 'Filter by request month (1–12).', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 12)),
-            new OA\Parameter(name: 'status', in: 'query', description: 'Filter by request status.', required: false, schema: new OA\Schema(type: 'string', enum: ['submitted', 'approved', 'rejected', 'completed', 'cancelled'])),
+            new OA\Parameter(name: 'status', in: 'query', description: 'Filter by request status.', required: false, schema: new OA\Schema(type: 'string', enum: BenefitRequestStatus::REQUEST_STATUSES)),
             new OA\Parameter(name: 'dateFilter', in: 'query', description: 'Filter by today, this_month, last_month, or an exact date in YYYY-MM-DD format.', required: false, schema: new OA\Schema(type: 'string', example: 'this_month')),
             new OA\Parameter(name: 'search', in: 'query', description: 'Match the request number, benefit name or code, or the employee name, number or code.', required: false, schema: new OA\Schema(type: 'string', maxLength: 100)),
             new OA\Parameter(name: 'benefitId', in: 'query', description: 'Filter by benefit type ID.', required: false, schema: new OA\Schema(type: 'integer', minimum: 1)),
@@ -345,7 +346,22 @@ class HrBenefitController extends Controller
             new OA\Parameter(name: 'page', in: 'query', description: 'Pagination page number.', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1)),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Benefit requests fetched successfully'),
+            new OA\Response(
+                response: 200,
+                description: 'Benefit requests fetched successfully',
+                content: new OA\JsonContent(properties: [
+                    new OA\Property(property: 'data', properties: [
+                        new OA\Property(property: 'requests', type: 'array', items: new OA\Items(
+                            required: ['approved_at', 'paid_at'],
+                            properties: [
+                                new OA\Property(property: 'approved_at', description: 'Recorded approval time, or null.', type: 'string', format: 'date-time', nullable: true),
+                                new OA\Property(property: 'paid_at', description: 'Recorded payment time, or null.', type: 'string', format: 'date-time', nullable: true),
+                            ],
+                            type: 'object',
+                        )),
+                    ], type: 'object'),
+                ], type: 'object'),
+            ),
             new OA\Response(response: 401, description: 'Unauthenticated'),
             new OA\Response(response: 403, description: 'Forbidden (HR or admin required)'),
             new OA\Response(response: 422, description: 'Invalid query parameters'),
@@ -357,7 +373,7 @@ class HrBenefitController extends Controller
             'employeeId' => ['nullable', 'integer', 'min:1'],
             'year' => ['nullable', 'integer', 'min:1', 'max:9999'],
             'month' => ['nullable', 'integer', 'min:1', 'max:12'],
-            'status' => ['nullable', Rule::in(['submitted', 'approved', 'rejected', 'completed', 'cancelled'])],
+            'status' => ['nullable', Rule::in(BenefitRequestStatus::REQUEST_STATUSES)],
             'dateFilter' => [
                 'nullable',
                 'string',
@@ -377,6 +393,7 @@ class HrBenefitController extends Controller
                 'benefitType:id,name,code',
                 'employee:id,user_id,emp_num,employee_code',
                 'employee.user:id,name',
+                'approvalStatuses:id,benefit_request_id,status,done_on,comments',
             ])
             ->when(
                 isset($filters['employeeId']),
@@ -450,6 +467,8 @@ class HrBenefitController extends Controller
                 'request_no' => $benefitRequest->request_no,
                 'request_date' => $benefitRequest->request_date->toDateString(),
                 'status' => $benefitRequest->status,
+                'approved_at' => $benefitRequest->approvedAt()?->toISOString(),
+                'paid_at' => $benefitRequest->paidAt()?->toISOString(),
                 'amount' => $benefitRequest->amount,
                 'currency' => $benefitRequest->currency,
                 'is_imported' => $benefitRequest->is_imported,
@@ -661,29 +680,30 @@ class HrBenefitController extends Controller
 
     #[OA\Post(
         path: '/api/v1/hr/benefits/requests/{benefitRequest}/complete',
-        summary: 'Mark an approved benefit request as completed (paid)',
+        summary: 'Mark an approved benefit request as paid',
         security: [['sanctum' => []]],
         tags: ['HR Benefits'],
         parameters: [
             new OA\Parameter(name: 'benefitRequest', in: 'path', description: 'Benefit request ID.', required: true, schema: new OA\Schema(type: 'integer')),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Benefit request marked completed successfully'),
+            new OA\Response(response: 200, description: 'Benefit request marked paid successfully'),
             new OA\Response(response: 401, description: 'Unauthenticated'),
             new OA\Response(response: 403, description: 'Forbidden (HR or admin required)'),
             new OA\Response(response: 404, description: 'Benefit request not found'),
-            new OA\Response(response: 422, description: 'Only approved requests can be completed'),
+            new OA\Response(response: 422, description: 'Only approved requests can be marked paid'),
         ]
     )]
     public function complete(
+        Request $request,
         BenefitRequest $benefitRequest,
         BenefitApprovalService $approvalService,
     ): JsonResponse {
-        $approvalService->complete($benefitRequest);
+        $approvalService->complete($benefitRequest, $this->actorId($request));
 
         return $this->successResponse(
             ['request' => $this->requestPayload($benefitRequest->refresh())],
-            'Benefit request marked completed successfully.',
+            'Benefit request marked paid successfully.',
         );
     }
 
@@ -871,6 +891,8 @@ class HrBenefitController extends Controller
             'request_date' => $benefitRequest->request_date->toDateString(),
             'description' => $benefitRequest->remarks,
             'status' => $benefitRequest->status,
+            'approved_at' => $benefitRequest->approvedAt()?->toISOString(),
+            'paid_at' => $benefitRequest->paidAt()?->toISOString(),
             'amount' => $benefitRequest->amount,
             'currency' => $benefitRequest->currency,
             'relationship' => $benefitRequest->relationship,

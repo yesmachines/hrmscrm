@@ -355,7 +355,10 @@ test('HR cannot submit on behalf of an inactive employee', function () {
     expect(BenefitRequest::query()->count())->toBe(0);
 });
 
-test('HR can approve a request with an amount, then mark it completed', function () {
+test('HR can approve a request with an amount, then mark it paid', function () {
+    $approvedAt = now()->startOfSecond();
+    $this->travelTo($approvedAt);
+
     $benefitRequest = BenefitRequest::factory()->create([
         'benefit_type_id' => $this->benefitType->id,
         'employee_id' => $this->employee->id,
@@ -397,6 +400,8 @@ test('HR can approve a request with an amount, then mark it completed', function
         ])
         ->assertOk()
         ->assertJsonPath('data.request.status', 'approved')
+        ->assertJsonPath('data.request.approved_at', $approvedAt->toISOString())
+        ->assertJsonPath('data.request.paid_at', null)
         ->assertJsonPath('data.request.amount', '125.50')
         ->assertJsonPath('data.request.currency', 'AED')
         ->assertJsonPath('data.request.history.0.status', 'approved')
@@ -414,10 +419,24 @@ test('HR can approve a request with an amount, then mark it completed', function
         ->assertUnprocessable()
         ->assertJsonValidationErrors('status');
 
+    $paidAt = $approvedAt->copy()->addHour();
+    $this->travelTo($paidAt);
+
     $this->withToken($this->hrToken)
         ->postJson("/api/v1/hr/benefits/requests/{$benefitRequest->id}/complete")
         ->assertOk()
-        ->assertJsonPath('data.request.status', 'completed');
+        ->assertJsonPath('data.request.status', 'paid');
+
+    $this->getJson('/api/v1/hr/benefits/requests?status=paid')
+        ->assertOk()
+        ->assertJsonCount(1, 'data.requests')
+        ->assertJsonPath('data.requests.0.status', 'paid')
+        ->assertJsonPath('data.requests.0.approved_at', $approvedAt->toISOString())
+        ->assertJsonPath('data.requests.0.paid_at', $paidAt->toISOString());
+
+    $payment = $benefitRequest->approvalStatuses()->where('status', 'paid')->sole();
+    expect($payment->done_by)->toBe($this->hr->id)
+        ->and($payment->done_on->toISOString())->toBe($paidAt->toISOString());
 });
 
 test('HR can reject a submitted request with a reason', function () {

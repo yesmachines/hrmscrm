@@ -41,7 +41,7 @@ const statusClass: Record<string, string> = {
     submitted: 'bg-amber-100 text-amber-800',
     approved: 'bg-emerald-100 text-emerald-800',
     rejected: 'bg-rose-100 text-rose-800',
-    completed: 'bg-slate-100 text-slate-800',
+    paid: 'bg-emerald-100 text-emerald-800',
     cancelled: 'bg-gray-100 text-gray-700',
 };
 
@@ -123,7 +123,7 @@ export default function BenefitRequestsIndex({
                         <option value="submitted">Submitted</option>
                         <option value="approved">Approved</option>
                         <option value="rejected">Rejected</option>
-                        <option value="completed">Completed</option>
+                        <option value="paid">Paid</option>
                         <option value="cancelled">Cancelled</option>
                     </select>
                     <Button type="submit" variant="secondary" size="sm">
@@ -260,7 +260,9 @@ export default function BenefitRequestsIndex({
                     <form onSubmit={submitImport} className="space-y-4 pt-2">
                         <div className="rounded-lg border border-dashed border-border bg-muted/20 p-4 text-center">
                             <UploadCloud className="mx-auto mb-2 size-8 text-muted-foreground/70" />
-                            <p className="text-sm font-medium">Select Excel Spreadsheet</p>
+                            <p className="text-sm font-medium">
+                                Select Excel Spreadsheet <span className="text-destructive" aria-hidden="true">*</span>
+                            </p>
                             <p className="mb-3 mt-0.5 text-xs text-muted-foreground">
                                 Maximum file size: 5MB (.xlsx)
                             </p>
@@ -284,7 +286,7 @@ export default function BenefitRequestsIndex({
                             <p>• <strong>employee_code</strong>: Employee code of the claimant.</p>
                             <p>• <strong>benefit_code</strong>: Leave blank to match by <strong>Category</strong> name.</p>
                             <p>• <strong>request_date</strong> / <strong>paid on</strong>: Use DD-MM-YYYY. Request date must be in the current year.</p>
-                            <p>• <strong>status</strong>: submitted, approved, rejected, completed, cancelled, paid, or adjusted.</p>
+                            <p>• <strong>status</strong>: submitted, approved, rejected, paid, or cancelled.</p>
                             <p>• Save as an Excel Workbook (.xlsx). Older .xls files are not supported.</p>
                             <div className="flex flex-wrap items-center gap-3 pt-2">
                                 <a

@@ -10,6 +10,7 @@ use App\Models\BenefitType;
 use App\Models\SalesCrm\Employee;
 use App\Services\BenefitEligibilityService;
 use App\Services\BenefitRequestService;
+use App\Support\BenefitRequestStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -46,8 +47,46 @@ class BenefitController extends Controller
     }
 
     #[OA\Get(
+        path: '/api/v1/benefits/statuses',
+        summary: 'List benefit request status values and labels',
+        security: [['sanctum' => []]],
+        tags: ['Benefits'],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Benefit statuses fetched successfully',
+                content: new OA\JsonContent(properties: [
+                    new OA\Property(property: 'statusCode', type: 'integer', example: 200),
+                    new OA\Property(property: 'message', type: 'string'),
+                    new OA\Property(property: 'data', properties: [
+                        new OA\Property(property: 'statuses', type: 'array', items: new OA\Items(
+                            required: ['value', 'label'],
+                            properties: [
+                                new OA\Property(property: 'value', type: 'string', enum: BenefitRequestStatus::ALL_STATUSES, example: 'paid'),
+                                new OA\Property(property: 'label', type: 'string', example: 'Paid'),
+                            ],
+                            type: 'object',
+                        )),
+                    ], type: 'object'),
+                ], type: 'object'),
+            ),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+        ]
+    )]
+    public function statuses(): JsonResponse
+    {
+        return $this->successResponse([
+            'statuses' => array_map(
+                fn (string $status): array => ['value' => $status, 'label' => ucfirst($status)],
+                BenefitRequestStatus::ALL_STATUSES,
+            ),
+        ], 'Benefit statuses fetched successfully.');
+    }
+
+    #[OA\Get(
         path: '/api/v1/benefits/requests',
         summary: 'List the authenticated employee’s benefit requests',
+        description: 'Each request includes approved_at and paid_at as ISO 8601 timestamps, or null when unavailable.',
         security: [['sanctum' => []]],
         tags: ['Benefits'],
         parameters: [
@@ -58,7 +97,7 @@ class BenefitController extends Controller
                 required: false,
                 schema: new OA\Schema(
                     type: 'string',
-                    enum: ['draft', 'submitted', 'approved', 'rejected', 'completed', 'cancelled'],
+                    enum: BenefitRequestStatus::ALL_STATUSES,
                 ),
             ),
             new OA\Parameter(
@@ -77,7 +116,22 @@ class BenefitController extends Controller
             ),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Benefit requests fetched successfully'),
+            new OA\Response(
+                response: 200,
+                description: 'Benefit requests fetched successfully',
+                content: new OA\JsonContent(properties: [
+                    new OA\Property(property: 'data', properties: [
+                        new OA\Property(property: 'requests', type: 'array', items: new OA\Items(
+                            required: ['approved_at', 'paid_at'],
+                            properties: [
+                                new OA\Property(property: 'approved_at', description: 'Recorded approval time, or null.', type: 'string', format: 'date-time', nullable: true),
+                                new OA\Property(property: 'paid_at', description: 'Recorded payment time, or null.', type: 'string', format: 'date-time', nullable: true),
+                            ],
+                            type: 'object',
+                        )),
+                    ], type: 'object'),
+                ], type: 'object'),
+            ),
             new OA\Response(response: 401, description: 'Unauthenticated'),
             new OA\Response(response: 404, description: 'Employee record not found'),
             new OA\Response(response: 422, description: 'Invalid query parameters'),
@@ -92,7 +146,7 @@ class BenefitController extends Controller
         }
 
         $validated = $request->validate([
-            'status' => ['nullable', Rule::in(['draft', 'submitted', 'approved', 'rejected', 'completed', 'cancelled'])],
+            'status' => ['nullable', Rule::enum(BenefitRequestStatus::class)],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
@@ -111,7 +165,16 @@ class BenefitController extends Controller
         }
 
         $requests = $query->paginate((int) ($validated['per_page'] ?? 15))
-            ->through(fn (BenefitRequest $benefitRequest): BenefitRequest => $this->renameStatusDates($benefitRequest));
+            ->through(function (BenefitRequest $benefitRequest): array {
+                $approvedAt = $benefitRequest->approvedAt()?->toISOString();
+                $paidAt = $benefitRequest->paidAt()?->toISOString();
+
+                return [
+                    ...$this->renameStatusDates($benefitRequest)->toArray(),
+                    'approved_at' => $approvedAt,
+                    'paid_at' => $paidAt,
+                ];
+            });
 
         return $this->successPaginatedResponse(
             $requests,

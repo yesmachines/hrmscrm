@@ -13,6 +13,7 @@ use App\Services\BenefitApprovalService;
 use App\Services\BenefitEligibilityService;
 use App\Services\BenefitRequestImportService;
 use App\Services\BenefitRequestService;
+use App\Support\BenefitRequestStatus;
 use App\Support\Xlsx;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -141,7 +142,7 @@ class BenefitRequestController extends Controller
         $filters = $request->validate([
             'status' => [
                 'nullable',
-                Rule::in(['submitted', 'approved', 'rejected', 'completed', 'cancelled']),
+                Rule::in(BenefitRequestStatus::REQUEST_STATUSES),
             ],
             'search' => ['nullable', 'string', 'max:100'],
         ]);
@@ -343,14 +344,15 @@ class BenefitRequestController extends Controller
     }
 
     public function complete(
+        Request $request,
         BenefitRequest $benefit_request,
         BenefitApprovalService $approvalService,
     ): RedirectResponse {
-        $approvalService->complete($benefit_request);
+        $approvalService->complete($benefit_request, $this->actorId($request));
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => __('Benefit request marked completed.'),
+            'message' => __('Benefit request marked paid.'),
         ]);
 
         return to_route('benefit-requests.show', $benefit_request);

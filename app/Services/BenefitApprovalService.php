@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\BenefitRequest;
+use App\Support\BenefitRequestStatus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -111,20 +112,27 @@ class BenefitApprovalService
         });
     }
 
-    public function complete(BenefitRequest $benefitRequest): void
+    public function complete(BenefitRequest $benefitRequest, int $userId): void
     {
-        DB::transaction(function () use ($benefitRequest): void {
+        DB::transaction(function () use ($benefitRequest, $userId): void {
             $lockedRequest = BenefitRequest::query()
                 ->lockForUpdate()
                 ->findOrFail($benefitRequest->id);
 
-            if ($lockedRequest->status !== 'approved') {
+            if ($lockedRequest->status !== BenefitRequestStatus::Approved->value) {
                 throw ValidationException::withMessages([
-                    'status' => ['Only approved benefit requests can be marked completed.'],
+                    'status' => ['Only approved benefit requests can be marked paid.'],
                 ]);
             }
 
-            $lockedRequest->update(['status' => 'completed']);
+            $lockedRequest->update([
+                'status' => BenefitRequestStatus::Paid->value,
+            ]);
+            $lockedRequest->approvalStatuses()->create([
+                'done_by' => $userId,
+                'done_on' => now(),
+                'status' => BenefitRequestStatus::Paid->value,
+            ]);
         });
     }
 

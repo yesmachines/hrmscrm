@@ -7,6 +7,7 @@ use App\Models\BenefitRequest;
 use App\Models\BenefitType;
 use App\Models\EmployeeProfile;
 use App\Models\SalesCrm\Employee;
+use App\Support\BenefitRequestStatus;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -165,7 +166,7 @@ class BenefitEligibilityService
 
     private function hasUnsatisfiedPreviousRequestRequirements(BenefitRequest $previousRequest): bool
     {
-        if ($previousRequest->status !== 'completed') {
+        if ($previousRequest->status !== BenefitRequestStatus::Paid->value) {
             return true;
         }
 

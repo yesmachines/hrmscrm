@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User;
+use App\Support\BenefitRequestStatus;
+use Carbon\CarbonInterface;
 use Database\Factories\BenefitRequestFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -37,7 +39,7 @@ class BenefitRequest extends Model
     /** @use HasFactory<BenefitRequestFactory> */
     use HasFactory;
 
-    public const ACTIVE_CLAIM_STATUSES = ['submitted', 'approved', 'completed'];
+    public const ACTIVE_CLAIM_STATUSES = [BenefitRequestStatus::Submitted->value, BenefitRequestStatus::Approved->value, BenefitRequestStatus::Paid->value];
 
     /**
      * @var list<string>
@@ -81,6 +83,20 @@ class BenefitRequest extends Model
     public function approvalStatuses(): HasMany
     {
         return $this->hasMany(BenefitApprovalStatus::class)->orderBy('done_on');
+    }
+
+    public function approvedAt(): ?CarbonInterface
+    {
+        return $this->approvalStatuses->last(fn (BenefitApprovalStatus $entry): bool => $entry->status === BenefitRequestStatus::Approved->value
+            && (! $this->is_imported || ! str_starts_with((string) $entry->comments, 'Imported status: '))
+        )?->done_on;
+    }
+
+    public function paidAt(): ?CarbonInterface
+    {
+        return $this->approvalStatuses->last(
+            fn (BenefitApprovalStatus $entry): bool => $entry->status === BenefitRequestStatus::Paid->value,
+        )?->done_on;
     }
 
     /** @return HasMany<BenefitDocument, $this> */

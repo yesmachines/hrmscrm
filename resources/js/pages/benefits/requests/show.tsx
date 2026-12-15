@@ -240,7 +240,9 @@ export default function BenefitRequestShow({
                                 <h2 className="font-semibold">Approve request</h2>
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     <div className="grid gap-2">
-                                        <Label htmlFor="amount">Approved amount</Label>
+                                        <Label htmlFor="amount">
+                                            Approved amount <span className="text-destructive" aria-hidden="true">*</span>
+                                        </Label>
                                         <Input
                                             id="amount"
                                             type="number"
@@ -260,7 +262,9 @@ export default function BenefitRequestShow({
                                         />
                                     </div>
                                     <div className="grid gap-2">
-                                        <Label htmlFor="currency">Currency</Label>
+                                        <Label htmlFor="currency">
+                                            Currency <span className="text-destructive" aria-hidden="true">*</span>
+                                        </Label>
                                         <Input
                                             id="currency"
                                             maxLength={3}
@@ -320,7 +324,7 @@ export default function BenefitRequestShow({
                                 <h2 className="font-semibold">Reject request</h2>
                                 <div className="grid gap-2">
                                     <Label htmlFor="rejection-comments">
-                                        Reason
+                                        Reason <span className="text-destructive" aria-hidden="true">*</span>
                                     </Label>
                                     <Textarea
                                         id="rejection-comments"
@@ -353,10 +357,10 @@ export default function BenefitRequestShow({
                         <section className="space-y-4 rounded-2xl border border-border bg-white p-5 shadow-sm">
                             <h2 className="font-semibold">Payment</h2>
                             <p className="text-sm text-muted-foreground">
-                                Mark this approved benefit as received and completed.
+                                Mark this approved benefit as paid.
                             </p>
                             <Button onClick={complete}>
-                                Mark completed
+                                Mark as paid
                             </Button>
                         </section>
                     )}

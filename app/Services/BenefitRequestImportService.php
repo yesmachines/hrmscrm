@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\BenefitRequest;
 use App\Models\BenefitType;
 use App\Models\SalesCrm\Employee;
+use App\Support\BenefitRequestStatus;
 use App\Support\Xlsx;
 use DateTimeImmutable;
 use Illuminate\Http\UploadedFile;
@@ -76,13 +77,14 @@ class BenefitRequestImportService
     ];
 
     /**
-     * Imported statuses that are stored as completed requests.
+     * Legacy import labels that are stored as paid requests.
      *
      * @var array<string, string>
      */
     private const STATUS_ALIASES = [
-        'paid' => 'completed',
-        'adjusted' => 'completed',
+        'completed' => BenefitRequestStatus::Paid->value,
+        'adjusted' => BenefitRequestStatus::Paid->value,
+        'adjusted against pending dues' => BenefitRequestStatus::Paid->value,
     ];
 
     /**
@@ -96,17 +98,6 @@ class BenefitRequestImportService
         'status',
         'amount',
         'currency',
-    ];
-
-    /**
-     * @var list<string>
-     */
-    private const ALLOWED_STATUSES = [
-        'submitted',
-        'approved',
-        'rejected',
-        'completed',
-        'cancelled',
     ];
 
     private const MAX_ERROR_MESSAGES = 20;
@@ -127,7 +118,7 @@ class BenefitRequestImportService
                 today()->toDateString(),
                 '',
                 'Replace with the historical benefit claim description.',
-                'completed',
+                BenefitRequestStatus::Paid->value,
                 '100.00',
                 'AED',
                 '',
@@ -256,7 +247,9 @@ class BenefitRequestImportService
                         'done_by' => $importerId,
                         'done_on' => ($row['paid_on'] ?? $row['request_date']).' 00:00:00',
                         'comments' => 'Imported status: '.($row['status_label'] ?? strtoupper($row['status'])).'.',
-                        'status' => 'approved',
+                        'status' => $row['status'] === BenefitRequestStatus::Paid->value && $row['paid_on'] !== null
+                            ? BenefitRequestStatus::Paid->value
+                            : BenefitRequestStatus::Approved->value,
                     ]);
                 }
             }
@@ -461,17 +454,27 @@ class BenefitRequestImportService
         $codes = array_values($employeeCodes);
         $placeholders = implode(',', array_fill(0, count($codes), '?'));
         $employees = Employee::query()
-            ->whereRaw('UPPER(TRIM(employee_code)) IN ('.$placeholders.')', $codes)
-            ->get(['id', 'employee_code', 'organisation_id']);
+            ->where(function ($query) use ($placeholders, $codes): void {
+                $query->whereRaw('UPPER(TRIM(employee_code)) IN ('.$placeholders.')', $codes)
+                    ->orWhereRaw('UPPER(TRIM(emp_num)) IN ('.$placeholders.')', $codes);
+            })
+            ->get(['id', 'employee_code', 'emp_num', 'organisation_id']);
         $employeesByCode = [];
 
         foreach ($employees as $employee) {
-            $employeeCode = $this->normalizeIdentifier((string) $employee->employee_code);
+            $employeeIdentifiers = array_unique([
+                $this->normalizeIdentifier((string) $employee->employee_code),
+                $this->normalizeIdentifier((string) $employee->emp_num),
+            ]);
 
-            $employeesByCode[$employeeCode][] = [
-                'id' => $employee->id,
-                'organisation_id' => $employee->organisation_id,
-            ];
+            foreach ($employeeIdentifiers as $employeeIdentifier) {
+                if ($employeeIdentifier !== '' && isset($employeeCodes[$employeeIdentifier])) {
+                    $employeesByCode[$employeeIdentifier][] = [
+                        'id' => $employee->id,
+                        'organisation_id' => $employee->organisation_id,
+                    ];
+                }
+            }
         }
 
         return $employeesByCode;
@@ -645,11 +648,13 @@ class BenefitRequestImportService
         }
 
         $statusInput = strtolower(trim($row['status'] ?? ''));
-        $statusLabel = isset(self::STATUS_ALIASES[$statusInput]) ? strtoupper($statusInput) : null;
+        $statusLabel = ($statusInput !== 'completed' && isset(self::STATUS_ALIASES[$statusInput])) || $statusInput === BenefitRequestStatus::Paid->value
+            ? strtoupper($statusInput)
+            : null;
         $status = self::STATUS_ALIASES[$statusInput] ?? $statusInput;
 
-        if (! in_array($status, self::ALLOWED_STATUSES, true)) {
-            $rowErrors[] = "Row {$rowNumber}: status '{$statusInput}' is invalid. Allowed: ".implode(', ', [...self::ALLOWED_STATUSES, ...array_keys(self::STATUS_ALIASES)]).'.';
+        if (! in_array($status, BenefitRequestStatus::REQUEST_STATUSES, true)) {
+            $rowErrors[] = "Row {$rowNumber}: status '{$statusInput}' is invalid. Allowed: ".implode(', ', BenefitRequestStatus::REQUEST_STATUSES).'.';
         }
 
         $paidOn = $this->validatedPaidOn(trim($row['paid_on'] ?? ''), $rowNumber, $rowErrors);
@@ -684,11 +689,11 @@ class BenefitRequestImportService
         }
 
         if (
-            in_array($status, ['approved', 'completed'], true)
+            in_array($status, [BenefitRequestStatus::Approved->value, BenefitRequestStatus::Paid->value], true)
             && $amountInput === ''
             && $currencyInput === ''
         ) {
-            $rowErrors[] = "Row {$rowNumber}: approved and completed requests require an amount and currency.";
+            $rowErrors[] = "Row {$rowNumber}: approved and paid requests require an amount and currency.";
         }
 
         $relationship = null;
