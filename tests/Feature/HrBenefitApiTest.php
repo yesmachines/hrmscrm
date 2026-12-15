@@ -400,6 +400,8 @@ test('HR can approve a request with an amount, then mark it completed', function
         ->assertJsonPath('data.request.amount', '125.50')
         ->assertJsonPath('data.request.currency', 'AED')
         ->assertJsonPath('data.request.history.0.status', 'approved')
+        ->assertJsonStructure(['data' => ['request' => ['history' => [['date']]]]])
+        ->assertJsonMissingPath('data.request.history.0.done_on')
         ->assertJsonPath('data.request.history.0.comments', 'Approved by HR.');
 
     $watermarked = $benefitRequest->documents()->where('document_name', 'approved claim form')->firstOrFail();

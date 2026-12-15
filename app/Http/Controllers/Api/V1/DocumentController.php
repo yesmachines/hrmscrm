@@ -57,6 +57,21 @@ class DocumentController extends Controller
         return Storage::disk('public')->url($file->file_path);
     }
 
+    private function expiryAlert(EmployeeDocument $document): ?string
+    {
+        if ($document->expiry_date === null) {
+            return null;
+        }
+
+        $daysRemaining = (int) today()->diffInDays($document->expiry_date, false);
+
+        return match (true) {
+            $daysRemaining < 0 => 'Expired '.abs($daysRemaining).'d ago',
+            $daysRemaining === 0 => 'Expires today',
+            default => 'In '.$daysRemaining.'d',
+        };
+    }
+
     /**
      * Categories Hub (Matching Figma Main Documents Hub).
      */
@@ -302,6 +317,7 @@ class DocumentController extends Controller
             'remarks' => $document->remarks,
             'status' => $document->status,
             'is_expired' => GeneratedDocumentExpiry::isExpired($document),
+            'expiry_alert' => $this->expiryAlert($document),
             'current_version' => $document->current_version,
             'file_url' => $this->documentFileUrl($document, $latestFile),
             'file_name' => $latestFile ? basename($latestFile->file_path) : null,
@@ -476,6 +492,7 @@ class DocumentController extends Controller
                 'expiry_date_raw' => $doc->expiry_date?->format('Y-m-d'),
                 'status' => $status,
                 'is_expired' => GeneratedDocumentExpiry::isExpired($doc),
+                'expiry_alert' => $this->expiryAlert($doc),
                 'status_label' => match ($status) {
                     'approved' => 'Approved',
                     'under_review' => 'Pending Approval',
@@ -667,6 +684,7 @@ class DocumentController extends Controller
             'remarks' => $doc->remarks,
             'status' => $doc->status,
             'is_expired' => GeneratedDocumentExpiry::isExpired($doc),
+            'expiry_alert' => $this->expiryAlert($doc),
             'current_version' => $doc->current_version,
             'template_name' => $doc->documentTemplate?->template_name,
             'can_edit' => $employeeDocumentService->canEdit($doc, (int) $request->user()->id, (int) $employee->id),

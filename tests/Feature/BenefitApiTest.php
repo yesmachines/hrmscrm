@@ -324,6 +324,45 @@ test('employee cannot read another employees benefit request', function () {
         ->assertNotFound();
 });
 
+test('employee benefit request status history exposes status dates as date', function () {
+    $benefitRequest = BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $this->employee->id,
+        'status' => 'completed',
+    ]);
+    $benefitRequest->approvalStatuses()->createMany([
+        [
+            'done_by' => $this->user->id,
+            'done_on' => '2026-06-03 09:00:00',
+            'status' => 'approved',
+        ],
+        [
+            'done_by' => $this->user->id,
+            'done_on' => '2026-06-08 09:00:00',
+            'status' => 'expired',
+        ],
+    ]);
+
+    $listResponse = $this->withToken($this->token)
+        ->getJson('/api/v1/benefits/requests')
+        ->assertOk();
+
+    $detailResponse = $this->withToken($this->token)
+        ->getJson('/api/v1/benefits/requests/'.$benefitRequest->id)
+        ->assertOk();
+
+    foreach ([
+        $listResponse->json('data.requests.0.approval_statuses'),
+        $detailResponse->json('data.request.approval_statuses'),
+    ] as $statuses) {
+        expect($statuses)->toHaveCount(2);
+        foreach ($statuses as $status) {
+            expect($status)->toHaveKey('date')
+                ->and($status)->not->toHaveKey('done_on');
+        }
+    }
+});
+
 test('benefits that fail marital status or annual claim count are not listed', function () {
     $marriedOnlyBenefit = BenefitType::factory()->create([
         'organisation_id' => $this->organisation->id,

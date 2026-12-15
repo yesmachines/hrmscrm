@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\EmployeeProfile;
 use App\Models\SalesCrm\Department;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User as SalesCrmUser;
@@ -56,12 +57,19 @@ test('employee listing shares search and API filters', function () {
         ]);
     }
 
+    $listedEmployee = Employee::query()->where('emp_num', 'LIST-001')->firstOrFail();
+    EmployeeProfile::query()->create([
+        'employee_id' => $listedEmployee->id,
+        'signature_path' => 'signatures/listed-employee.png',
+    ]);
+
     $response = $this->withToken($token)
-        ->getJson('/api/v1/employees?search=LIST-&department_id='.$department->id.'&status=1');
+        ->getJson('/api/v1/employees?search=LIST-&department_id='.$department->id.'&status=1&with_profile=1');
 
     $response->assertOk()
         ->assertJsonPath('data.employees_count', 1)
-        ->assertJsonPath('data.employees.0.emp_num', 'LIST-001');
+        ->assertJsonPath('data.employees.0.emp_num', 'LIST-001')
+        ->assertJsonPath('data.employees.0.profile.signature_url', asset('storage/signatures/listed-employee.png'));
 });
 
 test('employee details returns top_level and low_level hierarchy using cm_employee_managers', function () {

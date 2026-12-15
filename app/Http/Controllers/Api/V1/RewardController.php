@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Reward;
+use App\Models\RewardApprovalStatus;
 use App\Models\RewardCategory;
 use App\Models\SalesCrm\Employee;
 use App\Services\RewardBulkImportService;
@@ -419,7 +420,9 @@ class RewardController extends Controller
         }
 
         $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
-        $rewards = $query->orderByDesc('id')->paginate($perPage);
+        $rewards = $query->orderByDesc('id')
+            ->paginate($perPage)
+            ->through(fn (Reward $reward): Reward => $this->renameStatusDates($reward));
 
         return $this->successResponse($rewards, 'Rewards fetched successfully.');
     }
@@ -519,7 +522,9 @@ class RewardController extends Controller
         }
 
         $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
-        $rewards = $query->orderByDesc('id')->paginate($perPage);
+        $rewards = $query->orderByDesc('id')
+            ->paginate($perPage)
+            ->through(fn (Reward $reward): Reward => $this->renameStatusDates($reward));
 
         return $this->successResponse($rewards, 'HR rewards list retrieved successfully.');
     }
@@ -638,7 +643,7 @@ class RewardController extends Controller
             'status' => $status,
         ]);
 
-        return $this->successResponse($reward->load('category'), 'Reward claim submitted successfully.', 201);
+        return $this->successResponse($this->renameStatusDates($reward->load('category')), 'Reward claim submitted successfully.', 201);
     }
 
     /**
@@ -756,7 +761,7 @@ class RewardController extends Controller
         ]);
 
         return $this->successResponse(
-            $reward->load(['category', 'employee.user', 'approvalStatuses.doneByUser']),
+            $this->renameStatusDates($reward->load(['category', 'employee.user', 'approvalStatuses.doneByUser'])),
             'Reward added successfully for employee.',
             201
         );
@@ -808,7 +813,7 @@ class RewardController extends Controller
             return $this->errorResponse('Reward claim not found.', 404);
         }
 
-        return $this->successResponse($reward, 'Reward details fetched successfully.');
+        return $this->successResponse($this->renameStatusDates($reward), 'Reward details fetched successfully.');
     }
 
     /**
@@ -846,7 +851,7 @@ class RewardController extends Controller
             return $this->errorResponse('Reward record not found.', 404);
         }
 
-        return $this->successResponse($reward, 'Reward details fetched successfully.');
+        return $this->successResponse($this->renameStatusDates($reward), 'Reward details fetched successfully.');
     }
 
     /**
@@ -923,9 +928,30 @@ class RewardController extends Controller
         ]);
 
         return $this->successResponse(
-            $reward->load(['category', 'employee.user', 'approvalStatuses.doneByUser']),
+            $this->renameStatusDates($reward->load(['category', 'employee.user', 'approvalStatuses.doneByUser'])),
             "Reward claim updated to {$newStatus} successfully."
         );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function renameStatusDates(Reward $reward): Reward
+    {
+        if ($reward->relationLoaded('approvalStatuses')) {
+            $reward->setRelation(
+                'approvalStatuses',
+                $reward->approvalStatuses->map(function (RewardApprovalStatus $status): array {
+                    $statusPayload = $status->toArray();
+                    $statusPayload['date'] = $statusPayload['done_on'];
+                    unset($statusPayload['done_on']);
+
+                    return $statusPayload;
+                }),
+            );
+        }
+
+        return $reward;
     }
 
     /**

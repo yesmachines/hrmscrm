@@ -442,6 +442,79 @@ test('hr document list includes documents belonging to other employees', functio
         ->assertJsonPath('data.pagination.total', 1);
 });
 
+test('employee and HR document APIs include admin-style expiry alert text in lists and details', function () {
+    $employeeUser = SalesCrmUser::query()->create([
+        'name' => 'Expiry Alert Employee',
+        'email' => 'expiry.alert.employee@example.com',
+        'password' => Hash::make('Password123!'),
+        'email_verified_at' => now(),
+    ]);
+    $employee = Employee::query()->create([
+        'user_id' => $employeeUser->id,
+        'emp_num' => 'EMP-EXPIRY-ALERT',
+        'designation' => 'Analyst',
+        'division' => 'Finance',
+        'status' => 1,
+        'has_report' => false,
+    ]);
+    $passportType = DocumentType::query()->where('document_code', 'passport')->firstOrFail();
+    $expiredDocument = EmployeeDocument::query()->create([
+        'employee_id' => $employee->id,
+        'document_type_id' => $passportType->id,
+        'document_title' => 'Expired Passport',
+        'expiry_date' => today()->subDays(2)->toDateString(),
+        'status' => 'approved',
+    ]);
+    $upcomingDocument = EmployeeDocument::query()->create([
+        'employee_id' => $employee->id,
+        'document_type_id' => $passportType->id,
+        'document_title' => 'Upcoming Passport',
+        'expiry_date' => today()->addDays(4)->toDateString(),
+        'status' => 'approved',
+    ]);
+
+    $employeeToken = $employeeUser->createToken('test')->plainTextToken;
+    $hrUser = createHrmsLoginUser('hr', [
+        'name' => 'Expiry Alert HR',
+        'email' => 'expiry.alert.hr@example.com',
+    ]);
+    $hrToken = $hrUser->createToken('test')->plainTextToken;
+
+    $expectedExpiryLabels = [
+        'Expired Passport' => 'Expired 2d ago',
+        'Upcoming Passport' => 'In 4d',
+    ];
+
+    foreach ([
+        [$employeeToken, '/api/v1/documents'],
+        [$hrToken, '/api/v1/hr/documents'],
+    ] as [$token, $endpoint]) {
+        Auth::forgetGuards();
+
+        $response = $this->withToken($token)->getJson($endpoint);
+        $response->assertOk();
+        $documentsByTitle = collect($response->json('data.documents'))->keyBy('document_title');
+
+        foreach ($expectedExpiryLabels as $title => $label) {
+            expect($documentsByTitle[$title]['expiry_alert'])->toBe($label);
+        }
+    }
+
+    Auth::forgetGuards();
+
+    $this->withToken($employeeToken)
+        ->getJson("/api/v1/documents/{$expiredDocument->id}")
+        ->assertOk()
+        ->assertJsonPath('data.expiry_alert', 'Expired 2d ago');
+
+    Auth::forgetGuards();
+
+    $this->withToken($hrToken)
+        ->getJson("/api/v1/hr/documents/{$upcomingDocument->id}")
+        ->assertOk()
+        ->assertJsonPath('data.expiry_alert', 'In 4d');
+});
+
 test('hr can approve and reject documents with remarks stored on the document and its history', function () {
     $documentType = DocumentType::query()->where('document_code', 'passport')->firstOrFail();
     $approvedDocument = EmployeeDocument::query()->create([

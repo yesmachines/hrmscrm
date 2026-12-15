@@ -895,7 +895,7 @@ class HrBenefitController extends Controller
             'history' => $benefitRequest->approvalStatuses->map(fn (BenefitApprovalStatus $status): array => [
                 'status' => $status->status,
                 'comments' => $status->comments,
-                'done_on' => $status->done_on->toDateTimeString(),
+                'date' => $status->done_on->toDateTimeString(),
                 'done_by' => $status->getRelation('doneByUser') instanceof SalesCrmUser
                     ? $status->getRelation('doneByUser')->name
                     : 'HR',

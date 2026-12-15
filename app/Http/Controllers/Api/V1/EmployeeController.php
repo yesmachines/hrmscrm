@@ -236,6 +236,9 @@ class EmployeeController extends Controller
                 'personal_mobile' => $profile->personal_mobile,
                 'emergency_contact_name' => $profile->emergency_contact_name,
                 'emergency_mobile' => $profile->emergency_mobile,
+                'signature_url' => $profile->signature_path
+                    ? asset('storage/'.ltrim($profile->signature_path, '/'))
+                    : null,
             ];
         }
 

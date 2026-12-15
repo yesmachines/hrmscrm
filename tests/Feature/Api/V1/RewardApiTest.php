@@ -7,6 +7,7 @@ use App\Models\SalesCrm\User as SalesCrmUser;
 use App\Support\SalesCrmRoles;
 use App\Support\Xlsx;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
@@ -349,6 +350,48 @@ test('regular employee can view their own rewards and apply via standard endpoin
     $response->assertOk()
         ->assertJsonPath('statusCode', 200)
         ->assertJsonPath('data.total', 1); // Only their own!
+});
+
+test('employee and HR reward payloads name status dates date', function () {
+    $category = RewardCategory::factory()->create();
+    $reward = Reward::factory()->create([
+        'category_id' => $category->id,
+        'submitted_by' => $this->regularEmployee->id,
+        'status' => 'paid',
+    ]);
+    $reward->approvalStatuses()->createMany([
+        [
+            'done_by' => $this->hrUser->id,
+            'done_on' => '2026-06-03 09:00:00',
+            'status' => 'approved',
+        ],
+        [
+            'done_by' => $this->hrUser->id,
+            'done_on' => '2026-06-08 09:00:00',
+            'status' => 'paid',
+        ],
+    ]);
+
+    $employeeResponse = $this->withToken($this->regularToken)
+        ->getJson('/api/v1/rewards')
+        ->assertOk();
+
+    Auth::forgetGuards();
+
+    $hrResponse = $this->withToken($this->hrToken)
+        ->getJson('/api/v1/hr/rewards')
+        ->assertOk();
+
+    foreach ([
+        $employeeResponse->json('data.data.0.approval_statuses'),
+        $hrResponse->json('data.data.0.approval_statuses'),
+    ] as $statuses) {
+        expect($statuses)->toHaveCount(2);
+        foreach ($statuses as $status) {
+            expect($status)->toHaveKey('date')
+                ->and($status)->not->toHaveKey('done_on');
+        }
+    }
 });
 
 test('finance user can mark reward as paid via hr status endpoint', function () {

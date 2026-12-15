@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\BenefitApprovalStatus;
 use App\Models\BenefitDocument;
 use App\Models\BenefitRequest;
 use App\Models\BenefitType;
@@ -109,8 +110,11 @@ class BenefitController extends Controller
             $query->where('status', $validated['status']);
         }
 
+        $requests = $query->paginate((int) ($validated['per_page'] ?? 15))
+            ->through(fn (BenefitRequest $benefitRequest): BenefitRequest => $this->renameStatusDates($benefitRequest));
+
         return $this->successPaginatedResponse(
-            $query->paginate((int) ($validated['per_page'] ?? 15)),
+            $requests,
             'requests',
             'Benefit requests fetched successfully.',
         );
@@ -189,7 +193,7 @@ class BenefitController extends Controller
         );
 
         return $this->successResponse([
-            'request' => $benefitRequest,
+            'request' => $this->renameStatusDates($benefitRequest),
         ], 'Benefit request submitted successfully.', 201);
     }
 
@@ -235,8 +239,26 @@ class BenefitController extends Controller
         }
 
         return $this->successResponse([
-            'request' => $benefitRequest,
+            'request' => $this->renameStatusDates($benefitRequest),
         ], 'Benefit request fetched successfully.');
+    }
+
+    private function renameStatusDates(BenefitRequest $benefitRequest): BenefitRequest
+    {
+        if ($benefitRequest->relationLoaded('approvalStatuses')) {
+            $benefitRequest->setRelation(
+                'approvalStatuses',
+                $benefitRequest->approvalStatuses->map(function (BenefitApprovalStatus $status): array {
+                    $statusPayload = $status->toArray();
+                    $statusPayload['date'] = $statusPayload['done_on'];
+                    unset($statusPayload['done_on']);
+
+                    return $statusPayload;
+                }),
+            );
+        }
+
+        return $benefitRequest;
     }
 
     #[OA\Get(
