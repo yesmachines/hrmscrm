@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Rewards;
 
 use App\Http\Controllers\Controller;
+use App\Models\Organisation;
 use App\Models\Reward;
 use App\Models\RewardCategory;
 use App\Models\SalesCrm\Employee;
@@ -75,6 +76,8 @@ class RewardController extends Controller
         $isHrOrFinance = $request->user() ? SalesCrmRoles::userHasAnyRole((int) $request->user()->id, ['hr', 'admin', 'finance']) : false;
 
         return Inertia::render('rewards/index', [
+            'organisations' => Organisation::query()->where('status', 1)->orderBy('org_name')->get(['id', 'org_name']),
+            'importResult' => fn () => $request->session()->get('reward_import_result'),
             'summary' => $summary,
             'rewards' => $rewards,
             'categories' => $categories,
@@ -363,26 +366,41 @@ class RewardController extends Controller
     {
         $user = $request->user();
 
-        $request->validate([
+        $validated = $request->validate([
+            'organisation_id' => ['required', 'integer', Rule::exists('organisations', 'id')->where('status', 1)->whereNull('deleted_at')],
             'file' => ['required', 'file', 'extensions:csv,txt,xlsx', 'max:5120'],
         ]);
 
         try {
             $file = $request->file('file');
+            $organisationId = (int) $validated['organisation_id'];
             $result = strtolower($file->getClientOriginalExtension()) === 'xlsx'
-                ? $importService->importExcel($file, $user)
-                : $importService->importCsv($file, $user);
+                ? $importService->importExcel($file, $user, $organisationId)
+                : $importService->importCsv($file, $user, $organisationId);
 
             if ($result['failed_count'] > 0) {
                 $errorMsg = "Imported {$result['imported_count']} records, but {$result['failed_count']} failed. First error: ".($result['errors'][0]['error'] ?? 'Unknown error');
 
-                return redirect()->route('rewards.index')->with('warning', $errorMsg);
+                return redirect()->route('rewards.index')->with([
+                    'warning' => $errorMsg,
+                    'reward_import_result' => [
+                        'importedCount' => $result['imported_count'],
+                        'errors' => array_column($result['errors'], 'error'),
+                    ],
+                ]);
             }
+
+            Inertia::flash('toast', [
+                'type' => 'success',
+                'message' => "Successfully imported all {$result['imported_count']} employee rewards.",
+            ]);
 
             return redirect()->route('rewards.index')
                 ->with('success', "Successfully imported all {$result['imported_count']} employee rewards.");
         } catch (\InvalidArgumentException $e) {
-            return redirect()->route('rewards.index')->with('error', $e->getMessage());
+            return redirect()->route('rewards.index')
+                ->with('error', $e->getMessage())
+                ->withErrors(['file' => $e->getMessage()]);
         } catch (\Throwable $e) {
             return redirect()->route('rewards.index')->with('error', 'Bulk import failed: '.$e->getMessage());
         }

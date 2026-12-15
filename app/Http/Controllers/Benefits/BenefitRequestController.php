@@ -7,6 +7,7 @@ use App\Models\BenefitApprovalStatus;
 use App\Models\BenefitDocument;
 use App\Models\BenefitRequest;
 use App\Models\BenefitType;
+use App\Models\Organisation;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User as SalesCrmUser;
 use App\Services\BenefitApprovalService;
@@ -110,7 +111,10 @@ class BenefitRequestController extends Controller
         Request $request,
         BenefitRequestImportService $importService,
     ): RedirectResponse {
-        $request->validate([
+        $validated = $request->validate([
+            'organisation_id' => ['required', 'integer', Rule::exists('organisations', 'id')->where('status', 1)->whereNull('deleted_at')],
+            'benefit_type_in_description' => ['sometimes', 'boolean'],
+            'birthday_voucher' => ['sometimes', 'boolean'],
             'file' => [
                 'required',
                 'file',
@@ -127,7 +131,13 @@ class BenefitRequestController extends Controller
             ]);
         }
 
-        $importedCount = $importService->importFile($file, $this->actorId($request));
+        $importedCount = $importService->importFile(
+            $file,
+            $this->actorId($request),
+            (int) $validated['organisation_id'],
+            $request->boolean('benefit_type_in_description'),
+            $request->boolean('birthday_voucher'),
+        );
 
         Inertia::flash('toast', [
             'type' => 'success',
@@ -206,6 +216,7 @@ class BenefitRequestController extends Controller
             });
 
         return Inertia::render('benefits/requests/index', [
+            'organisations' => Organisation::query()->where('status', 1)->orderBy('org_name')->get(['id', 'org_name']),
             'requests' => $requests,
             'filters' => [
                 'status' => $filters['status'] ?? '',

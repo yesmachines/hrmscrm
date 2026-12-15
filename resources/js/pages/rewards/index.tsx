@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     Award,
     Banknote,
@@ -28,6 +28,7 @@ import {
 import { useState } from 'react';
 import EmployeeCombobox from '@/components/employee-combobox';
 import Heading from '@/components/heading';
+import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -132,6 +133,8 @@ interface Props {
     rewards: PaginatedRewards;
     categories: RewardCategoryItem[];
     employees: EmployeeItem[];
+    organisations: { id: number; org_name: string }[];
+    importResult: { importedCount: number; errors: string[] } | null;
     filters: {
         status?: string;
         category_id?: string;
@@ -146,6 +149,8 @@ export default function RewardsIndex({
     rewards,
     categories,
     employees,
+    organisations,
+    importResult,
     filters,
     isHrOrFinance = false,
 }: Props) {
@@ -170,8 +175,7 @@ export default function RewardsIndex({
     // Dialog state for Claim Details & Approval Audit Trail
     const [detailDialogOpen, setDetailDialogOpen] = useState(false);
     const [importDialogOpen, setImportDialogOpen] = useState(false);
-    const [importFile, setImportFile] = useState<File | null>(null);
-    const [isImporting, setIsImporting] = useState(false);
+    const importForm = useForm<{ organisation_id: string; file: File | null }>({ organisation_id: '', file: null });
     const [selectedReward, setSelectedReward] = useState<RewardItem | null>(null);
     const [actionComment, setActionComment] = useState('');
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
@@ -214,26 +218,17 @@ export default function RewardsIndex({
         setFormDocument(null);
     };
 
-    const handleBulkImport = (e: React.FormEvent) => {
-        e.preventDefault();
+    const closeImportDialog = () => {
+        setImportDialogOpen(false);
+        importForm.reset();
+        importForm.clearErrors();
+    };
 
-        if (!importFile) {
-return;
-}
-
-        setIsImporting(true);
-        const formData = new FormData();
-        formData.append('file', importFile);
-
-        router.post('/rewards/bulk-import', formData, {
-            onSuccess: () => {
-                setIsImporting(false);
-                setImportDialogOpen(false);
-                setImportFile(null);
-            },
-            onError: () => {
-                setIsImporting(false);
-            },
+    const handleBulkImport = (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        importForm.post('/rewards/bulk-import', {
+            forceFormData: true,
+            onSuccess: closeImportDialog,
         });
     };
 
@@ -470,6 +465,17 @@ return;
                         </div>
                     </div>
                 </div>
+
+                {importResult && (
+                    <section role="status" className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
+                        <p className="font-medium">
+                            Rewards imported: {importResult.importedCount}. Rows skipped: {importResult.errors.length}.
+                        </p>
+                        <ul className="max-h-40 list-disc space-y-1 overflow-auto break-words pl-5">
+                            {importResult.errors.map((error) => <li key={error}>{error}</li>)}
+                        </ul>
+                    </section>
+                )}
 
                 {/* Dashboard Summary Metric Cards */}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -1306,7 +1312,10 @@ return;
             </Dialog>
 
             {/* Bulk Import Dialog */}
-            <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
+            <Dialog
+                open={importDialogOpen}
+                onOpenChange={(open) => (open ? setImportDialogOpen(true) : closeImportDialog())}
+            >
                 <DialogContent className="max-w-lg">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
@@ -1314,26 +1323,49 @@ return;
                             Bulk Import Employee Rewards
                         </DialogTitle>
                         <DialogDescription>
-                            Upload a completed Excel spreadsheet to import rewards.
+                            Upload a completed Excel spreadsheet or CSV file to import rewards.
                         </DialogDescription>
                     </DialogHeader>
 
                     <form onSubmit={handleBulkImport} className="space-y-4 pt-2">
+                        <div className="space-y-2">
+                            <Label htmlFor="rewards-import-organisation">
+                                Organisation <span className="text-destructive" aria-hidden="true">*</span>
+                            </Label>
+                            <Select
+                                required
+                                value={importForm.data.organisation_id}
+                                onValueChange={(value) => importForm.setData('organisation_id', value)}
+                            >
+                                <SelectTrigger id="rewards-import-organisation" className="w-full" aria-invalid={Boolean(importForm.errors.organisation_id)}>
+                                    <SelectValue placeholder="Select an organisation" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {organisations.map((organisation) => (
+                                        <SelectItem key={organisation.id} value={String(organisation.id)}>
+                                            {organisation.org_name}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <InputError message={importForm.errors.organisation_id} />
+                        </div>
                         <div className="rounded-lg border border-dashed border-border p-4 bg-muted/20 text-center">
                             <UploadCloud className="mx-auto size-8 text-muted-foreground/70 mb-2" />
                             <p className="text-sm font-medium">
-                                Select Excel Spreadsheet <span className="text-destructive" aria-hidden="true">*</span>
+                                Select Import File <span className="text-destructive" aria-hidden="true">*</span>
                             </p>
                             <p className="text-xs text-muted-foreground mt-0.5 mb-3">
-                                Maximum file size: 5MB (.xlsx)
+                                Maximum file size: 5MB (.xlsx, .csv, .txt)
                             </p>
                             <Input
                                 type="file"
-                                accept=".xlsx"
+                                accept=".xlsx,.csv,.txt"
                                 required
-                                onChange={(e) => setImportFile(e.target.files?.[0] || null)}
+                                onChange={(event) => importForm.setData('file', event.target.files?.[0] ?? null)}
                                 className="cursor-pointer"
                             />
+                            <InputError message={importForm.errors.file} className="mt-2" />
                         </div>
 
                         <div className="rounded-md border bg-muted/40 p-3 text-xs space-y-1.5 text-muted-foreground">
@@ -1362,17 +1394,17 @@ return;
                             <Button
                                 type="button"
                                 variant="outline"
-                                onClick={() => setImportDialogOpen(false)}
-                                disabled={isImporting}
+                                onClick={closeImportDialog}
+                                disabled={importForm.processing}
                             >
                                 Cancel
                             </Button>
                             <Button
                                 type="submit"
-                                disabled={!importFile || isImporting}
+                                disabled={!importForm.data.organisation_id || !importForm.data.file || importForm.processing}
                                 className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
                             >
-                                {isImporting ? (
+                                {importForm.processing ? (
                                     <>
                                         <RefreshCw className="size-4 animate-spin" />
                                         Importing...

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Organisation;
 use App\Models\Reward;
 use App\Models\RewardCategory;
 use App\Models\SalesCrm\Employee;
@@ -567,29 +568,49 @@ test('hr user can export rewards as excel with payroll style columns', function 
     ]);
 });
 
-test('hr user can upload the rewards excel template', function () {
+test('hr user can upload the rewards excel template and skip employees outside the organisation', function () {
     $hrUser = createHrmsLoginUser('hr');
     $this->actingAs($hrUser);
 
+    $organisation = Organisation::query()->create(['org_name' => 'Rewards', 'short_name' => 'REW', 'status' => 1]);
+    $outsideOrganisation = Organisation::query()->create(['org_name' => 'Outside Rewards', 'short_name' => 'OREW', 'status' => 1]);
     $employeeUser = createHrmsLoginUser('admin');
     $employee = Employee::query()->create([
         'user_id' => $employeeUser->id,
+        'organisation_id' => $organisation->id,
         'emp_num' => 'EMP-'.uniqid(),
         'designation' => 'Technician',
         'division' => 'Operations',
         'status' => 1,
     ]);
     $category = RewardCategory::factory()->create(['reward_name' => 'Excel Test Reward']);
+    $outsideEmployee = Employee::query()->create([
+        'user_id' => createHrmsLoginUser('admin')->id,
+        'organisation_id' => $outsideOrganisation->id,
+        'emp_num' => 'OUT-'.uniqid(),
+        'designation' => 'Technician',
+        'division' => 'Operations',
+        'status' => 1,
+    ]);
     $workbook = Xlsx::write('Rewards', [
         ['EMP ID', 'NAME', 'MONTH', 'TYPE/CATEGORY', 'AMOUNT', 'PENDING DUES (IF ANY)', 'DEDUCTION TYPE', 'DEDUCTION AMOUNT', 'STATUS'],
         [(string) $employee->id, $employeeUser->name, '2026-11', $category->reward_name, '100', '', '', '', 'pending'],
+        ['', '', '', '', '', '', 'LRF', '', ''],
+        [(string) $outsideEmployee->id, '', '2026-11', $category->reward_name, '200', '', '', '', 'pending'],
     ]);
 
     $response = $this->post(route('rewards.bulk-import'), [
+        'organisation_id' => $organisation->id,
         'file' => UploadedFile::fake()->createWithContent('rewards.xlsx', $workbook),
     ]);
 
-    $response->assertRedirect(route('rewards.index'))->assertSessionHas('success');
+    $response->assertRedirect(route('rewards.index'))->assertSessionHas('warning',
+        "Imported 1 records, but 1 failed. First error: Row 4: Employee '{$outsideEmployee->id}' not found in the selected organisation.")
+        ->assertSessionHas('reward_import_result', [
+            'importedCount' => 1,
+            'errors' => ["Row 4: Employee '{$outsideEmployee->id}' not found in the selected organisation."],
+        ]);
+    $this->assertDatabaseMissing('rewards', ['submitted_by' => $outsideEmployee->id]);
     $this->assertDatabaseHas('rewards', [
         'submitted_by' => $employee->id,
         'category_id' => $category->id,
@@ -601,6 +622,7 @@ test('hr user can upload the rewards excel template', function () {
 test('excel rewards import rejects unsupported deductions without creating rewards', function () {
     $hrUser = createHrmsLoginUser('hr');
     $this->actingAs($hrUser);
+    $organisation = Organisation::query()->create(['org_name' => 'Rewards', 'short_name' => 'REW', 'status' => 1]);
 
     $workbook = Xlsx::write('Rewards', [
         ['EMP ID', 'NAME', 'MONTH', 'TYPE/CATEGORY', 'AMOUNT', 'PENDING DUES (IF ANY)', 'DEDUCTION TYPE', 'DEDUCTION AMOUNT', 'STATUS'],
@@ -608,6 +630,7 @@ test('excel rewards import rejects unsupported deductions without creating rewar
     ]);
 
     $response = $this->post(route('rewards.bulk-import'), [
+        'organisation_id' => $organisation->id,
         'file' => UploadedFile::fake()->createWithContent('rewards.xlsx', $workbook),
     ]);
 
@@ -620,9 +643,11 @@ test('hr user can bulk import rewards via csv file upload on web', function () {
     $hrUser = createHrmsLoginUser('hr');
     $this->actingAs($hrUser);
 
+    $organisation = Organisation::query()->create(['org_name' => 'Rewards', 'short_name' => 'REW', 'status' => 1]);
     $employeeUser = createHrmsLoginUser('admin');
     $employee = Employee::query()->create([
         'user_id' => $employeeUser->id,
+        'organisation_id' => $organisation->id,
         'emp_num' => 'EMP-'.uniqid(),
         'designation' => 'Support Engineer',
         'division' => 'Operations',
@@ -640,6 +665,7 @@ test('hr user can bulk import rewards via csv file upload on web', function () {
     $file = UploadedFile::fake()->createWithContent('rewards_batch.csv', $csvContent);
 
     $response = $this->post(route('rewards.bulk-import'), [
+        'organisation_id' => $organisation->id,
         'file' => $file,
     ]);
 
@@ -652,4 +678,56 @@ test('hr user can bulk import rewards via csv file upload on web', function () {
         'status' => 'approved',
         'description' => 'Resolved 500 tickets with 99% CSAT',
     ]);
+});
+
+test('reward import requires an active organisation', function (bool $inactive) {
+    $payload = ['file' => UploadedFile::fake()->create('rewards.csv')];
+    if ($inactive) {
+        $payload['organisation_id'] = Organisation::query()->create([
+            'org_name' => 'Inactive Rewards', 'short_name' => 'IREW', 'status' => 0,
+        ])->id;
+    }
+
+    $this->actingAs(createHrmsLoginUser('hr'))->from(route('rewards.index'))
+        ->post(route('rewards.bulk-import'), $payload)
+        ->assertRedirect(route('rewards.index'))
+        ->assertSessionHasErrors('organisation_id');
+
+    expect(Reward::query()->count())->toBe(0);
+})->with([false, true]);
+
+test('csv reward import scopes both employee numbers and email addresses', function () {
+    $organisation = Organisation::query()->create(['org_name' => 'Rewards', 'short_name' => 'REW', 'status' => 1]);
+    $otherOrganisation = Organisation::query()->create(['org_name' => 'Outside Rewards', 'short_name' => 'OREW', 'status' => 1]);
+    $outsideUser = createHrmsLoginUser('admin');
+    $outsideEmployee = Employee::query()->create([
+        'user_id' => $outsideUser->id,
+        'organisation_id' => $otherOrganisation->id,
+        'emp_num' => 'OUT-'.uniqid(),
+        'designation' => 'Technician',
+        'division' => 'Operations',
+        'status' => 1,
+    ]);
+    $employee = Employee::query()->create([
+        'user_id' => createHrmsLoginUser('admin')->id,
+        'organisation_id' => $organisation->id,
+        'emp_num' => $outsideUser->email,
+        'designation' => 'Technician',
+        'division' => 'Operations',
+        'status' => 1,
+    ]);
+    $category = RewardCategory::factory()->create();
+    $csv = "employee_identifier,category,amount,description,employee_id\n"
+        ."{$outsideUser->email},{$category->id},100,In scope,{$outsideEmployee->id}\n"
+        ."{$outsideEmployee->emp_num},{$category->id},200,Out of scope,{$employee->id}\n";
+
+    $this->actingAs(createHrmsLoginUser('hr'))->post(route('rewards.bulk-import'), [
+        'organisation_id' => $organisation->id,
+        'file' => UploadedFile::fake()->createWithContent('rewards.csv', $csv),
+    ])->assertSessionHas('reward_import_result', [
+        'importedCount' => 1,
+        'errors' => ["Row 3: Employee '{$outsideEmployee->emp_num}' not found in the selected organisation."],
+    ]);
+
+    expect(Reward::query()->sole()->submitted_by)->toBe($employee->id);
 });

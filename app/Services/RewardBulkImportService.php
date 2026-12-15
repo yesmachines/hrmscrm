@@ -131,7 +131,7 @@ class RewardBulkImportService
         ]);
     }
 
-    public function importExcel(UploadedFile $file, Authenticatable $uploader): array
+    public function importExcel(UploadedFile $file, Authenticatable $uploader, ?int $organisationId = null): array
     {
         $rows = Xlsx::read((string) $file->getRealPath());
         $headers = ['EMP ID', 'NAME', 'MONTH', 'TYPE/CATEGORY', 'AMOUNT', 'PENDING DUES (IF ANY)', 'DEDUCTION TYPE', 'DEDUCTION AMOUNT', 'STATUS'];
@@ -146,7 +146,7 @@ class RewardBulkImportService
 
         try {
             fputcsv($stream, self::HEADERS);
-            $dataRows = 0;
+            $excelRowNumbers = [];
             foreach (array_slice($rows, 1) as $row) {
                 $values = array_replace(array_fill(0, 9, ''), $row['cells']);
                 if ($values[0] === '' && count(array_filter($values, fn ($value) => $value !== '')) === 1 && in_array($values[6], ['LRF', 'GIRAF RENT', 'EXTRA TELEPHONE CHARGE', 'LOAN AMOUNT'], true)) {
@@ -159,10 +159,6 @@ class RewardBulkImportService
                 if (! ctype_digit($values[0]) || (int) $values[0] < 1) {
                     throw new \InvalidArgumentException("Row {$rowNumber}: EMP ID must be a positive numeric employee ID.");
                 }
-                $employee = Employee::query()->find((int) $values[0]);
-                if (! $employee || ! $employee->emp_num) {
-                    throw new \InvalidArgumentException("Row {$rowNumber}: Employee ID '{$values[0]}' not found.");
-                }
                 if ($values[2] !== '') {
                     try {
                         $date = Carbon::parse($values[2])->toDateString();
@@ -172,15 +168,15 @@ class RewardBulkImportService
                 } else {
                     $date = now()->toDateString();
                 }
-                fputcsv($stream, [$employee->emp_num, $values[3], $values[4], 'AED', $date, $values[8] ?: 'pending', 'Imported reward: '.$values[3], '']);
-                $dataRows++;
+                fputcsv($stream, [$values[0], $values[3], $values[4], 'AED', $date, $values[8] ?: 'pending', 'Imported reward: '.$values[3], '']);
+                $excelRowNumbers[count($excelRowNumbers) + 2] = $rowNumber;
             }
-            if ($dataRows === 0) {
+            if ($excelRowNumbers === []) {
                 throw new \InvalidArgumentException('The Excel file has no reward rows to import.');
             }
             fflush($stream);
 
-            return $this->importCsv(stream_get_meta_data($stream)['uri'], $uploader);
+            return $this->importRows(stream_get_meta_data($stream)['uri'], $uploader, $organisationId, $excelRowNumbers);
         } finally {
             fclose($stream);
         }
@@ -197,11 +193,18 @@ class RewardBulkImportService
      *     errors: array<int, array{row: int, error: string, data: array}>
      * }
      */
-    public function importCsv(UploadedFile|string $file, Authenticatable $uploader): array
+    public function importCsv(UploadedFile|string $file, Authenticatable $uploader, ?int $organisationId = null): array
     {
         $filePath = $file instanceof UploadedFile ? $file->getRealPath() : $file;
 
-        if (! file_exists($filePath) || ! is_readable($filePath)) {
+        return $this->importRows($filePath, $uploader, $organisationId);
+    }
+
+    /** @param array<int, int> $excelRowNumbers */
+    private function importRows(string|false $filePath, Authenticatable $uploader, ?int $organisationId, array $excelRowNumbers = []): array
+    {
+
+        if ($filePath === false || ! file_exists($filePath) || ! is_readable($filePath)) {
             throw new \InvalidArgumentException('Uploaded CSV file cannot be read.');
         }
 
@@ -264,12 +267,13 @@ class RewardBulkImportService
                     $rowData[$column] = isset($row[$idx]) ? trim((string) $row[$idx]) : '';
                 }
 
-                $validationResult = $this->validateAndResolveRow($rowData, $categories, $isFinanceOrAdmin, $rowNumber);
+                $sourceRow = $excelRowNumbers[$rowNumber] ?? $rowNumber;
+                $validationResult = $this->validateAndResolveRow($rowData, $categories, $isFinanceOrAdmin, $sourceRow, $organisationId, $excelRowNumbers !== []);
 
                 if (! $validationResult['valid']) {
                     $failedCount++;
                     $errors[] = [
-                        'row' => $rowNumber,
+                        'row' => $sourceRow,
                         'error' => $validationResult['error'],
                         'data' => $rowData,
                     ];
@@ -348,26 +352,41 @@ class RewardBulkImportService
         array $row,
         $categories,
         bool $isFinanceOrAdmin,
-        int $rowNumber
+        int $rowNumber,
+        ?int $organisationId,
+        bool $usesEmployeeId,
     ): array {
         $identifier = $row['employee_identifier'] ?? '';
         if (empty($identifier)) {
             return ['valid' => false, 'error' => "Row {$rowNumber}: Employee identifier is missing."];
         }
 
-        // Find employee by emp_num or user email
-        $employee = Employee::query()
+        $employeeQuery = Employee::query()
             ->with('user:id,name,email')
-            ->where(function ($q) use ($identifier) {
+            ->when($organisationId !== null, fn ($query) => $query->where('organisation_id', $organisationId));
+
+        if ($usesEmployeeId) {
+            $employeeQuery->whereKey((int) $identifier);
+        } else {
+            $employeeQuery->where(function ($q) use ($identifier) {
                 $q->where('emp_num', $identifier)
                     ->orWhereHas('user', function ($uq) use ($identifier) {
                         $uq->where('email', $identifier);
                     });
-            })
-            ->first();
+            });
+        }
+
+        $matches = $employeeQuery->limit($organisationId === null ? 1 : 2)->get();
+        $employee = $matches->first();
 
         if (! $employee) {
-            return ['valid' => false, 'error' => "Row {$rowNumber}: Employee '{$identifier}' not found in the system."];
+            $scope = $organisationId === null ? 'the system' : 'the selected organisation';
+
+            return ['valid' => false, 'error' => "Row {$rowNumber}: Employee '{$identifier}' not found in {$scope}."];
+        }
+
+        if ($matches->count() > 1) {
+            return ['valid' => false, 'error' => "Row {$rowNumber}: Employee '{$identifier}' matches multiple employees in the selected organisation."];
         }
 
         // Category resolution (by ID or reward_name or short_code)
