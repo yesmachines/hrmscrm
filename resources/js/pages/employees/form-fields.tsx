@@ -1100,6 +1100,9 @@ export default function EmployeeProfileFormFields({
                         <option value="High School/Diploma">
                             High School/Diploma
                         </option>
+                        <option value="Secondary School">
+                            Secondary School
+                        </option>
                         <option value="Technical/Vocational Certificate">
                             Technical/Vocational Certificate
                         </option>
@@ -1112,6 +1115,7 @@ export default function EmployeeProfileFormFields({
                             ![
                                 'Less than High School',
                                 'High School/Diploma',
+                                'Secondary School',
                                 'Technical/Vocational Certificate',
                                 'Bachelors Degree',
                                 'Masters Degree',

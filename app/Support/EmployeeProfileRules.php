@@ -36,6 +36,7 @@ class EmployeeProfileRules
             'highest_education' => ['nullable', 'string', Rule::in([
                 'Less than High School',
                 'High School/Diploma',
+                'Secondary School',
                 'Technical/Vocational Certificate',
                 'Bachelors Degree',
                 'Masters Degree',

@@ -388,6 +388,7 @@ class EmployeeProfileImportService
         }
 
         $profileRules = array_diff_key(EmployeeProfileRules::rules(), array_flip(['home_country', 'religion']));
+        $profileRules['visa_from'] = ['nullable', 'string', 'max:255'];
         $roleNames = array_column(SalesCrmRoles::employeeRoleOptions(), 'name');
         $rules = [
             ...$profileRules,

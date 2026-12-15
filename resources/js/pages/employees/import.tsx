@@ -244,7 +244,7 @@ const allowedValues = [
     { field: 'Marital Status', values: 'Single, Married, Divorced, Widowed' },
     {
         field: 'Highest Educational Qualification',
-        values: 'Less than High School; High School/Diploma; Technical/Vocational Certificate; Bachelors Degree; Masters Degree; Doctorate',
+        values: 'Less than High School; High School/Diploma; Secondary School; Technical/Vocational Certificate; Bachelors Degree; Masters Degree; Doctorate',
     },
     { field: 'Under Visa/Work Permit', values: 'Visa, Work Permit' },
 ] as const;

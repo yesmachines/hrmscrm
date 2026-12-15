@@ -259,10 +259,10 @@ test('import matches the new profile fields and defaults location employment sta
     $secondNumber = "NEW-{$suffix}-2";
     $defaultRoleNumber = "NEW-{$suffix}-3";
     $file = UploadedFile::fake()->createWithContent('employees.csv', implode("\r\n", [
-        'System Role,Employee Reference Number,Original Hire Date,Name,Department,Designation,Office Mobile Number,Division,Office Location,Religion,Home Country,Employment Status',
-        "stores,{$firstNumber},01/01/2020,First Person,{$department},Engineer,+97150{$suffix},{$division->name},,".mb_strtoupper($religion).",{$country->name},Part Time",
-        "marketing,{$secondNumber},02/01/2020,Second Person,{$department},Engineer,+97152{$suffix},{$division->code},{$secondLocation->office_name},,,",
-        ",{$defaultRoleNumber},03/01/2020,Default Role Person,{$department},Engineer,+97154{$suffix},,,,,,",
+        'System Role,Employee Reference Number,Original Hire Date,Name,Department,Designation,Office Mobile Number,Division,Office Location,Religion,Home Country,Employment Status,Highest Educational Qualification,Visa Unit',
+        "stores,{$firstNumber},01/01/2020,First Person,{$department},Engineer,+97150{$suffix},{$division->name},,".mb_strtoupper($religion).",{$country->name},Part Time,Secondary School,External Visa Unit",
+        "marketing,{$secondNumber},02/01/2020,Second Person,{$department},Engineer,+97152{$suffix},{$division->code},{$secondLocation->office_name},,,,,",
+        ",{$defaultRoleNumber},03/01/2020,Default Role Person,{$department},Engineer,+97154{$suffix},,,,,,,",
     ]));
 
     $response = $this->actingAs($hr)->withoutVite()
@@ -293,7 +293,8 @@ test('import matches the new profile fields and defaults location employment sta
         ->and($defaultRoleEmployee->user()->sole()->roleNames())->toBe(['stores'])
         ->and($firstProfile->religion)->toBe($religion)
         ->and($firstProfile->home_country)->toBe((int) $country->id)
-        ->and($firstProfile->visa_from)->toBe($organisation->org_name);
+        ->and($firstProfile->highest_education)->toBe('Secondary School')
+        ->and($firstProfile->visa_from)->toBe('External Visa Unit');
 });
 
 test('preview rejects duplicate phones in the file and rechecks pending rows before confirmation', function () {
