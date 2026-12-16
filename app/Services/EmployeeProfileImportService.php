@@ -925,6 +925,16 @@ class EmployeeProfileImportService
         foreach ($profile as $field => $value) {
             $lower = Str::lower($value);
             $profile[$field] = match ($field) {
+                'name',
+                'nationality',
+                'address_uae',
+                'emergency_contact_name',
+                'emergency_relation',
+                'address_home',
+                'home_emergency_name',
+                'home_emergency_relation',
+                'visa_from',
+                'highest_education' => Str::title($value),
                 'gender' => match ($lower) {
                     'male', 'm' => 'M',
                     'female', 'f' => 'F',
