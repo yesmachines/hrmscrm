@@ -344,7 +344,7 @@ class EmployeeProfileImportService
         // Lightweight scan to find uniqueness conflicts and to detect which
         // rows in the file match an existing employee (by employee number).
         $ownerByField = ['emp_num' => [], 'phone' => [], 'email' => []];
-        foreach (Employee::query()->select(['id', 'emp_num', 'phone', 'user_id'])
+        foreach (Employee::query()->select(['id', 'emp_num', 'phone', 'user_id', 'status'])
             ->with('user:id,email')->lazyById() as $employee) {
             $empNumValue = $this->identifier('emp_num', (string) $employee->getRawOriginal('emp_num'));
             if ($empNumValue !== '' && isset($counts['emp_num'][$empNumValue])) {
@@ -352,7 +352,7 @@ class EmployeeProfileImportService
             }
 
             $phoneValue = $this->identifier('phone', (string) $employee->getRawOriginal('phone'));
-            if ($phoneValue !== '' && isset($counts['phone'][$phoneValue])) {
+            if ($employee->status === 1 && $phoneValue !== '' && isset($counts['phone'][$phoneValue])) {
                 $ownerByField['phone'][$phoneValue] = $employee->id;
             }
 

@@ -338,6 +338,36 @@ test('preview rejects duplicate phones in the file and rechecks pending rows bef
         ->and(collect($log['errors'])->pluck('field'))->toContain('file');
 });
 
+test('employee import allows a phone number that only belongs to an inactive employee', function () {
+    $hr = createHrmsLoginUser('hr');
+    $department = employeeImportDepartment();
+    $organisation = employeeImportOrganisation();
+    $suffix = random_int(1000000, 9999999);
+    ensureEmployeeImportRole('stores');
+    $inactiveEmployee = createProfileImportEmployee("INACTIVE-{$suffix}", "050 {$suffix}");
+    $inactiveEmployee->update(['status' => 0]);
+
+    $file = UploadedFile::fake()->createWithContent('employees.csv', implode("\n", [
+        'System Role,Employee Reference Number,Original Hire Date,Name,Department,Designation,Office Mobile Number',
+        "stores,NEW-{$suffix},01/01/2020,New Employee,{$department},Engineer,+97150{$suffix}",
+    ]));
+
+    $response = $this->actingAs($hr)->withoutVite()
+        ->post(route('employees.import.store'), [
+            'file' => $file,
+            'organisation_id' => $organisation->id,
+        ])->assertSessionDoesntHaveErrors()->assertRedirect();
+    $token = employeeImportToken($response);
+
+    $this->get(route('employees.import.create', ['preview' => $token]))
+        ->assertInertia(fn ($page) => $page->has('preview.valid', 1)->has('preview.errors', 0));
+    $this->post(route('employees.import.confirm'), ['token' => $token])
+        ->assertSessionDoesntHaveErrors()->assertRedirect(route('employees.index'));
+
+    expect(Employee::query()->where('emp_num', "NEW-{$suffix}")->sole()->phone)->toBe("+97150{$suffix}")
+        ->and($inactiveEmployee->fresh()->status)->toBe(0);
+});
+
 test('only admin and hr can access the import and the client template keeps its order without sample data', function () {
     $this->get(route('employees.import.create'))->assertRedirect(route('login'));
     $this->actingAs(createHrmsLoginUser('finance'))
@@ -726,6 +756,8 @@ test('existing employee row is blocked when the office mobile number belongs to 
     $suffix = random_int(1000000, 9999999);
     $existing = createProfileImportEmployee("SELF-{$suffix}", "+97150{$suffix}");
     $other = createProfileImportEmployee("OTHER-{$suffix}", "+97151{$suffix}");
+    $existing->update(['status' => 1]);
+    $other->update(['status' => 1]);
 
     $file = UploadedFile::fake()->createWithContent('employees.csv', implode("\r\n", [
         'Employee Reference Number,Original Hire Date,Name,Department,Designation,Office Mobile Number',
