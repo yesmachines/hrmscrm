@@ -67,6 +67,33 @@ beforeEach(function () {
     $this->regularToken = $this->regularUser->createToken('emp_test')->plainTextToken;
 });
 
+test('reward categories can be searched by name or short code', function () {
+    $name = 'Unique Award '.uniqid();
+    $shortCode = strtoupper(substr(sha1($name), 0, 10));
+
+    RewardCategory::factory()->create([
+        'reward_name' => $name,
+        'short_code' => $shortCode,
+    ]);
+
+    $this->withToken($this->regularToken)
+        ->getJson('/api/v1/rewards/categories?search='.$shortCode)
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.reward_name', $name);
+});
+
+test('authenticated users can list reward statuses', function () {
+    $this->getJson('/api/v1/rewards/statuses')->assertUnauthorized();
+
+    $this->withToken($this->regularToken)
+        ->getJson('/api/v1/rewards/statuses')
+        ->assertOk()
+        ->assertJsonPath('data.statuses.0', ['value' => 'pending', 'label' => 'Pending'])
+        ->assertJsonPath('data.statuses.2', ['value' => 'paid', 'label' => 'Paid'])
+        ->assertJsonCount(4, 'data.statuses');
+});
+
 test('hr user can list all rewards across employees via hr endpoint', function () {
     $category = RewardCategory::factory()->create();
 
@@ -143,6 +170,34 @@ test('hr user can filter all rewards by year and month via hr endpoint', functio
         ->assertJsonPath('statusCode', 200)
         ->assertJsonPath('data.total', 1)
         ->assertJsonPath('data.data.0.amount', '1000.00');
+});
+
+test('employee and HR reward lists can filter by day month and year', function () {
+    $category = RewardCategory::factory()->create();
+
+    foreach ([
+        [$this->regularEmployee->id, '2026-11-05'],
+        [$this->regularEmployee->id, '2026-11-06'],
+        [$this->regularEmployee->id, '2025-11-05'],
+    ] as [$employeeId, $submittedDate]) {
+        Reward::factory()->create([
+            'category_id' => $category->id,
+            'submitted_by' => $employeeId,
+            'submitted_date' => $submittedDate,
+        ]);
+    }
+
+    $this->withToken($this->regularToken)
+        ->getJson('/api/v1/rewards?day=5&month=11&year=2026')
+        ->assertOk()
+        ->assertJsonPath('data.total', 1);
+
+    Auth::forgetGuards();
+
+    $this->withToken($this->hrToken)
+        ->getJson('/api/v1/hr/rewards?day=5&month=11&year=2026')
+        ->assertOk()
+        ->assertJsonPath('data.total', 1);
 });
 
 test('regular employee can view other employees achieved rewards but not pending or rejected ones', function () {
@@ -392,6 +447,48 @@ test('employee and HR reward payloads name status dates date', function () {
                 ->and($status)->not->toHaveKey('done_on');
         }
     }
+});
+
+test('employee and HR reward lists include per-status amount and count totals', function () {
+    $category = RewardCategory::factory()->create();
+
+    foreach ([
+        [$this->regularEmployee->id, 'pending', 100],
+        [$this->regularEmployee->id, 'pending', 50],
+        [$this->regularEmployee->id, 'approved', 200],
+        [$this->hrEmployee->id, 'paid', 300],
+    ] as [$employeeId, $status, $amount]) {
+        Reward::factory()->create([
+            'category_id' => $category->id,
+            'submitted_by' => $employeeId,
+            'status' => $status,
+            'amount' => $amount,
+        ]);
+    }
+
+    $this->withToken($this->regularToken)
+        ->getJson('/api/v1/rewards?per_page=1')
+        ->assertOk()
+        ->assertJsonPath('data.total', 3)
+        ->assertJsonPath('data.total_amount_pending', 150)
+        ->assertJsonPath('data.total_count_pending', 2)
+        ->assertJsonPath('data.total_amount_approved', 200)
+        ->assertJsonPath('data.total_count_approved', 1)
+        ->assertJsonPath('data.total_amount_paid', 0)
+        ->assertJsonPath('data.total_count_paid', 0);
+
+    Auth::forgetGuards();
+
+    $this->withToken($this->hrToken)
+        ->getJson('/api/v1/hr/rewards?per_page=1')
+        ->assertOk()
+        ->assertJsonPath('data.total', 4)
+        ->assertJsonPath('data.total_amount_pending', 150)
+        ->assertJsonPath('data.total_count_pending', 2)
+        ->assertJsonPath('data.total_amount_approved', 200)
+        ->assertJsonPath('data.total_count_approved', 1)
+        ->assertJsonPath('data.total_amount_paid', 300)
+        ->assertJsonPath('data.total_count_paid', 1);
 });
 
 test('finance user can mark reward as paid via hr status endpoint', function () {

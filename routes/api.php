@@ -114,6 +114,7 @@ Route::prefix('v1')->group(function () {
         Route::get('events/{id}', [EventController::class, 'show'])->name('api.v1.events.show');
 
         // Rewards Endpoints
+        Route::get('rewards/statuses', [RewardController::class, 'statuses'])->name('api.v1.rewards.statuses');
         Route::get('rewards/categories', [RewardController::class, 'categories'])->name('api.v1.rewards.categories');
         Route::get('rewards/summary', [RewardController::class, 'summary'])->name('api.v1.rewards.summary');
         Route::get('rewards/achievers', [RewardController::class, 'achievers'])->name('api.v1.rewards.achievers');

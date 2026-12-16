@@ -11,6 +11,7 @@ use App\Models\SalesCrm\Employee;
 use App\Services\BenefitEligibilityService;
 use App\Services\BenefitRequestService;
 use App\Support\BenefitRequestStatus;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -100,6 +101,9 @@ class BenefitController extends Controller
                     enum: BenefitRequestStatus::ALL_STATUSES,
                 ),
             ),
+            new OA\Parameter(name: 'day', in: 'query', description: 'Filter by request day of month (1-31).', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 31)),
+            new OA\Parameter(name: 'month', in: 'query', description: 'Filter by request month (1-12).', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 12)),
+            new OA\Parameter(name: 'year', in: 'query', description: 'Filter by request year.', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 9999)),
             new OA\Parameter(
                 name: 'per_page',
                 in: 'query',
@@ -147,6 +151,9 @@ class BenefitController extends Controller
 
         $validated = $request->validate([
             'status' => ['nullable', Rule::enum(BenefitRequestStatus::class)],
+            'day' => ['nullable', 'integer', 'min:1', 'max:31'],
+            'month' => ['nullable', 'integer', 'min:1', 'max:12'],
+            'year' => ['nullable', 'integer', 'min:1', 'max:9999'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
@@ -164,6 +171,12 @@ class BenefitController extends Controller
             $query->where('status', $validated['status']);
         }
 
+        $query
+            ->when(isset($validated['day']), fn (Builder $query) => $query->whereDay('request_date', (int) $validated['day']))
+            ->when(isset($validated['month']), fn (Builder $query) => $query->whereMonth('request_date', (int) $validated['month']))
+            ->when(isset($validated['year']), fn (Builder $query) => $query->whereYear('request_date', (int) $validated['year']));
+
+        $statusTotals = $this->statusTotals(clone $query);
         $requests = $query->paginate((int) ($validated['per_page'] ?? 15))
             ->through(function (BenefitRequest $benefitRequest): array {
                 $approvedAt = $benefitRequest->approvedAt()?->toISOString();
@@ -180,6 +193,8 @@ class BenefitController extends Controller
             $requests,
             'requests',
             'Benefit requests fetched successfully.',
+            200,
+            $statusTotals,
         );
     }
 
@@ -322,6 +337,30 @@ class BenefitController extends Controller
         }
 
         return $benefitRequest;
+    }
+
+    /**
+     * @return array<string, float|int>
+     */
+    private function statusTotals(Builder $query): array
+    {
+        $totalsByStatus = $query
+            ->reorder()
+            ->setEagerLoads([])
+            ->selectRaw('status, COUNT(*) AS status_count, COALESCE(SUM(amount), 0) AS status_amount')
+            ->groupBy('status')
+            ->get()
+            ->keyBy('status');
+
+        $totals = [];
+
+        foreach (['draft', 'submitted', 'approved', 'rejected', 'completed', 'cancelled'] as $status) {
+            $statusTotals = $totalsByStatus->get($status);
+            $totals["total_amount_{$status}"] = round((float) ($statusTotals?->status_amount ?? 0), 2);
+            $totals["total_count_{$status}"] = (int) ($statusTotals?->status_count ?? 0);
+        }
+
+        return $totals;
     }
 
     #[OA\Get(

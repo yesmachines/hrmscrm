@@ -330,6 +330,54 @@ test('HR can filter benefit requests by employee, year, month, status, date and 
         ->assertJsonValidationErrors('dateFilter');
 });
 
+test('HR benefit request list includes per-status amount and count totals', function () {
+    BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $this->employee->id,
+        'status' => 'submitted',
+        'amount' => 125,
+        'currency' => 'AED',
+    ]);
+    BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $this->employee->id,
+        'status' => 'rejected',
+        'amount' => 25,
+        'currency' => 'AED',
+    ]);
+
+    $this->withToken($this->hrToken)
+        ->getJson('/api/v1/hr/benefits/requests?per_page=1')
+        ->assertOk()
+        ->assertJsonPath('data.pagination.total', 2)
+        ->assertJsonPath('data.total_amount_submitted', 125)
+        ->assertJsonPath('data.total_count_submitted', 1)
+        ->assertJsonPath('data.total_amount_rejected', 25)
+        ->assertJsonPath('data.total_count_rejected', 1)
+        ->assertJsonPath('data.total_count_completed', 0);
+});
+
+test('HR benefit request list can filter by day month and year', function () {
+    foreach (['2026-11-05', '2026-11-06', '2025-11-05'] as $requestDate) {
+        BenefitRequest::factory()->create([
+            'benefit_type_id' => $this->benefitType->id,
+            'employee_id' => $this->employee->id,
+            'request_date' => $requestDate,
+        ]);
+    }
+
+    $this->withToken($this->hrToken)
+        ->getJson('/api/v1/hr/benefits/requests?day=5&month=11&year=2026')
+        ->assertOk()
+        ->assertJsonPath('data.pagination.total', 1)
+        ->assertJsonPath('data.requests.0.request_date', '2026-11-05');
+
+    $this->withToken($this->hrToken)
+        ->getJson('/api/v1/hr/benefits/requests?day=32')
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('day');
+});
+
 test('HR cannot submit on behalf of an inactive employee', function () {
     $this->employee->update(['status' => 0]);
 

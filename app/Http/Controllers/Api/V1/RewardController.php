@@ -29,17 +29,55 @@ class RewardController extends Controller
         summary: 'Get reward categories',
         security: [['sanctum' => []]],
         tags: ['Rewards'],
+        parameters: [
+            new OA\Parameter(name: 'search', in: 'query', description: 'Match the reward name or short code.', required: false, schema: new OA\Schema(type: 'string', maxLength: 100)),
+        ],
         responses: [
             new OA\Response(response: 200, description: 'Reward categories retrieved successfully'),
         ]
     )]
-    public function categories(): JsonResponse
+    public function categories(Request $request): JsonResponse
     {
-        $categories = RewardCategory::where('status', 1)
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $categories = RewardCategory::query()
+            ->where('status', 1)
+            ->when(
+                filled($filters['search'] ?? null),
+                function (Builder $query) use ($filters): void {
+                    $search = trim((string) $filters['search']);
+                    $query->where(function (Builder $query) use ($search): void {
+                        $query->where('reward_name', 'like', "%{$search}%")
+                            ->orWhere('short_code', 'like', "%{$search}%");
+                    });
+                },
+            )
             ->orderBy('reward_name')
             ->get(['id', 'reward_name', 'short_code', 'details']);
 
         return $this->successResponse($categories, 'Reward categories fetched successfully.');
+    }
+
+    #[OA\Get(
+        path: '/api/v1/rewards/statuses',
+        summary: 'List reward status values and labels',
+        security: [['sanctum' => []]],
+        tags: ['Rewards'],
+        responses: [
+            new OA\Response(response: 200, description: 'Reward statuses fetched successfully'),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+        ]
+    )]
+    public function statuses(): JsonResponse
+    {
+        return $this->successResponse([
+            'statuses' => array_map(
+                fn (string $status): array => ['value' => $status, 'label' => ucfirst($status)],
+                Reward::STATUSES,
+            ),
+        ], 'Reward statuses fetched successfully.');
     }
 
     /**
@@ -337,6 +375,7 @@ class RewardController extends Controller
         parameters: [
             new OA\Parameter(name: 'status', in: 'query', description: 'Filter by status (pending, approved, paid, rejected)', required: false, schema: new OA\Schema(type: 'string')),
             new OA\Parameter(name: 'category_id', in: 'query', description: 'Filter by category ID', required: false, schema: new OA\Schema(type: 'integer')),
+            new OA\Parameter(name: 'day', in: 'query', description: 'Filter by submission day of month (1-31).', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 31)),
             new OA\Parameter(name: 'year', in: 'query', description: 'Filter by submission year (e.g. 2026)', required: false, schema: new OA\Schema(type: 'integer')),
             new OA\Parameter(name: 'month', in: 'query', description: 'Filter by submission month number (1-12)', required: false, schema: new OA\Schema(type: 'integer')),
             new OA\Parameter(name: 'date_filter', in: 'query', description: 'Quick keyword: today, this_month, last_month', required: false, schema: new OA\Schema(type: 'string')),
@@ -362,6 +401,12 @@ class RewardController extends Controller
             return $this->errorResponse('Employee record not found.', 404);
         }
 
+        $dateFilters = $request->validate([
+            'day' => ['nullable', 'integer', 'min:1', 'max:31'],
+            'month' => ['nullable', 'integer', 'min:1', 'max:12'],
+            'year' => ['nullable', 'integer', 'min:1', 'max:9999'],
+        ]);
+
         $query = Reward::with([
             'category:id,reward_name,short_code',
             'employee:id,user_id,emp_num,designation',
@@ -384,15 +429,17 @@ class RewardController extends Controller
         }
 
         // Filter by Year (e.g. ?year=2026)
-        if ($request->filled('year')) {
-            $year = (int) $request->input('year');
-            $query->whereYear('submitted_date', $year);
+        if (isset($dateFilters['year'])) {
+            $query->whereYear('submitted_date', (int) $dateFilters['year']);
         }
 
         // Filter by Month (e.g. ?month=11)
-        if ($request->filled('month')) {
-            $month = (int) $request->input('month');
-            $query->whereMonth('submitted_date', $month);
+        if (isset($dateFilters['month'])) {
+            $query->whereMonth('submitted_date', (int) $dateFilters['month']);
+        }
+
+        if (isset($dateFilters['day'])) {
+            $query->whereDay('submitted_date', (int) $dateFilters['day']);
         }
 
         // Filter by Date keyword (today, this_month, last_month)
@@ -420,11 +467,15 @@ class RewardController extends Controller
         }
 
         $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
+        $statusTotals = $this->statusTotals(clone $query);
         $rewards = $query->orderByDesc('id')
             ->paginate($perPage)
             ->through(fn (Reward $reward): Reward => $this->renameStatusDates($reward));
 
-        return $this->successResponse($rewards, 'Rewards fetched successfully.');
+        return $this->successResponse(
+            array_merge($rewards->toArray(), $statusTotals),
+            'Rewards fetched successfully.',
+        );
     }
 
     /**
@@ -439,6 +490,7 @@ class RewardController extends Controller
             new OA\Parameter(name: 'employee_id', in: 'query', description: 'Filter by specific employee ID', required: false, schema: new OA\Schema(type: 'integer')),
             new OA\Parameter(name: 'status', in: 'query', description: 'Filter by status (pending, approved, paid, rejected)', required: false, schema: new OA\Schema(type: 'string')),
             new OA\Parameter(name: 'category_id', in: 'query', description: 'Filter by category ID', required: false, schema: new OA\Schema(type: 'integer')),
+            new OA\Parameter(name: 'day', in: 'query', description: 'Filter by submission day of month (1-31).', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 31)),
             new OA\Parameter(name: 'year', in: 'query', description: 'Filter by submission year (e.g. 2026)', required: false, schema: new OA\Schema(type: 'integer', example: 2026)),
             new OA\Parameter(name: 'month', in: 'query', description: 'Filter by submission month number 1-12', required: false, schema: new OA\Schema(type: 'integer', example: 11)),
             new OA\Parameter(name: 'date_filter', in: 'query', description: 'Quick keyword: today, this_month, last_month', required: false, schema: new OA\Schema(type: 'string')),
@@ -454,6 +506,12 @@ class RewardController extends Controller
     )]
     public function hrIndex(Request $request): JsonResponse
     {
+        $dateFilters = $request->validate([
+            'day' => ['nullable', 'integer', 'min:1', 'max:31'],
+            'month' => ['nullable', 'integer', 'min:1', 'max:12'],
+            'year' => ['nullable', 'integer', 'min:1', 'max:9999'],
+        ]);
+
         $query = Reward::with([
             'category:id,reward_name,short_code',
             'employee:id,user_id,emp_num,designation',
@@ -477,13 +535,17 @@ class RewardController extends Controller
         }
 
         // Filter by Year (e.g. ?year=2026)
-        if ($request->filled('year')) {
-            $query->whereYear('submitted_date', (int) $request->input('year'));
+        if (isset($dateFilters['year'])) {
+            $query->whereYear('submitted_date', (int) $dateFilters['year']);
         }
 
         // Filter by Month (e.g. ?month=11)
-        if ($request->filled('month')) {
-            $query->whereMonth('submitted_date', (int) $request->input('month'));
+        if (isset($dateFilters['month'])) {
+            $query->whereMonth('submitted_date', (int) $dateFilters['month']);
+        }
+
+        if (isset($dateFilters['day'])) {
+            $query->whereDay('submitted_date', (int) $dateFilters['day']);
         }
 
         if ($request->filled('search')) {
@@ -522,11 +584,15 @@ class RewardController extends Controller
         }
 
         $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
+        $statusTotals = $this->statusTotals(clone $query);
         $rewards = $query->orderByDesc('id')
             ->paginate($perPage)
             ->through(fn (Reward $reward): Reward => $this->renameStatusDates($reward));
 
-        return $this->successResponse($rewards, 'HR rewards list retrieved successfully.');
+        return $this->successResponse(
+            array_merge($rewards->toArray(), $statusTotals),
+            'HR rewards list retrieved successfully.',
+        );
     }
 
     /**
@@ -952,6 +1018,30 @@ class RewardController extends Controller
         }
 
         return $reward;
+    }
+
+    /**
+     * @return array<string, float|int>
+     */
+    private function statusTotals(Builder $query): array
+    {
+        $totalsByStatus = $query
+            ->reorder()
+            ->setEagerLoads([])
+            ->selectRaw('status, COUNT(*) AS status_count, COALESCE(SUM(amount), 0) AS status_amount')
+            ->groupBy('status')
+            ->get()
+            ->keyBy('status');
+
+        $totals = [];
+
+        foreach (['pending', 'approved', 'paid', 'rejected'] as $status) {
+            $statusTotals = $totalsByStatus->get($status);
+            $totals["total_amount_{$status}"] = round((float) ($statusTotals?->status_amount ?? 0), 2);
+            $totals["total_count_{$status}"] = (int) ($statusTotals?->status_count ?? 0);
+        }
+
+        return $totals;
     }
 
     /**

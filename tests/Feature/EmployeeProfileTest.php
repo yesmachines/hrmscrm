@@ -555,7 +555,7 @@ test('authenticated users can create an employee with image upload, highest educ
             'employment_status' => 'fulltime',
             'status' => 1,
             'image_url' => $fakeImage,
-            'highest_education' => 'Bachelors Degree',
+            'highest_education' => 'Secondary School',
             'visa_from' => $this->organisation->org_name,
         ])
         ->assertSessionDoesntHaveErrors()
@@ -569,6 +569,6 @@ test('authenticated users can create an employee with image upload, highest educ
 
     $profile = EmployeeProfile::query()->where('employee_id', $employee->id)->first();
     expect($profile)->not->toBeNull()
-        ->and($profile->highest_education)->toBe('Bachelors Degree')
+        ->and($profile->highest_education)->toBe('Secondary School')
         ->and($profile->visa_from)->toBe($this->organisation->org_name);
 });

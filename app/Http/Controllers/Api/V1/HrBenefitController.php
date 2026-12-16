@@ -336,6 +336,7 @@ class HrBenefitController extends Controller
         tags: ['HR Benefits'],
         parameters: [
             new OA\Parameter(name: 'employeeId', in: 'query', description: 'Filter by employee ID.', required: false, schema: new OA\Schema(type: 'integer', minimum: 1)),
+            new OA\Parameter(name: 'day', in: 'query', description: 'Filter by request day of month (1-31).', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 31)),
             new OA\Parameter(name: 'year', in: 'query', description: 'Filter by request year.', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 9999)),
             new OA\Parameter(name: 'month', in: 'query', description: 'Filter by request month (1–12).', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 12)),
             new OA\Parameter(name: 'status', in: 'query', description: 'Filter by request status.', required: false, schema: new OA\Schema(type: 'string', enum: BenefitRequestStatus::REQUEST_STATUSES)),
@@ -371,6 +372,7 @@ class HrBenefitController extends Controller
     {
         $filters = $request->validate([
             'employeeId' => ['nullable', 'integer', 'min:1'],
+            'day' => ['nullable', 'integer', 'min:1', 'max:31'],
             'year' => ['nullable', 'integer', 'min:1', 'max:9999'],
             'month' => ['nullable', 'integer', 'min:1', 'max:12'],
             'status' => ['nullable', Rule::in(BenefitRequestStatus::REQUEST_STATUSES)],
@@ -388,7 +390,7 @@ class HrBenefitController extends Controller
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
-        $requests = BenefitRequest::query()
+        $query = BenefitRequest::query()
             ->with([
                 'benefitType:id,name,code',
                 'employee:id,user_id,emp_num,employee_code',
@@ -406,6 +408,10 @@ class HrBenefitController extends Controller
             ->when(
                 isset($filters['month']),
                 fn (Builder $query) => $query->whereMonth('request_date', (int) $filters['month']),
+            )
+            ->when(
+                isset($filters['day']),
+                fn (Builder $query) => $query->whereDay('request_date', (int) $filters['day']),
             )
             ->when(
                 isset($filters['status']),
@@ -458,7 +464,10 @@ class HrBenefitController extends Controller
                             ->orWhereIn('employee_id', $employeeIds);
                     });
                 },
-            )
+            );
+
+        $statusTotals = $this->statusTotals(clone $query);
+        $requests = $query
             ->orderByDesc('request_date')
             ->orderByDesc('id')
             ->paginate((int) ($filters['per_page'] ?? 15))
@@ -480,7 +489,37 @@ class HrBenefitController extends Controller
                 'employee' => $this->employeePayload($benefitRequest),
             ]);
 
-        return $this->successPaginatedResponse($requests, 'requests', 'Benefit requests fetched successfully.');
+        return $this->successPaginatedResponse(
+            $requests,
+            'requests',
+            'Benefit requests fetched successfully.',
+            200,
+            $statusTotals,
+        );
+    }
+
+    /**
+     * @return array<string, float|int>
+     */
+    private function statusTotals(Builder $query): array
+    {
+        $totalsByStatus = $query
+            ->reorder()
+            ->setEagerLoads([])
+            ->selectRaw('status, COUNT(*) AS status_count, COALESCE(SUM(amount), 0) AS status_amount')
+            ->groupBy('status')
+            ->get()
+            ->keyBy('status');
+
+        $totals = [];
+
+        foreach (['draft', 'submitted', 'approved', 'rejected', 'completed', 'cancelled'] as $status) {
+            $statusTotals = $totalsByStatus->get($status);
+            $totals["total_amount_{$status}"] = round((float) ($statusTotals?->status_amount ?? 0), 2);
+            $totals["total_count_{$status}"] = (int) ($statusTotals?->status_count ?? 0);
+        }
+
+        return $totals;
     }
 
     #[OA\Get(

@@ -26,6 +26,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 ])]
 class Reward extends Model
 {
+    public const STATUSES = ['pending', 'approved', 'paid', 'rejected'];
+
     /** @use HasFactory<RewardFactory> */
     use HasFactory;
 
