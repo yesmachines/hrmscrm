@@ -10,12 +10,13 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
 #[Signature('employees:normalize-phones {--force : Save the normalised numbers (otherwise a dry run)}')]
-#[Description('Normalise employee phone numbers to the UAE mobile format +9715XXXXXXXX')]
+#[Description('Normalise active employee phone numbers to the UAE mobile format +9715XXXXXXXX')]
 class NormalizeEmployeePhones extends Command
 {
     public function handle(): int
     {
         $employees = Employee::query()
+            ->where('status', 1)
             ->orderBy('id')
             ->get(['id', 'emp_num', 'phone']);
 
@@ -108,13 +109,17 @@ class NormalizeEmployeePhones extends Command
             return self::SUCCESS;
         }
 
-        DB::connection((new Employee)->getConnectionName())->transaction(function () use ($updates): void {
+        $updatedCount = DB::connection((new Employee)->getConnectionName())->transaction(function () use ($updates): int {
+            $updatedCount = 0;
+
             foreach ($updates as $id => $phone) {
-                Employee::query()->whereKey($id)->update(['phone' => $phone]);
+                $updatedCount += Employee::query()->whereKey($id)->where('status', 1)->update(['phone' => $phone]);
             }
+
+            return $updatedCount;
         });
 
-        $this->info('Updated '.count($updates).' employee phone number(s).');
+        $this->info('Updated '.$updatedCount.' employee phone number(s).');
 
         return self::SUCCESS;
     }

@@ -5,7 +5,7 @@ use App\Models\SalesCrm\User as SalesCrmUser;
 use App\Support\UaeMobileNumber;
 use Illuminate\Support\Str;
 
-function employeeWithPhone(?string $phone): Employee
+function employeeWithPhone(?string $phone, int $status = 1): Employee
 {
     return Employee::query()->create([
         'user_id' => SalesCrmUser::factory()->create()->id,
@@ -13,7 +13,7 @@ function employeeWithPhone(?string $phone): Employee
         'designation' => 'Employee',
         'division' => 'Operations',
         'phone' => $phone,
-        'status' => 1,
+        'status' => $status,
     ]);
 }
 
@@ -64,4 +64,20 @@ test('force saves valid numbers and skips invalid and duplicate numbers', functi
         ->and($invalid->fresh()->phone)->toBe('042345678')
         ->and($duplicateA->fresh()->phone)->toBe('0549945327')
         ->and($duplicateB->fresh()->phone)->toBe('+971 54 994 5327');
+});
+
+test('phone normalization only considers active employees', function () {
+    $mobile = '56'.random_int(1000000, 9999999);
+    $active = employeeWithPhone('0'.$mobile);
+    $inactive = employeeWithPhone('00971 '.$mobile, status: 0);
+
+    $this->artisan('employees:normalize-phones')
+        ->expectsOutputToContain($active->emp_num)
+        ->doesntExpectOutputToContain($inactive->emp_num)
+        ->assertSuccessful();
+
+    $this->artisan('employees:normalize-phones', ['--force' => true])->assertSuccessful();
+
+    expect($active->fresh()->phone)->toBe('+971'.$mobile)
+        ->and($inactive->fresh()->phone)->toBe('00971 '.$mobile);
 });

@@ -175,7 +175,7 @@ export default function RewardsIndex({
     // Dialog state for Claim Details & Approval Audit Trail
     const [detailDialogOpen, setDetailDialogOpen] = useState(false);
     const [importDialogOpen, setImportDialogOpen] = useState(false);
-    const importForm = useForm<{ organisation_id: string; file: File | null }>({ organisation_id: '', file: null });
+    const importForm = useForm<{ organisation_id: string; award_year: string; file: File | null }>({ organisation_id: '', award_year: '', file: null });
     const [selectedReward, setSelectedReward] = useState<RewardItem | null>(null);
     const [actionComment, setActionComment] = useState('');
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
@@ -1350,6 +1350,18 @@ return;
                             </Select>
                             <InputError message={importForm.errors.organisation_id} />
                         </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="rewards-import-award-year">Award year (for month-only dates)</Label>
+                            <Input
+                                id="rewards-import-award-year"
+                                type="number"
+                                min={1900}
+                                max={new Date().getFullYear()}
+                                value={importForm.data.award_year}
+                                onChange={(event) => importForm.setData('award_year', event.target.value)}
+                            />
+                            <InputError message={importForm.errors.award_year} />
+                        </div>
                         <div className="rounded-lg border border-dashed border-border p-4 bg-muted/20 text-center">
                             <UploadCloud className="mx-auto size-8 text-muted-foreground/70 mb-2" />
                             <p className="text-sm font-medium">
@@ -1373,7 +1385,7 @@ return;
                                 <Download className="size-3.5 text-primary" />
                                 Instructions & Columns:
                             </p>
-                            <p>• <strong>EMP ID</strong>: Numeric employee database ID.</p>
+                            <p>• <strong>EMP ID</strong>: Numeric database ID in the standard template. Monthly workbooks use <strong>employee_identifier</strong> and the first day of each named month.</p>
                             <p>• <strong>MONTH</strong>: Use YYYY-MM. Currency defaults to AED.</p>
                             <p>• <strong>STATUS</strong>: pending, approved, or paid (defaults to pending).</p>
                             <p>• Leave pending dues and deduction columns empty; rewards do not support these fields.</p>
