@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Sales CRM employee (`cm_employees`).
@@ -61,6 +62,33 @@ class Employee extends Model
     protected $connection = 'salescrm';
 
     protected $table = 'employees';
+
+    public function photoUrl(): ?string
+    {
+        $image = $this->image_url;
+
+        if ($image === null || trim($image) === '') {
+            return null;
+        }
+
+        if (str_starts_with($image, 'http://') || str_starts_with($image, 'https://')) {
+            return $image;
+        }
+
+        $path = ltrim($image, '/');
+        $assetUrl = config('filesystems.salescrm_asset_url');
+
+        if (is_string($assetUrl) && $assetUrl !== '' && ! Storage::disk('public')->exists($path)) {
+            $overrides = config('filesystems.salescrm_employee_photo_path_overrides');
+            $path = $overrides[$path] ?? $path;
+        } else {
+            $assetUrl = asset('storage');
+        }
+
+        $encodedPath = implode('/', array_map(rawurlencode(...), explode('/', $path)));
+
+        return rtrim($assetUrl, '/').'/'.$encodedPath;
+    }
 
     /**
      * @return array<string, string>

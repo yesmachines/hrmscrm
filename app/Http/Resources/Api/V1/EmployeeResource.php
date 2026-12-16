@@ -36,11 +36,7 @@ class EmployeeResource extends JsonResource
             'resignation_date' => $this->resignation_date?->format('Y-m-d'),
             'division' => $this->division,
             'division_name' => $this->division_name,
-            'image_url' => $this->image_url
-                ? (str_starts_with($this->image_url, 'http://') || str_starts_with($this->image_url, 'https://')
-                    ? $this->image_url
-                    : asset('storage/'.ltrim($this->image_url, '/')))
-                : null,
+            'image_url' => $this->photoUrl(),
             'image_path' => $this->image_url,
             'status' => $this->status,
             'has_report' => $this->has_report,

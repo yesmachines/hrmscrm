@@ -15,6 +15,10 @@ return [
 
     'default' => env('FILESYSTEM_DISK', 'local'),
 
+    'salescrm_asset_url' => env('SALESCRM_ASSET_URL'),
+
+    'salescrm_employee_photo_path_overrides' => json_decode((string) env('SALESCRM_EMPLOYEE_PHOTO_PATH_OVERRIDES', '{}'), true, flags: JSON_THROW_ON_ERROR),
+
     /*
     |--------------------------------------------------------------------------
     | Filesystem Disks
