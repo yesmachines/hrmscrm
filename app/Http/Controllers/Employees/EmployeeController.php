@@ -530,11 +530,7 @@ class EmployeeController extends Controller
             'resignation_date' => $employee->resignation_date?->format('Y-m-d'),
             'division' => $employee->division,
             'division_name' => $divisionName,
-            'image_url' => $employee->image_url
-                ? (str_starts_with($employee->image_url, 'http://') || str_starts_with($employee->image_url, 'https://')
-                    ? $employee->image_url
-                    : asset('storage/'.ltrim($employee->image_url, '/')))
-                : null,
+            'image_url' => $employee->photoUrl(),
             'image_path' => $employee->image_url,
             'status' => $employee->status,
             'has_report' => $employee->has_report,

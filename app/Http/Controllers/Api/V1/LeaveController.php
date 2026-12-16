@@ -132,7 +132,7 @@ class LeaveController extends Controller
             'employee' => [
                 'id' => $employee->id,
                 'name' => $employee->user?->name,
-                'image_url' => $employee->image_url,
+                'image_url' => $employee->photoUrl(),
             ],
             'leave_types' => $typesData,
         ]);

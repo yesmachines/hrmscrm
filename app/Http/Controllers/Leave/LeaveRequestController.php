@@ -279,8 +279,13 @@ class LeaveRequestController extends Controller
             ])->find($handoverDetail->field_value);
         }
 
+        $leaveRequestData = $leave_request->toArray();
+        if ($leave_request->employee !== null) {
+            $leaveRequestData['employee']['image_url'] = $leave_request->employee->photoUrl();
+        }
+
         return Inertia::render('leave-requests/show', [
-            'leave_request' => $leave_request,
+            'leave_request' => $leaveRequestData,
             'handoverEmployee' => $handoverEmployee,
         ]);
     }
