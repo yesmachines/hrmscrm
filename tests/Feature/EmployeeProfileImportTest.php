@@ -259,8 +259,8 @@ test('import matches the new profile fields and defaults location employment sta
     $secondNumber = "NEW-{$suffix}-2";
     $defaultRoleNumber = "NEW-{$suffix}-3";
     $file = UploadedFile::fake()->createWithContent('employees.csv', implode("\r\n", [
-        'System Role,Employee Reference Number,Original Hire Date,Name,Department,Designation,Office Mobile Number,Division,Office Location,Religion,Home Country,Employment Status,Highest Educational Qualification,Visa Unit',
-        "stores,{$firstNumber},01/01/2020,First Person,{$department},Engineer,+97150{$suffix},{$division->name},,".mb_strtoupper($religion).",{$country->name},Part Time,Secondary School,External Visa Unit",
+        'System Role,Employee Reference Number,Original Hire Date,Name,Department,Designation,Office Mobile Number,Division,Office Location,Religion,Home Country,Employment Status,Highest Educational Qualification,Visa Unit,Nationality,Address in UAE,Emergency Contact Person,UAE Emergency Contact Relationship with Employee,Address in Home Country,Home Country Emergency Contact Person Name,Home Country Emergency Contact Relationship with Employee',
+        "stores,{$firstNumber},01/01/2020,FIRST PERSON,{$department},Engineer,+97150{$suffix},{$division->name},,".mb_strtoupper($religion).",{$country->name},Part Time,SECONDARY SCHOOL,EXTERNAL VISA UNIT,EMIRATI,BUILDING 4 DUBAI,MAYA SMITH,SISTER,MUMBAI INDIA,RAJ SMITH,BROTHER",
         "marketing,{$secondNumber},02/01/2020,Second Person,{$department},Engineer,+97152{$suffix},{$division->code},{$secondLocation->office_name},,,,,",
         ",{$defaultRoleNumber},03/01/2020,Default Role Person,{$department},Engineer,+97154{$suffix},,,,,,,",
     ]));
@@ -285,6 +285,7 @@ test('import matches the new profile fields and defaults location employment sta
         ->and($firstEmployee->division)->toBe(mb_strtolower($division->code))
         ->and($firstEmployee->employment_status)->toBe('parttime')
         ->and($firstEmployee->status)->toBe(1)
+        ->and($firstEmployee->user()->sole()->name)->toBe('First Person')
         ->and($secondEmployee->office_location_id)->toBe($secondLocation->id)
         ->and($secondEmployee->employment_status)->toBe('fulltime')
         ->and($secondEmployee->status)->toBe(1)
@@ -294,7 +295,14 @@ test('import matches the new profile fields and defaults location employment sta
         ->and($firstProfile->religion)->toBe($religion)
         ->and($firstProfile->home_country)->toBe((int) $country->id)
         ->and($firstProfile->highest_education)->toBe('Secondary School')
-        ->and($firstProfile->visa_from)->toBe('External Visa Unit');
+        ->and($firstProfile->visa_from)->toBe('External Visa Unit')
+        ->and($firstProfile->nationality)->toBe('Emirati')
+        ->and($firstProfile->address_uae)->toBe('Building 4 Dubai')
+        ->and($firstProfile->emergency_contact_name)->toBe('Maya Smith')
+        ->and($firstProfile->emergency_relation)->toBe('Sister')
+        ->and($firstProfile->address_home)->toBe('Mumbai India')
+        ->and($firstProfile->home_emergency_name)->toBe('Raj Smith')
+        ->and($firstProfile->home_emergency_relation)->toBe('Brother');
 });
 
 test('preview rejects duplicate phones in the file and rechecks pending rows before confirmation', function () {
@@ -562,8 +570,8 @@ test('existing employee row updates allowed employment and profile fields while 
     ]);
 
     $file = UploadedFile::fake()->createWithContent('employees.csv', implode("\r\n", [
-        'Employee Reference Number,Original Hire Date,Name,Department,Designation,Office Mobile Number,Employment Status,Division,Office Location,Nationality,Blood Group',
-        "{$existing->emp_num},01/01/2020,Existing Employee,{$deptBName},{$designationB->title},+97150{$suffix},Part Time,{$divisionCode},{$locationB->office_name},Emirati,O+",
+        'Employee Reference Number,Original Hire Date,Name,Department,Designation,Office Mobile Number,Employment Status,Division,Office Location,Nationality,Blood Group,Address in UAE',
+        "{$existing->emp_num},01/01/2020,EXISTING EMPLOYEE,{$deptBName},{$designationB->title},+97150{$suffix},Part Time,{$divisionCode},{$locationB->office_name},EMIRATI,O+,VILLA 12 ABU DHABI",
     ]));
 
     $response = $this->actingAs($hr)->withoutVite()
@@ -599,6 +607,7 @@ test('existing employee row updates allowed employment and profile fields while 
     expect($profile->nationality)->toBe('Emirati')
         ->and($profile->blood_group)->toBe('O+')
         ->and($profile->gender)->toBe('M')
+        ->and($profile->address_uae)->toBe('Villa 12 Abu Dhabi')
         ->and($profile->visa_from)->toBe($orgA->org_name);
 
     $log = employeeImportLogFile();

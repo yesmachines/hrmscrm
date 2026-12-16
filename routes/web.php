@@ -29,7 +29,6 @@ use App\Http\Controllers\Leave\LeaveTemplateController;
 use App\Http\Controllers\Leave\LeaveTypeController;
 use App\Http\Controllers\Leave\WorkFromHomeController;
 use App\Http\Controllers\Organisation\DepartmentController;
-use App\Http\Controllers\Organisation\DepartmentDesignationBulkEntryController;
 use App\Http\Controllers\Organisation\OfficeLocationController;
 use App\Http\Controllers\Organisation\OrganisationController;
 use App\Http\Controllers\Rewards\RewardCategoryController;
@@ -70,12 +69,6 @@ Route::middleware(['auth', EnsureHrmsLoginRole::class])->group(function () {
     Route::patch('departments/{department}/status', [DepartmentController::class, 'updateStatus'])->name('departments.update-status');
     Route::resource('designations', DesignationController::class);
     Route::patch('designations/{designation}/status', [DesignationController::class, 'updateStatus'])->name('designations.update-status');
-    Route::get('organisation/catalog/bulk-entry', [DepartmentDesignationBulkEntryController::class, 'create'])
-        ->name('organisation.catalog.bulk-entry');
-    Route::post('organisation/catalog/bulk-entry/departments', [DepartmentDesignationBulkEntryController::class, 'storeDepartments'])
-        ->name('organisation.catalog.bulk-entry.departments');
-    Route::post('organisation/catalog/bulk-entry/designations', [DepartmentDesignationBulkEntryController::class, 'storeDesignations'])
-        ->name('organisation.catalog.bulk-entry.designations');
     Route::resource('organisations', OrganisationController::class);
     Route::patch('organisations/{organisation}/status', [OrganisationController::class, 'updateStatus'])->name('organisations.update-status');
     Route::resource('office-locations', OfficeLocationController::class);
