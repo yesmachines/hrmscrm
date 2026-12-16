@@ -8,8 +8,37 @@ use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User as SalesCrmUser;
 use App\Services\BenefitEligibilityService;
 use Database\Seeders\BenefitTypeSeeder;
+use Database\Seeders\DependentBenefitRelationshipsSeeder;
 use Database\Seeders\ServiceAnniversaryGiftBenefitTypeSeeder;
 use Illuminate\Support\Str;
+
+test('the targeted relationship seeder preserves existing settings and ignores unrelated benefits', function () {
+    $organisation = Organisation::query()->create([
+        'org_name' => 'Dependent Benefit Organisation',
+        'short_name' => 'DEP',
+        'status' => 1,
+    ]);
+    $affected = BenefitType::factory()->create([
+        'organisation_id' => $organisation->id,
+        'code' => 'ALL-AIR-TICKET-DEPENDENTS-'.$organisation->id,
+        'applies_to' => 'dependent',
+        'allowed_relationships' => ['child', 'SON', 'guardian'],
+        'claim_count' => 2,
+    ]);
+    $unrelated = BenefitType::factory()->create([
+        'organisation_id' => $organisation->id,
+        'applies_to' => 'dependent',
+        'allowed_relationships' => ['child'],
+    ]);
+
+    $this->seed(DependentBenefitRelationshipsSeeder::class);
+    $this->seed(DependentBenefitRelationshipsSeeder::class);
+
+    $affected->refresh();
+    expect($affected->allowed_relationships)->toBe(['child', 'SON', 'guardian', 'daughter', 'children', 'family'])
+        ->and($affected->claim_count)->toBe(2)
+        ->and($unrelated->fresh()->allowed_relationships)->toBe(['child']);
+});
 
 test('seeds universally eligible benefits for every organisation without overwriting HR changes', function () {
     $organisations = collect(['First Benefit Organisation', 'Second Benefit Organisation'])
@@ -38,7 +67,7 @@ test('seeds universally eligible benefits for every organisation without overwri
 
             if ($benefitType->applies_to === 'dependent') {
                 expect($benefitType->minimum_service_year)->toBe(1)
-                    ->and($benefitType->allowed_relationships)->toBe(['child', 'wife', 'father', 'mother']);
+                    ->and($benefitType->allowed_relationships)->toBe(['child', 'wife', 'father', 'mother', 'son', 'daughter', 'children', 'family']);
             } else {
                 expect($benefitType->minimum_service_year)->toBe(0)
                     ->and($benefitType->allowed_relationships)->toBe([]);

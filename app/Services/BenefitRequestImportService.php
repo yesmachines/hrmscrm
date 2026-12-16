@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\BenefitRequest;
 use App\Models\BenefitType;
+use App\Models\Organisation;
 use App\Models\SalesCrm\Employee;
 use App\Support\BenefitRequestStatus;
 use App\Support\Xlsx;
@@ -186,6 +187,7 @@ class BenefitRequestImportService
             $benefitNameColumn,
             $importerId,
             $organisationId,
+            $birthdayVoucher,
         ): int {
             $benefitTypesByCode = $this->benefitTypesByCode($benefitCodes, $organisationId);
             $benefitTypesByName = $this->benefitTypesByName($benefitNames, $organisationId);
@@ -200,6 +202,7 @@ class BenefitRequestImportService
                     $benefitTypesByCode,
                     $benefitTypesByName,
                     $benefitNameColumn,
+                    $birthdayVoucher,
                     $errors,
                 );
 
@@ -222,6 +225,7 @@ class BenefitRequestImportService
             }
 
             $reservedRequestNumbers = [];
+            $requestNumberPrefix = $this->requestNumberPrefix($organisationId);
 
             foreach ($parsedRows as $row) {
                 if ($row['request_no'] !== null) {
@@ -230,7 +234,7 @@ class BenefitRequestImportService
             }
 
             foreach ($parsedRows as $row) {
-                $requestNo = $row['request_no'] ?? $this->generateRequestNumber($reservedRequestNumbers);
+                $requestNo = $row['request_no'] ?? $this->generateRequestNumber($reservedRequestNumbers, $requestNumberPrefix);
 
                 $benefitRequest = BenefitRequest::query()->create([
                     'benefit_type_id' => $row['benefit_type_id'],
@@ -655,6 +659,7 @@ class BenefitRequestImportService
         array $benefitTypesByCode,
         array $benefitTypesByName,
         string $benefitNameColumn,
+        bool $birthdayVoucher,
         array &$errors,
     ): ?array {
         $rowErrors = [];
@@ -740,6 +745,12 @@ class BenefitRequestImportService
 
         $amountInput = trim($row['amount'] ?? '');
         $currencyInput = trim($row['currency'] ?? '');
+        $isUnknownVoucherAmount = $birthdayVoucher && strcasecmp($amountInput, 'NA') === 0;
+        if ($isUnknownVoucherAmount) {
+            $amountInput = '';
+            $currencyInput = '';
+        }
+
         if ($isLegacySelfPayment && $amountInput !== '' && $currencyInput === '') {
             $currencyInput = 'AED';
         }
@@ -773,6 +784,7 @@ class BenefitRequestImportService
 
         if (
             in_array($status, [BenefitRequestStatus::Approved->value, BenefitRequestStatus::Paid->value], true)
+            && ! $isUnknownVoucherAmount
             && $amountInput === ''
             && $currencyInput === ''
         ) {
@@ -1051,13 +1063,25 @@ class BenefitRequestImportService
         return $errors;
     }
 
+    private function requestNumberPrefix(?int $organisationId): string
+    {
+        if ($organisationId === null) {
+            return 'BEN-'.today()->format('Y').'-';
+        }
+
+        $shortName = (string) Organisation::query()->whereKey($organisationId)->value('short_name');
+        $shortCode = trim((string) preg_replace('/[^A-Z0-9]+/', '-', Str::upper($shortName)), '-');
+
+        return ($shortCode === '' ? 'ORG'.$organisationId : $shortCode).'-BEN-';
+    }
+
     /**
      * @param  array<string, bool>  $reservedRequestNumbers
      */
-    private function generateRequestNumber(array &$reservedRequestNumbers): string
+    private function generateRequestNumber(array &$reservedRequestNumbers, string $prefix): string
     {
         for ($attempt = 0; $attempt < 5; $attempt++) {
-            $requestNumber = 'BEN-'.today()->format('Y').'-'.Str::upper(Str::random(12));
+            $requestNumber = $prefix.Str::upper(Str::random(12));
             $normalizedRequestNumber = $this->normalizeRequestNumber($requestNumber);
 
             if (

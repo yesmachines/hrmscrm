@@ -102,12 +102,12 @@ test('HR can upload the Excel template', function () {
         ->and($importedRequest->is_imported)->toBeTrue();
 });
 
-test('HR can import birthday vouchers from card numbers and voucher dates', function () {
+test('HR can import birthday vouchers from card numbers and voucher dates', function (string $voucherAmount, ?string $amount, ?string $currency) {
     $this->benefitType->update(['name' => 'Birthday Voucher']);
     $voucherDate = today()->startOfYear();
     $workbook = Xlsx::write('Birthday Vouchers', [
         ["ID\nCARD NO", 'NAME', 'DOB', "MONTH BIRTHDAY\nVOUCHER RECEIVED", 'ORGINAL HIRE DATE', 'BIRTHDAY BENEFIT'],
-        [$this->employee->emp_num, 'Ignored Name', 'Ignored DOB', $voucherDate->format('d-M'), 'Ignored Hire Date', '200 AED'],
+        [$this->employee->emp_num, 'Ignored Name', 'Ignored DOB', $voucherDate->format('d-M'), 'Ignored Hire Date', $voucherAmount],
     ]);
     $payload = ['organisation_id' => $this->organisation->id, 'birthday_voucher' => '1'];
 
@@ -123,8 +123,8 @@ test('HR can import birthday vouchers from card numbers and voucher dates', func
         ->and($benefit->request_date->toDateString())->toBe($voucherDate->toDateString())
         ->and($benefit->paidAt()->toDateString())->toBe($voucherDate->toDateString())
         ->and($benefit->status)->toBe('paid')
-        ->and($benefit->amount)->toBe('200.00')
-        ->and($benefit->currency)->toBe('AED');
+        ->and($benefit->amount)->toBe($amount)
+        ->and($benefit->currency)->toBe($currency);
 
     $this->post(route('benefit-requests.import.store'), [
         ...$payload,
@@ -132,7 +132,10 @@ test('HR can import birthday vouchers from card numbers and voucher dates', func
     ])->assertSessionHasErrors('file');
 
     expect(BenefitRequest::query()->count())->toBe(1);
-});
+})->with([
+    'amount and currency' => ['200 AED', '200.00', 'AED'],
+    'unknown amount' => ['NA', null, null],
+]);
 
 test('HR can import paid SELF workbooks with paid dates, blank currency and no relationship header', function () {
     $this->benefitType->update(['name' => 'Self Airticket Allowance']);
@@ -284,7 +287,8 @@ test('HR can import the sample layout with employee numbers and pending-dues adj
         ->and($adjustedHistory->done_on->toDateString())->toBe(today()->toDateString());
 });
 
-test('HR can import history while preserving supplied request numbers and generating blank ones', function () {
+test('HR can import history while preserving supplied request numbers and generating blank ones', function (string $organisationCode) {
+    $this->organisation->update(['short_name' => strtolower($organisationCode)]);
     $secondBenefitType = BenefitType::factory()->create([
         'organisation_id' => $this->organisation->id,
         'code' => 'BEN-'.Str::upper(Str::random(6)),
@@ -329,13 +333,13 @@ test('HR can import history while preserving supplied request numbers and genera
         ->and($requests[0]->currency)->toBe('AED')
         ->and($requests[0]->is_imported)->toBeTrue()
         ->and($requests[0]->imported_by)->toBe($this->hr->id)
-        ->and($requests[1]->request_no)->toStartWith('BEN-'.today()->format('Y').'-')
+        ->and($requests[1]->request_no)->toMatch('/^'.$organisationCode.'-BEN-[A-Z0-9]{12}$/')
         ->and($requests[1]->status)->toBe('submitted')
         ->and($requests[1]->amount)->toBeNull()
         ->and($requests[1]->currency)->toBeNull()
         ->and(BenefitDocument::query()->count())->toBe(0)
         ->and(BenefitApprovalStatus::query()->count())->toBe(0);
-});
+})->with(['YM', 'YA']);
 
 test('duplicate claims within a file reject the entire upload and identify their rows', function () {
     $row = [
