@@ -714,7 +714,7 @@ test('existing employee row is blocked when a saved original hire date differs',
     expect($existing->fresh()->joining_date?->format('Y-m-d'))->toBe('2020-01-01');
 });
 
-test('existing employee row is blocked when a protected field differs from the live record', function () {
+test('existing employee import ignores a different name and keeps the live name unchanged', function () {
     $hr = createHrmsLoginUser('hr');
     $department = employeeImportDepartment();
     $organisation = employeeImportOrganisation();
@@ -727,6 +727,7 @@ test('existing employee row is blocked when a protected field differs from the l
         'division' => '',
         'joining_date' => '2020-01-01',
     ]);
+    $liveName = $existing->user->name;
 
     $file = UploadedFile::fake()->createWithContent('employees.csv', implode("\r\n", [
         'Employee Reference Number,Original Hire Date,Name,Department,Designation,Office Mobile Number',
@@ -741,12 +742,16 @@ test('existing employee row is blocked when a protected field differs from the l
     $token = employeeImportToken($response);
 
     $this->get(route('employees.import.create', ['preview' => $token]))
-        ->assertInertia(fn ($page) => $page->has('preview.valid', 0)
-            ->has('preview.errors', 1)
-            ->where('preview.errors.0.message', 'Name cannot be changed for an existing employee.'));
+        ->assertInertia(fn ($page) => $page->has('preview.valid', 1)
+            ->where('preview.valid.0.action', 'update')
+            ->has('preview.errors', 0));
+
+    $this->post(route('employees.import.confirm'), ['token' => $token])
+        ->assertSessionDoesntHaveErrors()->assertRedirect(route('employees.index'));
 
     expect($existing->fresh()->designation)->toBe('Engineer')
-        ->and(employeeImportLogFile()['errors'][0]['number'])->toBe($existing->emp_num);
+        ->and($existing->fresh()->user->name)->toBe($liveName)
+        ->and(employeeImportLogFile()['records'][0]['employee_name'])->toBe($liveName);
 });
 
 test('existing employee row is blocked when the office mobile number belongs to a different employee', function () {

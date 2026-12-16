@@ -472,7 +472,6 @@ class EmployeeProfileImportService
 
             if ($isUpdate && $matchedEmployee !== null) {
                 $protectedFields = [
-                    'name' => ['label' => 'Name', 'current' => $matchedEmployee->user?->name],
                     'phone' => ['label' => 'Office mobile number', 'current' => $matchedEmployee->phone, 'identifier' => true],
                     'email' => ['label' => 'Work email', 'current' => $matchedEmployee->user?->email, 'identifier' => true],
                     'joining_date' => ['label' => 'Original Hire Date', 'current' => $matchedEmployee->joining_date?->format('Y-m-d')],
