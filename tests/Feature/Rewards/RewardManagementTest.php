@@ -619,6 +619,39 @@ test('hr user can upload the rewards excel template and skip employees outside t
     ]);
 });
 
+test('finance can import a monthly rewards workbook without changing its layout', function () {
+    $organisation = Organisation::query()->create(['org_name' => 'Monthly Rewards', 'short_name' => 'MREW', 'status' => 1]);
+    $employee = Employee::query()->create([
+        'user_id' => createHrmsLoginUser('admin')->id,
+        'organisation_id' => $organisation->id,
+        'emp_num' => 'MONTH-'.uniqid(),
+        'designation' => 'Technician',
+        'division' => 'Operations',
+        'status' => 1,
+    ]);
+    $category = RewardCategory::factory()->create(['reward_name' => 'G.O.A.T', 'short_code' => 'GOAT']);
+    $workbook = Xlsx::write('Rewards', [
+        ['employee_identifier', 'NAME', 'category', 'amount', 'currency', 'award_date', 'status', 'description', 'comments'],
+        [$employee->emp_num, 'Ignored Name', 'GOAT REWARD', '650', 'AED', 'SEPT', 'PAID', '', ''],
+    ]);
+    $payload = ['organisation_id' => $organisation->id, 'file' => UploadedFile::fake()->createWithContent('monthly.xlsx', $workbook)];
+
+    $this->actingAs(createHrmsLoginUser('finance'))->post(route('rewards.bulk-import'), $payload)
+        ->assertSessionHasErrors('file');
+    expect(Reward::query()->count())->toBe(0);
+
+    $this->post(route('rewards.bulk-import'), [...$payload, 'award_year' => now()->year])
+        ->assertSessionHas('success');
+
+    $this->assertDatabaseHas('rewards', [
+        'submitted_by' => $employee->id,
+        'category_id' => $category->id,
+        'submitted_date' => now()->year.'-09-01',
+        'status' => 'paid',
+        'description' => 'Imported reward: GOAT REWARD',
+    ]);
+});
+
 test('excel rewards import rejects unsupported deductions without creating rewards', function () {
     $hrUser = createHrmsLoginUser('hr');
     $this->actingAs($hrUser);

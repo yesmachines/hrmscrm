@@ -131,12 +131,15 @@ class RewardBulkImportService
         ]);
     }
 
-    public function importExcel(UploadedFile $file, Authenticatable $uploader, ?int $organisationId = null): array
+    public function importExcel(UploadedFile $file, Authenticatable $uploader, ?int $organisationId = null, ?int $awardYear = null): array
     {
         $rows = Xlsx::read((string) $file->getRealPath());
         $headers = ['EMP ID', 'NAME', 'MONTH', 'TYPE/CATEGORY', 'AMOUNT', 'PENDING DUES (IF ANY)', 'DEDUCTION TYPE', 'DEDUCTION AMOUNT', 'STATUS'];
-        if (! isset($rows[0]) || $rows[0]['cells'] !== $headers) {
-            throw new \InvalidArgumentException('The Excel file must contain the columns from the downloaded rewards template.');
+        $actualHeaders = $rows[0]['cells'] ?? [];
+        $usesEmployeeId = $actualHeaders === $headers;
+        $monthlyHeaders = ['employee_identifier', 'name', 'category', 'amount', 'currency', 'award_date', 'status', 'description', 'comments'];
+        if (! $usesEmployeeId && array_map(fn (string $header): string => strtolower(trim($header)), $actualHeaders) !== $monthlyHeaders) {
+            throw new \InvalidArgumentException('Use the downloaded rewards template or the monthly employee_identifier workbook.');
         }
 
         $stream = tmpfile();
@@ -149,6 +152,19 @@ class RewardBulkImportService
             $excelRowNumbers = [];
             foreach (array_slice($rows, 1) as $row) {
                 $values = array_replace(array_fill(0, 9, ''), $row['cells']);
+                if (! $usesEmployeeId) {
+                    if (array_filter($values, fn (string $value): bool => trim($value) !== '') === []) {
+                        continue;
+                    }
+
+                    [$employee, , $category, $amount, $currency, $date, $status, $description, $comments] = $values;
+                    $description = trim($description) === '' ? 'Imported reward: '.trim($category) : $description;
+                    $date = $this->monthlyAwardDate($date, $awardYear);
+                    fputcsv($stream, [$employee, $category, $amount, $currency, $date, $status, $description, $comments]);
+                    $excelRowNumbers[count($excelRowNumbers) + 2] = $row['row_number'];
+
+                    continue;
+                }
                 if ($values[0] === '' && count(array_filter($values, fn ($value) => $value !== '')) === 1 && in_array($values[6], ['LRF', 'GIRAF RENT', 'EXTRA TELEPHONE CHARGE', 'LOAN AMOUNT'], true)) {
                     continue;
                 }
@@ -176,10 +192,29 @@ class RewardBulkImportService
             }
             fflush($stream);
 
-            return $this->importRows(stream_get_meta_data($stream)['uri'], $uploader, $organisationId, $excelRowNumbers);
+            return $this->importRows(stream_get_meta_data($stream)['uri'], $uploader, $organisationId, $excelRowNumbers, $usesEmployeeId);
         } finally {
             fclose($stream);
         }
+    }
+
+    private function monthlyAwardDate(string $value, ?int $awardYear): string
+    {
+        $months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+        $normalized = strtolower(trim($value));
+        $normalized = $normalized === 'sept' ? 'sep' : $normalized;
+
+        foreach ($months as $index => $month) {
+            if ($normalized === $month || $normalized === substr($month, 0, 3)) {
+                if ($awardYear === null) {
+                    throw new \InvalidArgumentException('Enter the award year for the monthly Rewards workbook.');
+                }
+
+                return sprintf('%04d-%02d-01', $awardYear, $index + 1);
+            }
+        }
+
+        return $value;
     }
 
     /**
@@ -201,7 +236,7 @@ class RewardBulkImportService
     }
 
     /** @param array<int, int> $excelRowNumbers */
-    private function importRows(string|false $filePath, Authenticatable $uploader, ?int $organisationId, array $excelRowNumbers = []): array
+    private function importRows(string|false $filePath, Authenticatable $uploader, ?int $organisationId, array $excelRowNumbers = [], bool $usesEmployeeId = false): array
     {
 
         if ($filePath === false || ! file_exists($filePath) || ! is_readable($filePath)) {
@@ -268,7 +303,7 @@ class RewardBulkImportService
                 }
 
                 $sourceRow = $excelRowNumbers[$rowNumber] ?? $rowNumber;
-                $validationResult = $this->validateAndResolveRow($rowData, $categories, $isFinanceOrAdmin, $sourceRow, $organisationId, $excelRowNumbers !== []);
+                $validationResult = $this->validateAndResolveRow($rowData, $categories, $isFinanceOrAdmin, $sourceRow, $organisationId, $usesEmployeeId, $excelRowNumbers !== [] && ! $usesEmployeeId);
 
                 if (! $validationResult['valid']) {
                     $failedCount++;
@@ -355,6 +390,7 @@ class RewardBulkImportService
         int $rowNumber,
         ?int $organisationId,
         bool $usesEmployeeId,
+        bool $usesMonthlyWorkbook,
     ): array {
         $identifier = $row['employee_identifier'] ?? '';
         if (empty($identifier)) {
@@ -400,6 +436,22 @@ class RewardBulkImportService
                 || strcasecmp(trim($cat->reward_name), $categoryInput) === 0
                 || strcasecmp(trim($cat->short_code ?? ''), $categoryInput) === 0;
         });
+
+        if ($matchedCategory === null && $usesMonthlyWorkbook) {
+            $aliasCode = match (strtoupper($categoryInput)) {
+                'GOAT REWARD' => 'GOAT',
+                'YA- SPECIAL JOB REWARD' => 'YA-SPECIAL-JOB',
+                'OVERSEAS ALLOWANCE' => 'OVERSEAS',
+                'MANAGER ACHIEVMENT REWARD' => 'MANAGER-ACHIEVEMENT',
+                'SALES ASSOCIATE PROJECTION ACHIEVMENT REWARD' => 'SALES-ASSOC-PROJECTION',
+                'CUSTOMS CLERANCE' => 'CUSTOMS-CLEARANCE',
+                default => null,
+            };
+
+            if ($aliasCode !== null) {
+                $matchedCategory = $categories->firstWhere('short_code', $aliasCode);
+            }
+        }
 
         if (! $matchedCategory) {
             return ['valid' => false, 'error' => "Row {$rowNumber}: Reward category '{$categoryInput}' does not match any existing category."];
