@@ -115,6 +115,8 @@ class BenefitTypeSeeder extends Seeder
 
             $this->removeUnusedPlaceholderBenefits($organisation);
         }
+
+        $this->call(ServiceAnniversaryGiftBenefitTypeSeeder::class);
     }
 
     private function removeUnusedPlaceholderBenefits(Organisation $organisation): void

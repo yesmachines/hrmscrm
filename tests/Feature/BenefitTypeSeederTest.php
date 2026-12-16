@@ -8,6 +8,7 @@ use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User as SalesCrmUser;
 use App\Services\BenefitEligibilityService;
 use Database\Seeders\BenefitTypeSeeder;
+use Database\Seeders\ServiceAnniversaryGiftBenefitTypeSeeder;
 use Illuminate\Support\Str;
 
 test('seeds universally eligible benefits for every organisation without overwriting HR changes', function () {
@@ -25,8 +26,8 @@ test('seeds universally eligible benefits for every organisation without overwri
             ->where('organisation_id', $organisation->id)
             ->get();
 
-        expect($benefitTypes)->toHaveCount(9)
-            ->and($benefitTypes->where('applies_to', 'employee'))->toHaveCount(3)
+        expect($benefitTypes)->toHaveCount(10)
+            ->and($benefitTypes->where('applies_to', 'employee'))->toHaveCount(4)
             ->and($benefitTypes->where('applies_to', 'dependent'))->toHaveCount(6);
 
         foreach ($benefitTypes as $benefitType) {
@@ -59,17 +60,17 @@ test('seeds universally eligible benefits for every organisation without overwri
             'marital_status' => $index === 0 ? 'single' : 'married',
         ]);
 
-        expect(app(BenefitEligibilityService::class)->eligibleTypesFor($employee))->toHaveCount(3);
+        expect(app(BenefitEligibilityService::class)->eligibleTypesFor($employee))->toHaveCount(4);
     }
 
-    expect(BenefitType::query()->distinct()->count('code'))->toBe(18);
+    expect(BenefitType::query()->distinct()->count('code'))->toBe(20);
 
     $benefitType = BenefitType::query()->firstOrFail();
     $benefitType->update(['name' => 'HR configured benefit']);
 
     $this->seed(BenefitTypeSeeder::class);
 
-    expect(BenefitType::query()->count())->toBe(18)
+    expect(BenefitType::query()->count())->toBe(20)
         ->and($benefitType->fresh()->name)->toBe('HR configured benefit');
 });
 
@@ -94,5 +95,30 @@ test('removes unused placeholder benefits and deactivates placeholders with exis
 
     expect(BenefitType::query()->find($unusedPlaceholder->id))->toBeNull()
         ->and($usedPlaceholder->fresh()->status)->toBe(0)
-        ->and(BenefitType::query()->where('organisation_id', $organisation->id)->count())->toBe(10);
+        ->and(BenefitType::query()->where('organisation_id', $organisation->id)->count())->toBe(11);
+});
+
+test('the targeted seeder adds only the service anniversary type to active organisations', function () {
+    $organisations = collect([1, 0, 1])->map(fn (int $status): Organisation => Organisation::query()->create([
+        'org_name' => 'Anniversary Organisation '.Str::random(6),
+        'short_name' => 'ANN-'.Str::upper(Str::random(5)),
+        'status' => $status,
+    ]));
+    [$active, $inactive, $alreadyConfigured] = $organisations->all();
+    $existing = BenefitType::factory()->create([
+        'organisation_id' => $alreadyConfigured->id,
+        'name' => 'SERVICE ANNIVERSARY GIFT',
+        'claim_count' => 2,
+    ]);
+
+    $this->seed(ServiceAnniversaryGiftBenefitTypeSeeder::class);
+    $this->seed(ServiceAnniversaryGiftBenefitTypeSeeder::class);
+
+    $added = BenefitType::query()->where('organisation_id', $active->id)->sole();
+    expect($added->name)->toBe('Service Anniversary Gift')
+        ->and($added->applies_to)->toBe('employee')
+        ->and($added->status)->toBe(1)
+        ->and(BenefitType::query()->where('organisation_id', $inactive->id)->count())->toBe(0)
+        ->and(BenefitType::query()->where('organisation_id', $alreadyConfigured->id)->sole()->id)->toBe($existing->id)
+        ->and($existing->fresh()->claim_count)->toBe(2);
 });
