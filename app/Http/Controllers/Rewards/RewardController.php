@@ -28,6 +28,7 @@ class RewardController extends Controller
      */
     public function index(Request $request): Response
     {
+        $validated = $request->validate(['per_page' => ['nullable', 'integer', 'in:10,25,50']]);
         $currentMonthStart = now()->startOfMonth();
         $currentMonthEnd = now()->endOfMonth();
 
@@ -55,7 +56,7 @@ class RewardController extends Controller
         $this->applyFilters($query, $request);
 
         $rewards = $query->orderByDesc('id')
-            ->paginate(15)
+            ->paginate((int) ($validated['per_page'] ?? 10))
             ->withQueryString()
             ->through(fn (Reward $reward): array => array_replace(
                 $reward->toArray(),
@@ -82,7 +83,7 @@ class RewardController extends Controller
             'rewards' => $rewards,
             'categories' => $categories,
             'employees' => $employees,
-            'filters' => $request->only(['status', 'category_id', 'date_filter', 'search']),
+            'filters' => $request->only(['status', 'category_id', 'date_filter', 'search', 'date_from', 'date_to']),
             'isHrOrFinance' => $isHrOrFinance,
         ]);
     }
@@ -116,6 +117,15 @@ class RewardController extends Controller
      */
     private function applyFilters(Builder $query, Request $request): void
     {
+        $dateRange = $request->validate([
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('date_from'), ['after_or_equal:date_from'])],
+        ]);
+
+        $query
+            ->when(isset($dateRange['date_from']), fn (Builder $query) => $query->where('submitted_date', '>=', $dateRange['date_from']))
+            ->when(isset($dateRange['date_to']), fn (Builder $query) => $query->where('submitted_date', '<', Carbon::parse($dateRange['date_to'])->addDay()->toDateString()));
+
         // Filter by Status Tab
         if ($request->filled('status') && $request->input('status') !== 'all') {
             $query->where('status', $request->input('status'));

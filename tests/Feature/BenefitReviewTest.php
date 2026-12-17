@@ -67,6 +67,42 @@ test('benefit types paginate at the selected size and keep their filters', funct
             ])));
 });
 
+test('benefit requests can be filtered by benefit type and an inclusive date range while paging', function () {
+    BenefitRequest::factory()->count(25)->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'request_date' => '2026-08-12',
+    ]);
+    BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'request_date' => '2026-08-13',
+    ]);
+    BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'request_date' => '2026-08-14',
+    ]);
+    $differentType = BenefitType::factory()->create(['organisation_id' => $this->organisation->id]);
+    BenefitRequest::factory()->create([
+        'benefit_type_id' => $differentType->id,
+        'request_date' => '2026-08-12',
+    ]);
+
+    $filters = [
+        'benefit_type_id' => $this->benefitType->id,
+        'date_from' => '2026-08-12',
+        'date_to' => '2026-08-13',
+        'per_page' => 25,
+    ];
+
+    $this->actingAs($this->hr)
+        ->get(route('benefit-requests.index', $filters))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('requests.data', 25)
+            ->where('requests.total', 26)
+            ->where('requests.per_page', 25)
+            ->where('requests.next_page_url', route('benefit-requests.index', [...$filters, 'page' => 2])));
+});
+
 test('HR benefit type form receives organisation choices', function () {
     $this->actingAs($this->hr)
         ->get(route('benefit-types.create'))

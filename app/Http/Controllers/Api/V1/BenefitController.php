@@ -87,14 +87,14 @@ class BenefitController extends Controller
     #[OA\Get(
         path: '/api/v1/benefits/requests',
         summary: 'List the authenticated employee’s benefit requests',
-        description: 'Each request includes approved_at and paid_at as ISO 8601 timestamps, or null when unavailable. The response includes total_count_{status} and total_amount_{status} for each status, including paid, across all filtered pages.',
+        description: 'Each request includes approved_at and paid_at as ISO 8601 timestamps, or null when unavailable. The response includes total_count_{status}, total_amount_{status}, and currency_{status} for each status across all pages matching the date filters. The status filter affects the request list and pagination only. Currency is null if there are no amounts or the amounts have mixed or missing currencies.',
         security: [['sanctum' => []]],
         tags: ['Benefits'],
         parameters: [
             new OA\Parameter(
                 name: 'status',
                 in: 'query',
-                description: 'Filter by request status.',
+                description: 'Filter the request list by status without changing the status totals.',
                 required: false,
                 schema: new OA\Schema(
                     type: 'string',
@@ -167,16 +167,17 @@ class BenefitController extends Controller
             ->orderByDesc('request_date')
             ->orderByDesc('id');
 
-        if (isset($validated['status'])) {
-            $query->where('status', $validated['status']);
-        }
-
         $query
             ->when(isset($validated['day']), fn (Builder $query) => $query->whereDay('request_date', (int) $validated['day']))
             ->when(isset($validated['month']), fn (Builder $query) => $query->whereMonth('request_date', (int) $validated['month']))
             ->when(isset($validated['year']), fn (Builder $query) => $query->whereYear('request_date', (int) $validated['year']));
 
         $statusTotals = $this->statusTotals(clone $query);
+
+        if (isset($validated['status'])) {
+            $query->where('status', $validated['status']);
+        }
+
         $requests = $query->paginate((int) ($validated['per_page'] ?? 15))
             ->through(function (BenefitRequest $benefitRequest): array {
                 $approvedAt = $benefitRequest->approvedAt()?->toISOString();
@@ -340,7 +341,7 @@ class BenefitController extends Controller
     }
 
     /**
-     * @return array<string, float|int>
+     * @return array<string, float|int|string|null>
      */
     private function statusTotals(Builder $query): array
     {
@@ -348,6 +349,8 @@ class BenefitController extends Controller
             ->reorder()
             ->setEagerLoads([])
             ->selectRaw('status, COUNT(*) AS status_count, COALESCE(SUM(amount), 0) AS status_amount')
+            ->selectRaw("MIN(CASE WHEN amount IS NOT NULL THEN COALESCE(currency, '') END) AS min_currency")
+            ->selectRaw("MAX(CASE WHEN amount IS NOT NULL THEN COALESCE(currency, '') END) AS max_currency")
             ->groupBy('status')
             ->get()
             ->keyBy('status');
@@ -356,8 +359,10 @@ class BenefitController extends Controller
 
         foreach (BenefitRequestStatus::ALL_STATUSES as $status) {
             $statusTotals = $totalsByStatus->get($status);
+            $currency = $statusTotals?->min_currency;
             $totals["total_amount_{$status}"] = round((float) ($statusTotals?->status_amount ?? 0), 2);
             $totals["total_count_{$status}"] = (int) ($statusTotals?->status_count ?? 0);
+            $totals["currency_{$status}"] = $currency !== '' && $currency === $statusTotals?->max_currency ? $currency : null;
         }
 
         return $totals;

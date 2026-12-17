@@ -1,9 +1,12 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { Eye, FileSpreadsheet, Gift, RefreshCw, Upload, UploadCloud, UserPlus } from 'lucide-react';
 import { useState } from 'react';
+import DateRangeFilters from '@/components/date-range-filters';
+import type { DateRange } from '@/components/date-range-filters';
 import DeleteConfirmDialog from '@/components/delete-confirm-dialog';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
+import Pagination from '@/components/pagination';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -18,7 +21,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { dashboard } from '@/routes';
-import { destroy } from '@/routes/benefit-requests';
+import { destroy, index } from '@/routes/benefit-requests';
 
 type BenefitRequestRow = {
     id: number;
@@ -34,12 +37,14 @@ type BenefitRequestRow = {
 
 type PaginatedRequests = {
     data: BenefitRequestRow[];
+    per_page: number;
     links: { url: string | null; label: string; active: boolean }[];
 };
 
-type Filters = {
-    status: string;
-    search: string;
+type Filters = DateRange & {
+    status?: string;
+    search?: string;
+    benefit_type_id?: string;
 };
 
 const statusClass: Record<string, string> = {
@@ -54,13 +59,20 @@ export default function BenefitRequestsIndex({
     requests,
     filters,
     organisations,
+    benefitTypes,
 }: {
     requests: PaginatedRequests;
     filters: Filters;
     organisations: { id: number; org_name: string }[];
+    benefitTypes: { id: number; name: string; code: string }[];
 }) {
-    const [search, setSearch] = useState(filters.search);
-    const [status, setStatus] = useState(filters.status);
+    const [search, setSearch] = useState(filters.search ?? '');
+    const [status, setStatus] = useState(filters.status ?? '');
+    const [benefitTypeId, setBenefitTypeId] = useState(filters.benefit_type_id ?? '');
+    const [dateRange, setDateRange] = useState<DateRange>({
+        date_from: filters.date_from,
+        date_to: filters.date_to,
+    });
     const [importDialogOpen, setImportDialogOpen] = useState(false);
     const importForm = useForm<{ organisation_id: string; benefit_type_in_description: boolean; birthday_voucher: boolean; file: File | null }>({
         organisation_id: '',
@@ -87,8 +99,8 @@ export default function BenefitRequestsIndex({
     const applyFilters = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         router.get(
-            '/benefit-requests',
-            { search, status },
+            index.url(),
+            { search, status, benefit_type_id: benefitTypeId, ...dateRange, per_page: requests.per_page },
             { preserveState: true, replace: true },
         );
     };
@@ -146,8 +158,34 @@ export default function BenefitRequestsIndex({
                         <option value="paid">Paid</option>
                         <option value="cancelled">Cancelled</option>
                     </select>
+                    <select
+                        aria-label="Benefit type"
+                        value={benefitTypeId}
+                        onChange={(event) => setBenefitTypeId(event.target.value)}
+                        className="h-9 max-w-full rounded-md border border-input bg-background px-3 text-sm"
+                    >
+                        <option value="">All benefit types</option>
+                        {benefitTypes.map(({ id, name, code }) => (
+                            <option key={id} value={id}>{name} ({code})</option>
+                        ))}
+                    </select>
+                    <DateRangeFilters value={dateRange} onChange={setDateRange} />
                     <Button type="submit" variant="secondary" size="sm">
                         Filter
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                            setSearch('');
+                            setStatus('');
+                            setBenefitTypeId('');
+                            setDateRange({});
+                            router.get(index.url(), { per_page: requests.per_page }, { preserveScroll: true });
+                        }}
+                    >
+                        Reset Filters
                     </Button>
                 </form>
 
@@ -248,30 +286,13 @@ export default function BenefitRequestsIndex({
                     </div>
                 </div>
 
-                {requests.links.length > 3 && (
-                    <div className="flex flex-wrap gap-2">
-                        {requests.links.map((link, index) =>
-                            link.url ? (
-                                <Link
-                                    key={index}
-                                    href={link.url}
-                                    className={`rounded-md border px-3 py-1.5 text-sm ${
-                                        link.active
-                                            ? 'border-primary bg-primary text-primary-foreground'
-                                            : 'border-border bg-white text-foreground hover:bg-muted'
-                                    }`}
-                                    dangerouslySetInnerHTML={{ __html: link.label }}
-                                />
-                            ) : (
-                                <span
-                                    key={index}
-                                    className="rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground opacity-50"
-                                    dangerouslySetInnerHTML={{ __html: link.label }}
-                                />
-                            ),
-                        )}
-                    </div>
-                )}
+                <Pagination
+                    links={requests.links}
+                    perPage={requests.per_page}
+                    onPerPageChange={(per_page) =>
+                        router.get(index.url(), { ...filters, per_page }, { preserveScroll: true })
+                    }
+                />
             </div>
 
             <Dialog

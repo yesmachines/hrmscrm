@@ -26,9 +26,12 @@ import {
     XCircle,
 } from 'lucide-react';
 import { useState } from 'react';
+import DateRangeFilters from '@/components/date-range-filters';
+import type { DateRange } from '@/components/date-range-filters';
 import EmployeeCombobox from '@/components/employee-combobox';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
+import Pagination from '@/components/pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -60,6 +63,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { formatDate } from '@/lib/date-format';
 import { dashboard } from '@/routes';
+import { exportMethod, index } from '@/routes/rewards';
 
 interface RewardCategoryItem {
     id: number;
@@ -112,6 +116,7 @@ interface RewardItem {
 }
 
 interface PaginatedRewards {
+    per_page: number;
     data: RewardItem[];
     current_page: number;
     last_page: number;
@@ -135,7 +140,7 @@ interface Props {
     employees: EmployeeItem[];
     organisations: { id: number; org_name: string }[];
     importResult: { importedCount: number; errors: string[] } | null;
-    filters: {
+    filters: DateRange & {
         status?: string;
         category_id?: string;
         date_filter?: string;
@@ -158,6 +163,10 @@ export default function RewardsIndex({
     const [statusFilter, setStatusFilter] = useState(filters.status || 'all');
     const [categoryFilter, setCategoryFilter] = useState(filters.category_id || 'all');
     const [dateFilter, setDateFilter] = useState(filters.date_filter || 'all');
+    const [dateRange, setDateRange] = useState<DateRange>({
+        date_from: filters.date_from,
+        date_to: filters.date_to,
+    });
 
     // Dialog state for Add / Nominate Reward Claim
     const [applyDialogOpen, setApplyDialogOpen] = useState(false);
@@ -180,19 +189,17 @@ export default function RewardsIndex({
     const [actionComment, setActionComment] = useState('');
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
-    const applyFilters = (newFilters: {
-        status?: string;
-        category_id?: string;
-        date_filter?: string;
-        search?: string;
-    }) => {
+    const applyFilters = (newFilters: Props['filters']) => {
         router.get(
-            '/rewards',
+            index.url(),
             {
                 status: newFilters.status ?? statusFilter,
                 category_id: newFilters.category_id ?? categoryFilter,
                 date_filter: newFilters.date_filter ?? dateFilter,
                 search: newFilters.search ?? searchTerm,
+                date_from: newFilters.date_from ?? filters.date_from,
+                date_to: newFilters.date_to ?? filters.date_to,
+                per_page: rewards.per_page,
             },
             {
                 preserveState: true,
@@ -412,12 +419,7 @@ return;
                                     </DropdownMenuLabel>
                                     <DropdownMenuItem asChild>
                                         <a
-                                            href={`/rewards/export?${new URLSearchParams({
-                                                status: statusFilter,
-                                                category_id: categoryFilter,
-                                                date_filter: dateFilter,
-                                                search: searchTerm,
-                                            }).toString()}`}
+                                            href={exportMethod.url({ query: filters })}
                                             className="gap-2 cursor-pointer flex items-center"
                                         >
                                             <FileSpreadsheet className="size-4 text-emerald-600" />
@@ -625,10 +627,12 @@ return;
                                     type="button"
                                     onClick={() => {
                                         setDateFilter(dTab.key);
-                                        applyFilters({ date_filter: dTab.key });
+                                        setDateRange({});
+                                        applyFilters({ date_filter: dTab.key, date_from: '', date_to: '' });
                                     }}
                                     className={`rounded-md px-2.5 py-1 text-xs transition-colors ${
-                                        dateFilter === dTab.key
+                                        dateFilter === dTab.key &&
+                                        (dTab.key !== 'all' || !(filters.date_from || filters.date_to))
                                             ? 'bg-muted font-semibold text-foreground'
                                             : 'text-muted-foreground hover:text-foreground'
                                     }`}
@@ -638,6 +642,22 @@ return;
                             ))}
                         </div>
                     </div>
+
+                    <form
+                        className="flex flex-wrap items-center gap-2"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            setDateFilter('all');
+                            applyFilters({
+                                date_filter: 'all',
+                                date_from: dateRange.date_from ?? '',
+                                date_to: dateRange.date_to ?? '',
+                            });
+                        }}
+                    >
+                        <DateRangeFilters value={dateRange} onChange={setDateRange} />
+                        <Button type="submit" variant="outline" size="sm">Filter by date</Button>
+                    </form>
 
                     {/* Secondary Filters: Search & Category */}
                     <div className="flex flex-col sm:flex-row items-center gap-3">
@@ -686,7 +706,7 @@ return;
                             </Select>
                         </div>
 
-                        {(statusFilter !== 'all' || categoryFilter !== 'all' || dateFilter !== 'all' || searchTerm) && (
+                        {(statusFilter !== 'all' || categoryFilter !== 'all' || dateFilter !== 'all' || searchTerm || filters.date_from || filters.date_to) && (
                             <Button
                                 variant="ghost"
                                 size="sm"
@@ -695,7 +715,7 @@ return;
                                     setCategoryFilter('all');
                                     setDateFilter('all');
                                     setSearchTerm('');
-                                    router.get('/rewards');
+                                    router.get(index.url(), { per_page: rewards.per_page });
                                 }}
                                 className="text-xs text-muted-foreground hover:text-foreground"
                             >
@@ -852,35 +872,18 @@ return;
                     </div>
 
                     {/* Pagination */}
-                    {rewards.links && rewards.links.length > 3 && (
-                        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 px-5 py-3 bg-muted/20">
-                            <span className="text-xs text-muted-foreground">
-                                Showing page {rewards.current_page} of {rewards.last_page} ({rewards.total} total claims)
-                            </span>
-                            <div className="flex flex-wrap gap-1.5">
-                                {rewards.links.map((link, i) =>
-                                    link.url ? (
-                                        <Link
-                                            key={i}
-                                            href={link.url}
-                                            className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-                                                link.active
-                                                    ? 'border-primary bg-primary text-primary-foreground'
-                                                    : 'border-border bg-card text-foreground hover:bg-muted'
-                                            }`}
-                                            dangerouslySetInnerHTML={{ __html: link.label }}
-                                        />
-                                    ) : (
-                                        <span
-                                            key={i}
-                                            className="rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground opacity-50"
-                                            dangerouslySetInnerHTML={{ __html: link.label }}
-                                        />
-                                    )
-                                )}
-                            </div>
-                        </div>
-                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 px-5 py-3 bg-muted/20">
+                        <span className="text-xs text-muted-foreground">
+                            Showing page {rewards.current_page} of {rewards.last_page} ({rewards.total} total claims)
+                        </span>
+                        <Pagination
+                            links={rewards.links}
+                            perPage={rewards.per_page}
+                            onPerPageChange={(per_page) =>
+                                router.get(index.url(), { ...filters, per_page }, { preserveScroll: true })
+                            }
+                        />
+                    </div>
                 </div>
             </div>
 

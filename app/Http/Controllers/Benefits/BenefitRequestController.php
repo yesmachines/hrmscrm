@@ -157,6 +157,10 @@ class BenefitRequestController extends Controller
                 Rule::in(BenefitRequestStatus::REQUEST_STATUSES),
             ],
             'search' => ['nullable', 'string', 'max:100'],
+            'benefit_type_id' => ['nullable', 'integer', 'min:1'],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('date_from'), ['after_or_equal:date_from'])],
+            'per_page' => ['nullable', 'integer', 'in:10,25,50'],
         ]);
 
         $requests = BenefitRequest::query()
@@ -169,6 +173,9 @@ class BenefitRequestController extends Controller
                 isset($filters['status']),
                 fn ($query) => $query->where('status', $filters['status']),
             )
+            ->when(isset($filters['benefit_type_id']), fn (Builder $query) => $query->where('benefit_type_id', (int) $filters['benefit_type_id']))
+            ->when(isset($filters['date_from']), fn (Builder $query) => $query->where('request_date', '>=', $filters['date_from']))
+            ->when(isset($filters['date_to']), fn (Builder $query) => $query->where('request_date', '<=', $filters['date_to']))
             ->when(
                 filled($filters['search'] ?? null),
                 function ($query) use ($filters): void {
@@ -193,7 +200,7 @@ class BenefitRequestController extends Controller
             )
             ->orderByDesc('request_date')
             ->orderByDesc('id')
-            ->paginate(15)
+            ->paginate((int) ($filters['per_page'] ?? 10))
             ->withQueryString()
             ->through(function (BenefitRequest $benefitRequest): array {
                 $employee = $this->employeeDetails($benefitRequest);
@@ -220,10 +227,8 @@ class BenefitRequestController extends Controller
         return Inertia::render('benefits/requests/index', [
             'organisations' => Organisation::query()->where('status', 1)->orderBy('org_name')->get(['id', 'org_name']),
             'requests' => $requests,
-            'filters' => [
-                'status' => $filters['status'] ?? '',
-                'search' => $filters['search'] ?? '',
-            ],
+            'benefitTypes' => BenefitType::query()->orderBy('name')->get(['id', 'name', 'code']),
+            'filters' => $filters,
         ]);
     }
 

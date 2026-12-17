@@ -429,6 +429,7 @@ test('employee benefit request list includes per-status amount and count totals'
         'status' => 'submitted',
         'amount' => 100,
         'currency' => 'AED',
+        'request_date' => '2026-07-12',
     ]);
     BenefitRequest::factory()->create([
         'benefit_type_id' => $this->benefitType->id,
@@ -436,6 +437,7 @@ test('employee benefit request list includes per-status amount and count totals'
         'status' => 'paid',
         'amount' => 40,
         'currency' => 'AED',
+        'request_date' => '2026-08-12',
     ]);
 
     $this->withToken($this->token)
@@ -446,8 +448,51 @@ test('employee benefit request list includes per-status amount and count totals'
         ->assertJsonPath('data.total_count_submitted', 1)
         ->assertJsonPath('data.total_amount_paid', 40)
         ->assertJsonPath('data.total_count_paid', 1)
+        ->assertJsonPath('data.currency_paid', 'AED')
         ->assertJsonMissingPath('data.total_count_completed')
-        ->assertJsonPath('data.total_count_rejected', 0);
+        ->assertJsonPath('data.total_count_rejected', 0)
+        ->assertJsonPath('data.currency_rejected', null);
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/benefits/requests?status=paid')
+        ->assertOk()
+        ->assertJsonPath('data.pagination.total', 1)
+        ->assertJsonPath('data.requests.0.status', 'paid')
+        ->assertJsonPath('data.total_count_submitted', 1)
+        ->assertJsonPath('data.total_amount_submitted', 100)
+        ->assertJsonPath('data.currency_submitted', 'AED');
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/benefits/requests?status=paid&month=7&year=2026')
+        ->assertOk()
+        ->assertJsonPath('data.pagination.total', 0)
+        ->assertJsonPath('data.total_count_submitted', 1)
+        ->assertJsonPath('data.total_count_paid', 0)
+        ->assertJsonPath('data.currency_paid', null);
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/benefits/requests?month=7&year=2025')
+        ->assertOk()
+        ->assertJsonPath('data.pagination.total', 0)
+        ->assertJsonPath('data.total_count_submitted', 0);
+});
+
+test('employee benefit request totals do not label mixed currencies as one currency', function () {
+    foreach (['AED', 'USD', null] as $currency) {
+        BenefitRequest::factory()->create([
+            'benefit_type_id' => $this->benefitType->id,
+            'employee_id' => $this->employee->id,
+            'status' => 'paid',
+            'amount' => 40,
+            'currency' => $currency,
+        ]);
+    }
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/benefits/requests')
+        ->assertOk()
+        ->assertJsonPath('data.total_count_paid', 3)
+        ->assertJsonPath('data.currency_paid', null);
 });
 
 test('employee benefit request list can filter by day month and year', function () {

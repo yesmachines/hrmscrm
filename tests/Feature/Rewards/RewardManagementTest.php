@@ -427,6 +427,31 @@ test('rewards list can be filtered by status, category, and date', function () {
     $responseDate->assertOk();
 });
 
+test('rewards can be filtered by an inclusive date range while paging', function () {
+    $category = RewardCategory::factory()->create();
+    Reward::factory()->count(25)->create([
+        'category_id' => $category->id,
+        'submitted_date' => '2026-08-12',
+    ]);
+    foreach (['2026-08-13 23:59:59', '2026-08-14', '2026-08-11'] as $date) {
+        Reward::factory()->create(['category_id' => $category->id, 'submitted_date' => $date]);
+    }
+
+    $filters = ['date_from' => '2026-08-12', 'date_to' => '2026-08-13', 'per_page' => 25];
+
+    $this->actingAs(createHrmsLoginUser('admin'))
+        ->get(route('rewards.index', $filters))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->has('rewards.data', 25)
+            ->where('rewards.total', 26)
+            ->where('rewards.per_page', 25)
+            ->where('rewards.next_page_url', route('rewards.index', [...$filters, 'page' => 2])));
+
+    $this->get(route('rewards.index', ['date_from' => '2026-08-13', 'date_to' => '2026-08-12']))
+        ->assertSessionHasErrors('date_to');
+});
+
 test('hr or finance user can add an existing approved reward for an employee via web', function () {
     $hrUser = createHrmsLoginUser('hr');
     $this->actingAs($hrUser);
