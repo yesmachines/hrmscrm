@@ -572,6 +572,38 @@ test('hr user can download bulk import csv and excel template via web', function
     expect($responseCsv->getContent())->toContain('employee_identifier,category,amount,currency,award_date,status,description,comments');
 });
 
+test('rewards search matches claim numbers and employee names across databases', function () {
+    $employeeUser = createHrmsLoginUser('admin', ['name' => 'Reward Search Employee']);
+    $employee = Employee::query()->create([
+        'user_id' => $employeeUser->id,
+        'emp_num' => 'EMP-'.uniqid(),
+        'designation' => 'Technician',
+        'division' => 'Service',
+        'status' => 1,
+    ]);
+    $reward = Reward::factory()->create([
+        'submitted_by' => $employee->id,
+        'claim_no' => 'REW-54544',
+    ]);
+    Reward::factory()->create(['claim_no' => 'REW-12345']);
+
+    $this->actingAs(createHrmsLoginUser('hr'));
+
+    foreach (['54544', 'Reward Search Employee'] as $search) {
+        $this->get(route('rewards.index', ['search' => $search]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('rewards.data', 1)
+                ->where('rewards.data.0.id', $reward->id));
+    }
+
+    $response = $this->get(route('rewards.export', ['search' => 'Reward Search Employee']))
+        ->assertOk();
+    $rows = readXlsxContents($response->getContent());
+    expect($rows)->toHaveCount(2)
+        ->and($rows[1]['cells'][1])->toBe($employeeUser->name);
+});
+
 test('hr user can export rewards as excel with payroll style columns', function () {
     $hrUser = createHrmsLoginUser('hr');
     $this->actingAs($hrUser);
