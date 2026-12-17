@@ -991,17 +991,11 @@ export default function EmployeeManagersIndex({
                                 }
                                 className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-ring"
                             >
-                                <option value={1}>
-                                    Priority 1 - Primary Manager (Direct Report)
-                                </option>
-                                <option value={2}>
-                                    Priority 2 - Secondary Manager (Functional / Co-report)
-                                </option>
-                                <option value={3}>
-                                    Priority 3 - Tertiary / Project Lead
-                                </option>
-                                <option value={4}>Priority 4</option>
-                                <option value={5}>Priority 5</option>
+                                <option value={1}>1</option>
+                                <option value={2}>2</option>
+                                <option value={3}>3</option>
+                                <option value={4}>4</option>
+                                <option value={5}>5</option>
                             </select>
                             {assignForm.errors.priority && (
                                 <p className="text-xs text-destructive">
@@ -1119,17 +1113,11 @@ export default function EmployeeManagersIndex({
                                 }
                                 className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-ring"
                             >
-                                <option value={1}>
-                                    Priority 1 - Primary Manager (Direct Report)
-                                </option>
-                                <option value={2}>
-                                    Priority 2 - Secondary Manager (Functional / Co-report)
-                                </option>
-                                <option value={3}>
-                                    Priority 3 - Tertiary / Project Lead
-                                </option>
-                                <option value={4}>Priority 4</option>
-                                <option value={5}>Priority 5</option>
+                                <option value={1}>1</option>
+                                <option value={2}>2</option>
+                                <option value={3}>3</option>
+                                <option value={4}>4</option>
+                                <option value={5}>5</option>
                             </select>
                             {editForm.errors.priority && (
                                 <p className="text-xs text-destructive">

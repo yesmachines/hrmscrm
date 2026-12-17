@@ -21,6 +21,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -367,6 +369,36 @@ class BenefitRequestController extends Controller
         ]);
 
         return to_route('benefit-requests.show', $benefit_request);
+    }
+
+    public function destroy(BenefitRequest $benefit_request): RedirectResponse
+    {
+        $paths = DB::transaction(function () use ($benefit_request): array {
+            $lockedRequest = BenefitRequest::query()->lockForUpdate()->findOrFail($benefit_request->id);
+            $paths = $lockedRequest->documents()->pluck('document_file')->all();
+            abort_unless($lockedRequest->delete(), 409, __('Could not delete the benefit request.'));
+
+            return $paths;
+        });
+
+        if ($paths !== [] && ! Storage::disk('local')->delete($paths)) {
+            Log::warning('Failed to remove files for a deleted benefit request.', [
+                'benefit_request_id' => $benefit_request->id,
+                'paths' => $paths,
+            ]);
+
+            Inertia::flash('toast', [
+                'type' => 'error',
+                'message' => __('Benefit request deleted, but some attachments could not be removed.'),
+            ]);
+        } else {
+            Inertia::flash('toast', [
+                'type' => 'success',
+                'message' => __('Benefit request permanently deleted.'),
+            ]);
+        }
+
+        return to_route('benefit-requests.index');
     }
 
     public function downloadDocument(

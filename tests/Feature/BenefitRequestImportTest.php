@@ -416,6 +416,37 @@ test('a claim matching an existing request is rejected without creating other ro
     expect(BenefitRequest::query()->count())->toBe(1);
 });
 
+test('import can reuse the request number of a permanently deleted claim', function () {
+    $deletedRequest = BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $this->employee->id,
+        'request_date' => today()->toDateString(),
+        'request_no' => 'LEGACY-DELETED-001',
+    ]);
+    $deletedRequest->delete();
+
+    $xls = ($this->buildXls)([[
+        'employee_code' => $this->employee->employee_code,
+        'benefit_code' => $this->benefitType->code,
+        'request_date' => today()->toDateString(),
+        'description' => 'Replacement imported claim.',
+        'status' => 'submitted',
+        'request_no' => $deletedRequest->request_no,
+    ]]);
+
+    $this->actingAs($this->hr)
+        ->from(route('benefit-requests.index'))
+        ->post(route('benefit-requests.import.store'), [
+            'organisation_id' => $this->organisation->id,
+            'file' => UploadedFile::fake()->createWithContent('benefits.xlsx', $xls),
+        ])
+        ->assertRedirect(route('benefit-requests.index'))
+        ->assertSessionHasNoErrors();
+
+    $this->assertModelMissing($deletedRequest);
+    expect(BenefitRequest::query()->sole()->request_no)->toBe($deletedRequest->request_no);
+});
+
 test('invalid rows reject the entire upload without partially importing valid rows', function () {
     $xls = ($this->buildXls)([
         [

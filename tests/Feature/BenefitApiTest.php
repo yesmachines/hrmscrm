@@ -173,6 +173,47 @@ test('employee cannot submit a duplicate benefit request on the same day', funct
     expect(BenefitRequest::query()->count())->toBe(1);
 });
 
+test('deleted benefit requests are hidden from employees and do not block another claim', function () {
+    $this->benefitType->update(['claim_count' => 1]);
+    $deletedRequest = BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $this->employee->id,
+        'request_date' => today()->toDateString(),
+        'relationship' => 'wife',
+        'status' => 'submitted',
+    ]);
+    $document = BenefitDocument::factory()->create([
+        'benefit_request_id' => $deletedRequest->id,
+        'document_file' => 'benefits/requests/deleted-passport.pdf',
+    ]);
+    Storage::disk('local')->put($document->document_file, 'passport');
+    $deletedRequest->delete();
+
+    $this->withToken($this->token)
+        ->getJson('/api/v1/benefits/requests')
+        ->assertOk()
+        ->assertJsonCount(0, 'data.requests');
+    $this->getJson("/api/v1/benefits/requests/{$deletedRequest->id}")->assertNotFound();
+    $this->getJson("/api/v1/benefits/requests/{$deletedRequest->id}/documents/{$document->id}")->assertNotFound();
+    $this->getJson('/api/v1/benefits')->assertJsonPath('data.0.id', $this->benefitType->id);
+
+    $this->post('/api/v1/benefits/requests', [
+        'benefit_type_id' => $this->benefitType->id,
+        'description' => 'Replacement claim.',
+        'relationship' => 'wife',
+        'documents' => [
+            [
+                'name' => 'approved claim form',
+                'file' => UploadedFile::fake()->createWithContent('claim-form.pdf', '%PDF-1.4 claim form'),
+            ],
+            [
+                'name' => 'passport',
+                'file' => UploadedFile::fake()->createWithContent('passport.pdf', '%PDF-1.4 passport'),
+            ],
+        ],
+    ], ['Accept' => 'application/json'])->assertCreated();
+});
+
 test('employee must satisfy previous claim document requirements before submitting again', function () {
     BenefitRequest::factory()->create([
         'benefit_type_id' => $this->benefitType->id,

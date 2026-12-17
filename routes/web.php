@@ -144,6 +144,8 @@ Route::middleware(['auth', EnsureHrmsLoginRole::class])->group(function () {
             ->name('benefit-requests.store');
         Route::get('benefit-requests/{benefit_request}', [BenefitRequestController::class, 'show'])
             ->name('benefit-requests.show');
+        Route::delete('benefit-requests/{benefit_request}', [BenefitRequestController::class, 'destroy'])
+            ->name('benefit-requests.destroy');
         Route::get(
             'benefit-requests/{benefit_request}/documents/{benefit_document}',
             [BenefitRequestController::class, 'downloadDocument'],
