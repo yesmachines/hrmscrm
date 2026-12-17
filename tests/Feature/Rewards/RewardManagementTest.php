@@ -24,6 +24,10 @@ test('reward category catalog can be seeded and obsolete categories pruned witho
         'short_code' => 'SEEK-MACHINE',
         'details' => 'Keep existing criteria.',
     ]);
+    $yaSpecialJob = RewardCategory::factory()->create([
+        'reward_name' => 'YA Special Job Reward',
+        'short_code' => 'YA-SPECIAL-JOB',
+    ]);
     $seeder = app(RewardCategorySeeder::class);
     $seeder->run();
     $seeder->run();
@@ -34,12 +38,13 @@ test('reward category catalog can be seeded and obsolete categories pruned witho
 
     $this->artisan('rewards:prune-categories', ['--apply' => true])->assertSuccessful();
 
-    expect(RewardCategory::query()->active()->count())->toBe(33)
+    expect(RewardCategory::query()->active()->count())->toBe(37)
         ->and(RewardCategory::withTrashed()->findOrFail($unusedCategory->id)->trashed())->toBeTrue()
         ->and($categoryWithClaim->fresh()->status)->toBe(0)
         ->and(Reward::withTrashed()->findOrFail($claim->id)->category_id)->toBe($categoryWithClaim->id)
         ->and($renamedCategory->fresh()->reward_name)->toBe('Seek Machine Customer Addition Reward')
-        ->and($renamedCategory->fresh()->details)->toBe('Keep existing criteria.');
+        ->and($renamedCategory->fresh()->details)->toBe('Keep existing criteria.')
+        ->and($yaSpecialJob->fresh()->reward_name)->toBe('YA- SPECIAL JOB REWARD');
 
     $this->assertDatabaseHas('reward_categories', [
         'reward_name' => 'Marketing Reward',
@@ -51,11 +56,18 @@ test('reward category catalog can be seeded and obsolete categories pruned witho
         'short_code' => 'NEW-CLIENT',
         'status' => 1,
     ]);
-    $this->assertDatabaseHas('reward_categories', [
-        'reward_name' => 'YA Special Job Reward',
-        'short_code' => 'YA-SPECIAL-JOB',
-        'status' => 1,
-    ]);
+    foreach ([
+        'FULFILLMENT' => 'Fulfillment Reward',
+        'SPECIAL-JOB' => 'Special Job Reward',
+        'DEMO-INSTALLATION' => 'Demo Reward Installation Reward',
+        'COIN' => 'Coin Reward',
+    ] as $shortCode => $rewardName) {
+        $this->assertDatabaseHas('reward_categories', [
+            'reward_name' => $rewardName,
+            'short_code' => $shortCode,
+            'status' => 1,
+        ]);
+    }
 });
 
 test('authenticated hr or admin users can view rewards page with summary metrics', function () {
