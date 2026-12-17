@@ -9,8 +9,8 @@ use App\Models\SalesCrm\Department;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User;
 use App\Support\EmployeeProfileRules;
+use App\Support\PasswordPolicy;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
 
 trait EmployeeValidationRules
 {
@@ -89,9 +89,7 @@ trait EmployeeValidationRules
             $phoneUnique->ignore($employee->id);
         }
 
-        $passwordRules = $isCreate
-            ? ['required', 'string', Password::defaults()]
-            : ['nullable', 'string', Password::defaults()];
+        $passwordRules = [$isCreate ? 'required' : 'nullable', 'string', PasswordPolicy::rule(8)];
 
         $roleExists = Rule::exists('salescrm.roles', 'name')
             ->where(fn ($query) => $query->where('id', '<>', 1));

@@ -340,7 +340,7 @@ export default function EmployeesShow({
                         value={
                             profile?.total_experience !== null &&
                             profile?.total_experience !== undefined
-                                ? `${profile.total_experience} years`
+                                ? `${profile.total_experience.toFixed(2)} years`
                                 : null
                         }
                     />

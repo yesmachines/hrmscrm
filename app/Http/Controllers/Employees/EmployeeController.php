@@ -36,13 +36,17 @@ class EmployeeController extends Controller
             'department_id' => ['nullable', 'integer', 'min:1'],
             'organisation_id' => ['nullable', 'integer', 'min:1'],
             'status' => ['nullable', 'in:0,1'],
+            'per_page' => ['nullable', 'integer', 'in:10,25,50'],
         ]), fn (mixed $value): bool => $value !== null && $value !== '');
+
+        $perPage = (int) ($filters['per_page'] ?? 10);
+        unset($filters['per_page']);
 
         $employees = $employeeService->list([
             ...$filters,
             'sort_by' => 'id',
             'sort_order' => 'desc',
-        ], 10);
+        ], $perPage);
         $employees->withQueryString();
 
         $employees->getCollection()->load('organisation:id,org_name');

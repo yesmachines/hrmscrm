@@ -332,6 +332,7 @@ export default function EmployeeProfileFormFields({
                             isEdit ? '••••••••' : 'Enter secure password'
                         }
                         required={!isEdit}
+                        minLength={8}
                         autoComplete="new-password"
                     />
                 </Field>
@@ -1061,7 +1062,7 @@ export default function EmployeeProfileFormFields({
                     <Input
                         id="total_experience"
                         type="number"
-                        step="0.1"
+                        step="0.01"
                         min="0"
                         max="80"
                         placeholder="e.g. 5.5"

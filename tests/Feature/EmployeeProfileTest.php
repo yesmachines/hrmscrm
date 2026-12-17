@@ -5,8 +5,10 @@ use App\Models\Organisation;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User as SalesCrmUser;
 use App\Support\SalesCrmRoles;
+use Illuminate\Contracts\Validation\UncompromisedVerifier;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
@@ -170,10 +172,12 @@ test('authenticated users can create an employee across salescrm and hrms', func
         'status' => 1,
     ];
 
-    $this->get(route('employees.index', $filters))
+    $this->get(route('employees.index', [...$filters, 'per_page' => 25]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('employees/index')
+            ->where('employees.per_page', 25)
+            ->where('employees.total', 1)
             ->has('employees.data', 1)
             ->where('employees.data.0.id', $employee->id)
             ->where('employees.data.0.emp_num', $employee->emp_num)
@@ -187,6 +191,7 @@ test('authenticated users can create an employee across salescrm and hrms', func
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->has('employees.data', 0)
+            ->where('employees.total', 0)
             ->where('filters.status', '0')
             ->where('filterOptions.designations', fn ($designations) => $designations->contains($employee->designation)));
 
@@ -546,27 +551,46 @@ test('authenticated users can update an employee', function () {
         'nationality' => 'Indian',
     ]);
 
-    $this->actingAs($admin)
-        ->put(route('employees.update', $employee), [
-            'name' => 'New Name',
-            'email' => 'old.employee@example.com',
-            'emp_num' => 'T-9002',
-            'designation' => 'Senior Analyst',
-            'department_id' => $this->departmentId,
-            'division' => 'sd',
-            'status' => 1,
-            'has_report' => 1,
-            'nationality' => 'Emirati',
-        ])
-        ->assertRedirect(route('employees.show', $employee));
+    $payload = [
+        'name' => 'New Name',
+        'email' => 'old.employee@example.com',
+        'emp_num' => 'T-9002',
+        'designation' => 'Senior Analyst',
+        'department_id' => $this->departmentId,
+        'division' => 'sd',
+        'status' => 1,
+        'has_report' => 1,
+        'nationality' => 'Emirati',
+        'total_experience' => '9.94',
+    ];
+
+    $this->mock(UncompromisedVerifier::class)->shouldReceive('verify')->once()->andReturnTrue();
+    $environment = app()->environment();
+    app()->instance('env', 'production');
+
+    try {
+        $this->actingAs($admin)
+            ->put(route('employees.update', $employee), [...$payload, 'password' => 'Abcd12!'])
+            ->assertSessionHasErrors('password');
+
+        $this->put(route('employees.update', $employee), [...$payload, 'password' => 'Abcde12!'])
+            ->assertSessionDoesntHaveErrors()
+            ->assertRedirect(route('employees.show', $employee));
+    } finally {
+        app()->instance('env', $environment);
+    }
 
     expect($employee->fresh()->designation)->toBe('Senior Analyst')
-        ->and($crmUser->fresh()->name)->toBe('New Name');
+        ->and($crmUser->fresh()->name)->toBe('New Name')
+        ->and(Hash::check('Abcde12!', $crmUser->fresh()->password))->toBeTrue();
 
     $this->assertDatabaseHas('employee_profiles', [
         'employee_id' => $employee->id,
         'nationality' => 'Emirati',
     ]);
+
+    expect(round(EmployeeProfile::query()->where('employee_id', $employee->id)->firstOrFail()->total_experience, 2))
+        ->toBe(9.94);
 });
 
 test('authenticated users soft delete the HRMS profile and hard delete the Sales CRM employee', function () {

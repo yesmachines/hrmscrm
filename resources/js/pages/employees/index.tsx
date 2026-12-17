@@ -14,6 +14,8 @@ import {
 } from '@/actions/App/Http/Controllers/Employees/EmployeeProfileImportController';
 import EmployeeCombobox from '@/components/employee-combobox';
 import Heading from '@/components/heading';
+import Pagination from '@/components/pagination';
+import type { PaginationLink } from '@/components/pagination';
 import RowActionsMenu from '@/components/row-actions-menu';
 import SearchInput from '@/components/search-input';
 import StatusToggle from '@/components/status-toggle';
@@ -46,7 +48,9 @@ type EmployeeRow = {
 
 type PaginatedEmployees = {
     data: EmployeeRow[];
-    links: { url: string | null; label: string; active: boolean }[];
+    links: PaginationLink[];
+    per_page: number;
+    total: number;
 };
 
 type FilterKey =
@@ -81,7 +85,10 @@ export default function EmployeesIndex({
     const { search: appliedSearch, ...dropdownFilters } = filters;
     const [search, setSearch] = useState(appliedSearch ?? '');
     const [selectedFilters, setSelectedFilters] = useState(dropdownFilters);
-    const requestedFilters = useRef(dropdownFilters);
+    const requestedFilters = useRef({
+        values: dropdownFilters,
+        perPage: employees.per_page,
+    });
     const { auth } = usePage<{ auth: { roles: string[] } }>().props;
     const canImportProfiles = auth.roles.some((role) =>
         ['hr', 'admin'].includes(role.toLowerCase()),
@@ -134,14 +141,22 @@ export default function EmployeesIndex({
         },
     ];
 
-    const applyFilters = (searchValue: string, values: DropdownFilters) => {
+    const applyFilters = (
+        searchValue: string,
+        values: DropdownFilters,
+        perPage = requestedFilters.current.perPage,
+    ) => {
         const activeFilters = Object.fromEntries(
             Object.entries(values).filter(([, value]) => value !== ''),
         );
-        requestedFilters.current = activeFilters;
+        requestedFilters.current = { values: activeFilters, perPage };
         router.get(
             EmployeeController.index.url(),
-            { ...activeFilters, ...(searchValue ? { search: searchValue } : {}) },
+            {
+                ...activeFilters,
+                ...(searchValue ? { search: searchValue } : {}),
+                per_page: perPage,
+            },
             {
                 only: ['employees', 'filters'],
                 preserveScroll: true,
@@ -166,7 +181,7 @@ export default function EmployeesIndex({
                             value={search}
                             onChange={setSearch}
                             onSearch={(value) =>
-                                applyFilters(value, requestedFilters.current)
+                                applyFilters(value, requestedFilters.current.values)
                             }
                             placeholder="Search employees..."
                         />
@@ -375,34 +390,21 @@ export default function EmployeesIndex({
                     </table>
                 </div>
 
-                {employees.links.length > 3 && (
-                    <div className="flex flex-wrap gap-2">
-                        {employees.links.map((link, index) =>
-                            link.url ? (
-                                <Link
-                                    key={index}
-                                    href={link.url}
-                                    className={`rounded-md border px-3 py-1.5 text-sm ${
-                                        link.active
-                                            ? 'border-primary bg-primary text-primary-foreground'
-                                            : 'border-border bg-white text-foreground hover:bg-muted'
-                                    }`}
-                                    dangerouslySetInnerHTML={{
-                                        __html: link.label,
-                                    }}
-                                />
-                            ) : (
-                                <span
-                                    key={index}
-                                    className="rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground opacity-50"
-                                    dangerouslySetInnerHTML={{
-                                        __html: link.label,
-                                    }}
-                                />
-                            ),
-                        )}
-                    </div>
-                )}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-sm text-muted-foreground">
+                        {Object.keys(filters).length > 0
+                            ? 'Matching employees'
+                            : 'Total employees'}
+                        : {employees.total.toLocaleString()}
+                    </p>
+                    <Pagination
+                        links={employees.links}
+                        perPage={employees.per_page}
+                        onPerPageChange={(perPage) =>
+                            applyFilters(search, requestedFilters.current.values, perPage)
+                        }
+                    />
+                </div>
             </div>
         </>
     );
