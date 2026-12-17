@@ -660,6 +660,122 @@ test('hr document edit history records the acting role', function () {
         ->toBe('Document details updated by HR');
 });
 
+test('hr document reminders list expired and upcoming documents with admin filters', function () {
+    $employeeUser = SalesCrmUser::query()->create([
+        'name' => 'Expiry Reminder Employee',
+        'email' => 'expiry.reminder.employee@example.com',
+        'password' => Hash::make('Password123!'),
+        'email_verified_at' => now(),
+    ]);
+    $employee = Employee::query()->create([
+        'user_id' => $employeeUser->id,
+        'emp_num' => 'EMP-REMINDER-001',
+        'designation' => 'Analyst',
+        'division' => 'Finance',
+        'status' => 1,
+        'has_report' => false,
+    ]);
+    $passportType = DocumentType::query()->where('document_code', 'passport')->firstOrFail();
+
+    foreach ([
+        ['Expired Passport', today()->subDays(2)->toDateString()],
+        ['Critical Passport', today()->addDays(5)->toDateString()],
+        ['Outside Reminder Window', today()->addDays(100)->toDateString()],
+    ] as [$title, $expiryDate]) {
+        EmployeeDocument::query()->create([
+            'employee_id' => $employee->id,
+            'document_type_id' => $passportType->id,
+            'document_title' => $title,
+            'document_number' => $title,
+            'expiry_date' => $expiryDate,
+            'status' => 'approved',
+        ]);
+    }
+
+    $hrUser = createHrmsLoginUser('hr', [
+        'name' => 'Document Reminder HR',
+        'email' => 'document.reminder.hr@example.com',
+    ]);
+    $hrToken = $hrUser->createToken('test')->plainTextToken;
+    $endpoint = '/api/v1/hr/document-reminders';
+
+    $this->getJson($endpoint)->assertUnauthorized();
+
+    Auth::forgetGuards();
+    $response = $this->withToken($hrToken)->getJson($endpoint.'?search=EMP-REMINDER-001');
+    $response->assertOk()
+        ->assertJsonCount(2, 'data.reminders');
+    expect(collect($response->json('data.reminders'))->pluck('urgency')->all())
+        ->toBe(['expired', 'critical']);
+    expect($response->json('data.reminders.0'))
+        ->toMatchArray([
+            'employee_name' => 'Expiry Reminder Employee',
+            'emp_num' => 'EMP-REMINDER-001',
+            'document_name' => $passportType->document_name,
+            'days_remaining' => -2,
+            'urgency' => 'expired',
+        ]);
+
+    Auth::forgetGuards();
+    $this->withToken($hrToken)
+        ->getJson($endpoint.'?filter=critical')
+        ->assertOk()
+        ->assertJsonCount(1, 'data.reminders')
+        ->assertJsonPath('data.reminders.0.urgency', 'critical');
+
+    Auth::forgetGuards();
+    $this->withToken($hrToken)
+        ->getJson($endpoint.'?filter=warning')
+        ->assertOk()
+        ->assertJsonCount(0, 'data.reminders');
+});
+
+test('admin document reminders use shared urgency filter while keeping the page query key', function () {
+    $employeeUser = SalesCrmUser::query()->create([
+        'name' => 'Admin Reminder Employee',
+        'email' => 'admin.reminder.employee@example.com',
+        'password' => Hash::make('Password123!'),
+        'email_verified_at' => now(),
+    ]);
+    $employee = Employee::query()->create([
+        'user_id' => $employeeUser->id,
+        'emp_num' => 'EMP-ADMIN-REMINDER-001',
+        'designation' => 'Analyst',
+        'division' => 'Finance',
+        'status' => 1,
+        'has_report' => false,
+    ]);
+    $passportType = DocumentType::query()->where('document_code', 'passport')->firstOrFail();
+    EmployeeDocument::query()->create([
+        'employee_id' => $employee->id,
+        'document_type_id' => $passportType->id,
+        'document_title' => 'Expired Admin Passport',
+        'expiry_date' => today()->subDays(2)->toDateString(),
+        'status' => 'approved',
+    ]);
+    EmployeeDocument::query()->create([
+        'employee_id' => $employee->id,
+        'document_type_id' => $passportType->id,
+        'document_title' => 'Upcoming Admin Passport',
+        'expiry_date' => today()->addDays(5)->toDateString(),
+        'status' => 'approved',
+    ]);
+
+    $admin = createHrmsLoginUser('admin', [
+        'name' => 'Document Reminder Admin',
+        'email' => 'document.reminder.admin@example.com',
+    ]);
+
+    $this->actingAs($admin)
+        ->get(route('document-reminders.index', ['urgency' => 'expired']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('document-reminders/index')
+            ->where('filters.urgency', 'expired')
+            ->where('reminders.total', 1)
+            ->where('reminders.data.0.urgency', 'expired'));
+});
+
 test('hr document list filters by employee and document type only on the hr endpoint', function () {
     $employeeUsers = collect([
         ['name' => 'First Filter Employee', 'email' => 'first.filter.employee@example.com'],

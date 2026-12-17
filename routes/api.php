@@ -246,6 +246,7 @@ Route::middleware(['auth:sanctum', 'role:hr,admin,finance'])->prefix('v1/hr')->g
     Route::get('documents', [DocumentController::class, 'hrIndex'])->name('api.v1.hr.documents.index');
     Route::post('documents', [DocumentController::class, 'hrStore'])->name('api.v1.hr.documents.store');
     Route::post('documents/{id}/status', [DocumentController::class, 'updateHrStatus'])->name('api.v1.hr.documents.status');
+    Route::get('document-reminders', [DocumentController::class, 'hrReminders'])->name('api.v1.hr.document-reminders.index');
     Route::get('documents/policies', [DocumentController::class, 'policies'])->name('api.v1.hr.documents.policies');
     Route::get('documents/letters', [HrLetterRequestController::class, 'index'])->name('api.v1.hr.documents.letters');
     Route::get('documents/letters/{id}', [HrLetterRequestController::class, 'show'])->name('api.v1.hr.documents.letter-details');

@@ -13,6 +13,7 @@ use App\Models\EmployeeDocumentFile;
 use App\Models\EmployeeDocumentHistory;
 use App\Models\EmployeeRequestDetail;
 use App\Models\SalesCrm\Employee;
+use App\Services\EmployeeDocumentReminderService;
 use App\Services\EmployeeDocumentService;
 use App\Support\GeneratedDocumentExpiry;
 use App\Support\SalesCrmRoles;
@@ -285,6 +286,67 @@ class DocumentController extends Controller
             $employeeDocumentService,
             (int) $request->user()->id,
             includeEmployeeDetails: true,
+        );
+    }
+
+    #[OA\Get(
+        path: '/api/v1/hr/document-reminders',
+        summary: 'List employee documents expiring within 90 days or already expired',
+        security: [['sanctum' => []]],
+        tags: ['Documents'],
+        parameters: [
+            new OA\Parameter(name: 'filter', in: 'query', description: 'Filter by expired, critical (within 30 days), or warning (31 to 90 days).', required: false, schema: new OA\Schema(type: 'string', enum: ['expired', 'critical', 'warning'])),
+            new OA\Parameter(name: 'search', in: 'query', description: 'Search employee name, email or number, document name, or document number.', required: false, schema: new OA\Schema(type: 'string')),
+            new OA\Parameter(name: 'per_page', in: 'query', description: 'Number of reminders per page (1–100, default 15).', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 100)),
+            new OA\Parameter(name: 'page', in: 'query', description: 'Pagination page number.', required: false, schema: new OA\Schema(type: 'integer', minimum: 1)),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Document reminders fetched successfully'),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+            new OA\Response(response: 403, description: 'Forbidden'),
+            new OA\Response(response: 422, description: 'Invalid query parameters'),
+        ]
+    )]
+    public function hrReminders(Request $request, EmployeeDocumentReminderService $reminderService): JsonResponse
+    {
+        $filters = $request->validate([
+            'filter' => ['nullable', 'in:expired,critical,warning'],
+            'search' => ['nullable', 'string', 'max:100'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+        $today = Carbon::today();
+
+        $reminders = $reminderService
+            ->remindersQuery($filters['filter'] ?? null, $filters['search'] ?? null)
+            ->with([
+                'documentType:id,document_name,category_id',
+                'employee:id,user_id,emp_num',
+                'employee.user:id,name,email',
+            ])
+            ->paginate((int) ($filters['per_page'] ?? 15))
+            ->through(function (EmployeeDocument $document) use ($reminderService, $today): array {
+                $daysRemaining = $reminderService->daysRemaining($document->expiry_date, $today);
+
+                return [
+                    'id' => $document->id,
+                    'employee_id' => $document->employee_id,
+                    'employee_name' => $document->employee?->user?->name ?? "Employee #{$document->employee_id}",
+                    'employee_email' => $document->employee?->user?->email,
+                    'emp_num' => $document->employee?->emp_num,
+                    'document_name' => $document->documentType?->document_name,
+                    'document_number' => $document->document_number,
+                    'expiry_date' => $document->expiry_date?->format('d M Y'),
+                    'expiry_date_raw' => $document->expiry_date?->format('Y-m-d'),
+                    'days_remaining' => $daysRemaining,
+                    'urgency' => $reminderService->urgencyFor($daysRemaining),
+                    'status' => $document->status,
+                ];
+            });
+
+        return $this->successPaginatedResponse(
+            $reminders,
+            'reminders',
+            'Document reminders fetched successfully.',
         );
     }
 
