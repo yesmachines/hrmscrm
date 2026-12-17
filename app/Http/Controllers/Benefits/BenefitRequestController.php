@@ -15,6 +15,7 @@ use App\Services\BenefitEligibilityService;
 use App\Services\BenefitRequestImportService;
 use App\Services\BenefitRequestService;
 use App\Support\BenefitRequestStatus;
+use App\Support\ClaimStatusTotals;
 use App\Support\Xlsx;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -158,21 +159,19 @@ class BenefitRequestController extends Controller
             ],
             'search' => ['nullable', 'string', 'max:100'],
             'benefit_type_id' => ['nullable', 'integer', 'min:1'],
+            'employee_id' => ['nullable', 'integer', 'min:1'],
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('date_from'), ['after_or_equal:date_from'])],
             'per_page' => ['nullable', 'integer', 'in:10,25,50'],
         ]);
 
-        $requests = BenefitRequest::query()
+        $query = BenefitRequest::query()
             ->with([
                 'benefitType:id,name,code',
                 'employee:id,user_id,emp_num,employee_code',
                 'employee.user:id,name',
             ])
-            ->when(
-                isset($filters['status']),
-                fn ($query) => $query->where('status', $filters['status']),
-            )
+            ->when(isset($filters['employee_id']), fn (Builder $query) => $query->where('employee_id', (int) $filters['employee_id']))
             ->when(isset($filters['benefit_type_id']), fn (Builder $query) => $query->where('benefit_type_id', (int) $filters['benefit_type_id']))
             ->when(isset($filters['date_from']), fn (Builder $query) => $query->where('request_date', '>=', $filters['date_from']))
             ->when(isset($filters['date_to']), fn (Builder $query) => $query->where('request_date', '<=', $filters['date_to']))
@@ -197,7 +196,11 @@ class BenefitRequestController extends Controller
                             ->orWhereIn('employee_id', $employeeIds);
                     });
                 },
-            )
+            );
+
+        $statusTotals = ClaimStatusTotals::forQuery($query);
+        $requests = $query
+            ->when(isset($filters['status']), fn (Builder $query) => $query->where('status', $filters['status']))
             ->orderByDesc('request_date')
             ->orderByDesc('id')
             ->paginate((int) ($filters['per_page'] ?? 10))
@@ -227,6 +230,17 @@ class BenefitRequestController extends Controller
         return Inertia::render('benefits/requests/index', [
             'organisations' => Organisation::query()->where('status', 1)->orderBy('org_name')->get(['id', 'org_name']),
             'requests' => $requests,
+            'statusTotals' => $statusTotals,
+            'employees' => Employee::query()
+                ->with('user:id,name')
+                ->orderBy('emp_num')
+                ->get(['id', 'user_id', 'emp_num'])
+                ->map(fn (Employee $employee): array => [
+                    'value' => (string) $employee->id,
+                    'label' => $employee->user?->name
+                        ? "{$employee->user->name} ({$employee->emp_num})"
+                        : ($employee->emp_num ?: "Employee #{$employee->id}"),
+                ]),
             'benefitTypes' => BenefitType::query()->orderBy('name')->get(['id', 'name', 'code']),
             'filters' => $filters,
         ]);

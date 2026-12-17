@@ -464,6 +464,48 @@ test('rewards can be filtered by an inclusive date range while paging', function
         ->assertSessionHasErrors('date_to');
 });
 
+test('reward totals filter by employee and keep currencies separate', function () {
+    $employeeUser = createHrmsLoginUser('admin');
+    $employee = Employee::query()->create([
+        'user_id' => $employeeUser->id,
+        'emp_num' => 'EMP-'.uniqid(),
+        'designation' => 'Technician',
+        'division' => 'Service',
+        'status' => 0,
+    ]);
+    $category = RewardCategory::factory()->create();
+    $paid = [
+        'category_id' => $category->id,
+        'submitted_by' => $employee->id,
+        'status' => 'paid',
+        'amount' => 20,
+        'currency' => 'AED',
+    ];
+    Reward::factory()->create($paid);
+    Reward::factory()->create(array_replace($paid, ['currency' => 'USD']));
+    Reward::factory()->create(array_replace($paid, ['status' => 'pending']));
+    Reward::factory()->create(array_replace($paid, ['submitted_by' => $employee->id + 1]));
+
+    $this->actingAs(createHrmsLoginUser('hr'));
+    $filters = ['employee_id' => $employee->id, 'status' => 'paid'];
+
+    $this->get(route('rewards.index', $filters))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('rewards.total', 2)
+            ->where('statusTotals.0.status', 'pending')
+            ->where('statusTotals.0.count', 1)
+            ->where('statusTotals.1.status', 'paid')
+            ->where('statusTotals.1.count', 2)
+            ->where('statusTotals.1.amounts', [
+                ['currency' => 'AED', 'amount' => '20.00'],
+                ['currency' => 'USD', 'amount' => '20.00'],
+            ]));
+
+    $response = $this->get(route('rewards.export', $filters))->assertOk();
+    expect(readXlsxContents($response->getContent()))->toHaveCount(3);
+});
+
 test('hr or finance user can add an existing approved reward for an employee via web', function () {
     $hrUser = createHrmsLoginUser('hr');
     $this->actingAs($hrUser);
