@@ -67,6 +67,13 @@ function employeeImportToken($response): string
     return $query['preview'];
 }
 
+function employeeNameImportToken($response): string
+{
+    parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
+
+    return $query['name_preview'];
+}
+
 /**
  * @return array<string, mixed>
  */
@@ -753,6 +760,107 @@ test('existing employee import ignores a different name and keeps the live name 
         ->and($existing->fresh()->user->name)->toBe($liveName)
         ->and(employeeImportLogFile()['records'][0]['employee_name'])->toBe($liveName);
 });
+
+test('hr can preview and confirm a temporary name-only xlsx import', function () {
+    $hr = createHrmsLoginUser('hr');
+    $suffix = random_int(1000000, 9999999);
+    $user = User::factory()->create(['name' => 'Old Employee Name']);
+    $existing = Employee::query()->create([
+        'emp_num' => "NAME-{$suffix}",
+        'phone' => "+97150{$suffix}",
+        'user_id' => $user->id,
+        'designation' => 'Engineer',
+        'division' => 'IS',
+    ]);
+    $originalEmployee = $existing->fresh()->getAttributes();
+    $originalUser = $user->fresh()->getAttributes();
+    $file = UploadedFile::fake()->createWithContent('employee-names.xlsx', Xlsx::write('Names', [
+        ['ID CARD NO', 'Office Mobile Number', 'Name', 'Department'],
+        [$existing->emp_num, "00971 50 {$suffix}", 'UPDATED EMPLOYEE NAME', 'Unrelated Department'],
+    ]));
+
+    $response = $this->actingAs($hr)->withoutVite()
+        ->post(route('employees.import.names.store'), ['file' => $file])
+        ->assertSessionDoesntHaveErrors()
+        ->assertRedirect();
+    $token = employeeNameImportToken($response);
+
+    $this->get(route('employees.import.create', ['name_preview' => $token]))
+        ->assertInertia(fn ($page) => $page->has('namePreview.valid', 1)
+            ->where('namePreview.valid.0.current_name', 'Old Employee Name')
+            ->where('namePreview.valid.0.name', 'Updated Employee Name')
+            ->where('namePreview.valid.0.action', 'update')
+            ->has('namePreview.errors', 0));
+
+    $this->post(route('employees.import.names.confirm'), ['token' => $token])
+        ->assertSessionDoesntHaveErrors()
+        ->assertRedirect(route('employees.index'));
+
+    expect($user->fresh()->getAttributes())->toBe([...$originalUser, 'name' => 'Updated Employee Name'])
+        ->and($existing->fresh()->getAttributes())->toBe($originalEmployee)
+        ->and(employeeImportLogFile()['records'][0]['changes']['Name']['new'])->toBe('Updated Employee Name');
+});
+
+test('temporary name import previews unmatched IDs, mismatched mobiles and missing mobiles', function () {
+    $hr = createHrmsLoginUser('hr');
+    $suffix = random_int(1000000, 9999999);
+    $existing = createProfileImportEmployee("MATCH-{$suffix}", "+97150{$suffix}");
+    $other = createProfileImportEmployee("OTHER-{$suffix}", "+97151{$suffix}");
+    $file = UploadedFile::fake()->createWithContent('employee-names.csv', implode("\r\n", [
+        'ID CARD NO,Office Mobile Number,Name',
+        "UNKNOWN-{$suffix},+97150{$suffix},New Name",
+        "{$existing->emp_num},+97151{$suffix},New Name",
+        "{$other->emp_num},,New Name",
+    ]));
+
+    $response = $this->actingAs($hr)->withoutVite()
+        ->post(route('employees.import.names.store'), ['file' => $file])
+        ->assertSessionDoesntHaveErrors()
+        ->assertRedirect();
+    $token = employeeNameImportToken($response);
+
+    $this->get(route('employees.import.create', ['name_preview' => $token]))
+        ->assertInertia(fn ($page) => $page->has('namePreview.valid', 0)
+            ->where('namePreview.errors.0.message', 'Employee number was not found.')
+            ->where('namePreview.errors.1.message', 'Office mobile number does not match this employee number.')
+            ->where('namePreview.errors.2.message', 'The Office Mobile Number field is required.'));
+
+    $this->actingAs(createHrmsLoginUser('finance'))
+        ->post(route('employees.import.names.store'))
+        ->assertForbidden();
+});
+
+test('temporary name import blocks confirmation when the name or mobile changes after preview', function (string $field) {
+    $hr = createHrmsLoginUser('hr');
+    $suffix = random_int(1000000, 9999999);
+    $user = User::factory()->create(['name' => 'Original Employee Name']);
+    $existing = Employee::query()->create([
+        'emp_num' => "STALE-NAME-{$suffix}",
+        'phone' => "+97150{$suffix}",
+        'user_id' => $user->id,
+        'designation' => 'Engineer',
+        'division' => 'IS',
+    ]);
+    $file = UploadedFile::fake()->createWithContent('employee-names.csv', implode("\r\n", [
+        'ID CARD NO,Office Mobile Number,Name',
+        "{$existing->emp_num},+97150{$suffix},Imported Employee Name",
+    ]));
+    $response = $this->actingAs($hr)->withoutVite()
+        ->post(route('employees.import.names.store'), ['file' => $file])
+        ->assertSessionDoesntHaveErrors()
+        ->assertRedirect();
+    $token = employeeNameImportToken($response);
+    if ($field === 'name') {
+        $user->update(['name' => 'Manually Updated Name']);
+    } else {
+        $existing->update(['phone' => "+97151{$suffix}"]);
+    }
+
+    $this->post(route('employees.import.names.confirm'), ['token' => $token])
+        ->assertSessionHasErrors(['file' => 'Row 2: Employee data changed after the preview. Upload the file again.']);
+
+    expect($user->fresh()->name)->toBe($field === 'name' ? 'Manually Updated Name' : 'Original Employee Name');
+})->with(['name', 'phone']);
 
 test('existing employee row is blocked when the office mobile number belongs to a different employee', function () {
     $hr = createHrmsLoginUser('hr');

@@ -39,6 +39,7 @@ type EmployeeRow = {
     status: number;
     user: { id: number; name: string; email: string } | null;
     department: { id: number; name: string } | null;
+    organisation_name: string | null;
     profile: { id: number; nationality: string | null } | null;
 };
 
@@ -142,7 +143,7 @@ export default function EmployeesIndex({
                     </div>
                 </div>
 
-                <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
+                <div className="overflow-x-auto rounded-2xl border border-border bg-white shadow-sm">
                     <table className="w-full text-left text-sm">
                         <thead className="border-b border-border bg-muted/40 text-muted-foreground">
                             <tr>
@@ -155,6 +156,9 @@ export default function EmployeesIndex({
                                 </th>
                                 <th className="hidden px-4 py-3 font-medium lg:table-cell">
                                     Department
+                                </th>
+                                <th className="hidden px-4 py-3 font-medium lg:table-cell">
+                                    Organisation
                                 </th>
                                 <th className="hidden px-4 py-3 font-medium lg:table-cell">
                                     Joining date
@@ -171,7 +175,7 @@ export default function EmployeesIndex({
                             {employees.data.length === 0 ? (
                                 <tr>
                                     <td
-                                        colSpan={7}
+                                        colSpan={8}
                                         className="px-4 py-10 text-center text-muted-foreground"
                                     >
                                         No employees found.{' '}
@@ -205,6 +209,9 @@ export default function EmployeesIndex({
                                         </td>
                                         <td className="hidden px-4 py-3 lg:table-cell">
                                             {row.department?.name ?? '—'}
+                                        </td>
+                                        <td className="hidden px-4 py-3 lg:table-cell">
+                                            {row.organisation_name ?? '—'}
                                         </td>
                                         <td className="hidden px-4 py-3 lg:table-cell">
                                             {row.joining_date

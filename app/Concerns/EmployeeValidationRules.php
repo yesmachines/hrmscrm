@@ -81,9 +81,12 @@ trait EmployeeValidationRules
     {
         $emailUnique = Rule::unique(User::class, 'email');
         $empNumUnique = Rule::unique(Employee::class, 'emp_num');
+        $phoneUnique = Rule::unique(Employee::class, 'phone')
+            ->where('status', 1);
         if ($employee !== null) {
             $emailUnique->ignore($employee->user_id);
             $empNumUnique->ignore($employee->id);
+            $phoneUnique->ignore($employee->id);
         }
 
         $passwordRules = $isCreate
@@ -99,7 +102,7 @@ trait EmployeeValidationRules
             'password' => $passwordRules,
             'roles' => [$isCreate ? 'required' : 'nullable', 'string', 'max:255', $roleExists],
             'emp_num' => ['required', 'string', 'max:255', $empNumUnique],
-            'phone' => ['nullable', 'string', 'min:7', 'max:20', 'regex:/^\\+?[0-9]+$/'],
+            'phone' => ['nullable', 'string', 'min:7', 'max:20', 'regex:/^\\+?[0-9]+$/', $phoneUnique],
             'designation' => ['required', 'string', 'max:255'],
             'designation_id' => ['nullable', 'integer'],
             'employment_status' => ['nullable', 'string', Rule::in(['fulltime', 'parttime', 'contract', 'intern'])],
