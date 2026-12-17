@@ -8,6 +8,7 @@ use App\Models\Reward;
 use App\Models\RewardCategory;
 use App\Models\SalesCrm\Employee;
 use App\Services\RewardBulkImportService;
+use App\Support\ClaimStatusTotals;
 use App\Support\SalesCrmRoles;
 use App\Support\Xlsx;
 use Carbon\Carbon;
@@ -54,6 +55,8 @@ class RewardController extends Controller
             ]);
 
         $this->applyFilters($query, $request);
+        $statusTotals = ClaimStatusTotals::forQuery($query);
+        $this->applyStatusFilter($query, $request);
 
         $rewards = $query->orderByDesc('id')
             ->paginate((int) ($validated['per_page'] ?? 10))
@@ -70,9 +73,8 @@ class RewardController extends Controller
 
         $employees = Employee::query()
             ->with('user:id,name')
-            ->where('status', 1)
             ->orderBy('emp_num')
-            ->get(['id', 'user_id', 'emp_num', 'designation']);
+            ->get(['id', 'user_id', 'emp_num', 'designation', 'status']);
 
         $isHrOrFinance = $request->user() ? SalesCrmRoles::userHasAnyRole((int) $request->user()->id, ['hr', 'admin', 'finance']) : false;
 
@@ -81,9 +83,16 @@ class RewardController extends Controller
             'importResult' => fn () => $request->session()->get('reward_import_result'),
             'summary' => $summary,
             'rewards' => $rewards,
+            'statusTotals' => $statusTotals,
             'categories' => $categories,
-            'employees' => $employees,
-            'filters' => $request->only(['status', 'category_id', 'date_filter', 'search', 'date_from', 'date_to']),
+            'employees' => $employees->where('status', 1)->values(),
+            'employeeOptions' => $employees->map(fn (Employee $employee): array => [
+                'value' => (string) $employee->id,
+                'label' => $employee->user?->name
+                    ? "{$employee->user->name} ({$employee->emp_num})"
+                    : ($employee->emp_num ?: "Employee #{$employee->id}"),
+            ]),
+            'filters' => $request->only(['status', 'category_id', 'employee_id', 'date_filter', 'search', 'date_from', 'date_to']),
             'isHrOrFinance' => $isHrOrFinance,
         ]);
     }
@@ -101,6 +110,7 @@ class RewardController extends Controller
             ]);
 
         $this->applyFilters($query, $request);
+        $this->applyStatusFilter($query, $request);
 
         $workbook = $importService->generateExportExcel($query->orderByDesc('id')->get());
 
@@ -111,25 +121,22 @@ class RewardController extends Controller
     }
 
     /**
-     * Apply status, category, search and date filters from the request.
+     * Apply the filters shared by the list, export, and status totals.
      *
      * @param  Builder<Reward>  $query
      */
     private function applyFilters(Builder $query, Request $request): void
     {
-        $dateRange = $request->validate([
+        $filters = $request->validate([
+            'employee_id' => ['nullable', 'integer', 'min:1'],
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('date_from'), ['after_or_equal:date_from'])],
         ]);
 
         $query
-            ->when(isset($dateRange['date_from']), fn (Builder $query) => $query->where('submitted_date', '>=', $dateRange['date_from']))
-            ->when(isset($dateRange['date_to']), fn (Builder $query) => $query->where('submitted_date', '<', Carbon::parse($dateRange['date_to'])->addDay()->toDateString()));
-
-        // Filter by Status Tab
-        if ($request->filled('status') && $request->input('status') !== 'all') {
-            $query->where('status', $request->input('status'));
-        }
+            ->when(isset($filters['employee_id']), fn (Builder $query) => $query->where('submitted_by', (int) $filters['employee_id']))
+            ->when(isset($filters['date_from']), fn (Builder $query) => $query->where('submitted_date', '>=', $filters['date_from']))
+            ->when(isset($filters['date_to']), fn (Builder $query) => $query->where('submitted_date', '<', Carbon::parse($filters['date_to'])->addDay()->toDateString()));
 
         // Filter by Reward Category / Type
         if ($request->filled('category_id') && $request->input('category_id') !== 'all') {
@@ -175,6 +182,14 @@ class RewardController extends Controller
                     // ignore invalid date string
                 }
             }
+        }
+    }
+
+    /** @param Builder<Reward> $query */
+    private function applyStatusFilter(Builder $query, Request $request): void
+    {
+        if ($request->filled('status') && $request->input('status') !== 'all') {
+            $query->where('status', $request->input('status'));
         }
     }
 

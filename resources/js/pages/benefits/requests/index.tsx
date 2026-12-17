@@ -1,9 +1,12 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { Eye, FileSpreadsheet, Gift, RefreshCw, Upload, UploadCloud, UserPlus } from 'lucide-react';
 import { useState } from 'react';
+import ClaimStatusTotals from '@/components/claim-status-totals';
+import type { ClaimStatusTotal } from '@/components/claim-status-totals';
 import DateRangeFilters from '@/components/date-range-filters';
 import type { DateRange } from '@/components/date-range-filters';
 import DeleteConfirmDialog from '@/components/delete-confirm-dialog';
+import EmployeeCombobox from '@/components/employee-combobox';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
 import Pagination from '@/components/pagination';
@@ -45,6 +48,7 @@ type Filters = DateRange & {
     status?: string;
     search?: string;
     benefit_type_id?: string;
+    employee_id?: string;
 };
 
 const statusClass: Record<string, string> = {
@@ -60,15 +64,28 @@ export default function BenefitRequestsIndex({
     filters,
     organisations,
     benefitTypes,
+    employees,
+    statusTotals,
 }: {
     requests: PaginatedRequests;
     filters: Filters;
     organisations: { id: number; org_name: string }[];
     benefitTypes: { id: number; name: string; code: string }[];
+    employees: { value: string; label: string }[];
+    statusTotals: ClaimStatusTotal[];
 }) {
+    const hasActiveFilters = Boolean(
+        filters.search?.trim() ||
+            filters.status ||
+            filters.benefit_type_id ||
+            filters.employee_id ||
+            filters.date_from ||
+            filters.date_to,
+    );
     const [search, setSearch] = useState(filters.search ?? '');
     const [status, setStatus] = useState(filters.status ?? '');
     const [benefitTypeId, setBenefitTypeId] = useState(filters.benefit_type_id ?? '');
+    const [employeeId, setEmployeeId] = useState(filters.employee_id ?? '');
     const [dateRange, setDateRange] = useState<DateRange>({
         date_from: filters.date_from,
         date_to: filters.date_to,
@@ -100,7 +117,7 @@ export default function BenefitRequestsIndex({
         event.preventDefault();
         router.get(
             index.url(),
-            { search, status, benefit_type_id: benefitTypeId, ...dateRange, per_page: requests.per_page },
+            { search, status, benefit_type_id: benefitTypeId, employee_id: employeeId, ...dateRange, per_page: requests.per_page },
             { preserveState: true, replace: true },
         );
     };
@@ -138,18 +155,19 @@ export default function BenefitRequestsIndex({
 
                 <form
                     onSubmit={applyFilters}
-                    className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-white p-4 shadow-sm"
+                    className="grid gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1.5fr)]"
                 >
                     <Input
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
                         placeholder="Search request, employee, or benefit"
-                        className="max-w-sm"
+                        className="min-w-0"
                     />
                     <select
+                        aria-label="Status"
                         value={status}
                         onChange={(event) => setStatus(event.target.value)}
-                        className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                        className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm"
                     >
                         <option value="">All statuses</option>
                         <option value="submitted">Submitted</option>
@@ -162,32 +180,45 @@ export default function BenefitRequestsIndex({
                         aria-label="Benefit type"
                         value={benefitTypeId}
                         onChange={(event) => setBenefitTypeId(event.target.value)}
-                        className="h-9 max-w-full rounded-md border border-input bg-background px-3 text-sm"
+                        className="h-9 w-full min-w-0 truncate rounded-md border border-input bg-background px-3 text-sm"
                     >
                         <option value="">All benefit types</option>
                         {benefitTypes.map(({ id, name, code }) => (
                             <option key={id} value={id}>{name} ({code})</option>
                         ))}
                     </select>
-                    <DateRangeFilters value={dateRange} onChange={setDateRange} />
-                    <Button type="submit" variant="secondary" size="sm">
-                        Filter
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                            setSearch('');
-                            setStatus('');
-                            setBenefitTypeId('');
-                            setDateRange({});
-                            router.get(index.url(), { per_page: requests.per_page }, { preserveScroll: true });
-                        }}
-                    >
-                        Reset Filters
-                    </Button>
+                    <EmployeeCombobox
+                        options={employees}
+                        value={employeeId}
+                        onChange={setEmployeeId}
+                        placeholder="All employees"
+                        className="w-full"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3 sm:col-span-full">
+                        <DateRangeFilters value={dateRange} onChange={setDateRange} />
+                        <div className="ml-auto flex flex-wrap items-center gap-2">
+                            <Button type="submit" variant="secondary">Filter</Button>
+                            {hasActiveFilters && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => {
+                                        setSearch('');
+                                        setStatus('');
+                                        setBenefitTypeId('');
+                                        setEmployeeId('');
+                                        setDateRange({});
+                                        router.get(index.url(), { per_page: requests.per_page }, { preserveScroll: true });
+                                    }}
+                                >
+                                    Reset Filters
+                                </Button>
+                            )}
+                        </div>
+                    </div>
                 </form>
+
+                <ClaimStatusTotals totals={statusTotals} />
 
                 <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
                     <div className="overflow-x-auto">

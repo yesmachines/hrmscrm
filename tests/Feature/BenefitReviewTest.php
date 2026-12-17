@@ -103,6 +103,39 @@ test('benefit requests can be filtered by benefit type and an inclusive date ran
             ->where('requests.next_page_url', route('benefit-requests.index', [...$filters, 'page' => 2])));
 });
 
+test('benefit totals group the selected employee claims by status across all pages', function () {
+    $selectedEmployee = $this->benefitRequest->employee_id;
+    $this->benefitRequest->update(['request_date' => '2026-08-12']);
+    $paid = [
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $selectedEmployee,
+        'request_date' => '2026-08-12',
+        'status' => 'paid',
+        'amount' => 15,
+        'currency' => 'AED',
+    ];
+    BenefitRequest::factory()->count(11)->create($paid);
+    BenefitRequest::factory()->create(array_replace($paid, ['employee_id' => $selectedEmployee + 1]));
+    BenefitRequest::factory()->create(array_replace($paid, ['request_date' => '2026-07-12']));
+
+    $this->actingAs($this->hr)
+        ->get(route('benefit-requests.index', [
+            'employee_id' => $selectedEmployee,
+            'date_from' => '2026-08-01',
+            'status' => 'paid',
+        ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('requests.data', 10)
+            ->where('requests.total', 11)
+            ->where('statusTotals.0.status', 'submitted')
+            ->where('statusTotals.0.count', 1)
+            ->where('statusTotals.1.status', 'paid')
+            ->where('statusTotals.1.count', 11)
+            ->where('statusTotals.1.amounts.0.currency', 'AED')
+            ->where('statusTotals.1.amounts.0.amount', '165.00'));
+});
+
 test('HR benefit type form receives organisation choices', function () {
     $this->actingAs($this->hr)
         ->get(route('benefit-types.create'))

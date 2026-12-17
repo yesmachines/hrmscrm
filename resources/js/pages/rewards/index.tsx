@@ -26,6 +26,8 @@ import {
     XCircle,
 } from 'lucide-react';
 import { useState } from 'react';
+import ClaimStatusTotals from '@/components/claim-status-totals';
+import type { ClaimStatusTotal } from '@/components/claim-status-totals';
 import DateRangeFilters from '@/components/date-range-filters';
 import type { DateRange } from '@/components/date-range-filters';
 import EmployeeCombobox from '@/components/employee-combobox';
@@ -138,11 +140,14 @@ interface Props {
     rewards: PaginatedRewards;
     categories: RewardCategoryItem[];
     employees: EmployeeItem[];
+    employeeOptions: { value: string; label: string }[];
+    statusTotals: ClaimStatusTotal[];
     organisations: { id: number; org_name: string }[];
     importResult: { importedCount: number; errors: string[] } | null;
     filters: DateRange & {
         status?: string;
         category_id?: string;
+        employee_id?: string;
         date_filter?: string;
         search?: string;
     };
@@ -154,11 +159,22 @@ export default function RewardsIndex({
     rewards,
     categories,
     employees,
+    employeeOptions,
+    statusTotals,
     organisations,
     importResult,
     filters,
     isHrOrFinance = false,
 }: Props) {
+    const hasActiveFilters = Boolean(
+        filters.search?.trim() ||
+            filters.employee_id ||
+            filters.date_from ||
+            filters.date_to ||
+            (filters.status && filters.status !== 'all') ||
+            (filters.category_id && filters.category_id !== 'all') ||
+            (filters.date_filter && filters.date_filter !== 'all'),
+    );
     const [searchTerm, setSearchTerm] = useState(filters.search || '');
     const [statusFilter, setStatusFilter] = useState(filters.status || 'all');
     const [categoryFilter, setCategoryFilter] = useState(filters.category_id || 'all');
@@ -195,6 +211,7 @@ export default function RewardsIndex({
             {
                 status: newFilters.status ?? statusFilter,
                 category_id: newFilters.category_id ?? categoryFilter,
+                employee_id: newFilters.employee_id ?? filters.employee_id,
                 date_filter: newFilters.date_filter ?? dateFilter,
                 search: newFilters.search ?? searchTerm,
                 date_from: newFilters.date_from ?? filters.date_from,
@@ -614,7 +631,7 @@ return;
                         </div>
 
                         {/* Date Filter Tabs */}
-                        <div className="flex items-center gap-1.5 text-xs">
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
                             <Calendar className="size-3.5 text-muted-foreground" />
                             {[
                                 { key: 'all', label: 'All Time' },
@@ -643,25 +660,9 @@ return;
                         </div>
                     </div>
 
-                    <form
-                        className="flex flex-wrap items-center gap-2"
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            setDateFilter('all');
-                            applyFilters({
-                                date_filter: 'all',
-                                date_from: dateRange.date_from ?? '',
-                                date_to: dateRange.date_to ?? '',
-                            });
-                        }}
-                    >
-                        <DateRangeFilters value={dateRange} onChange={setDateRange} />
-                        <Button type="submit" variant="outline" size="sm">Filter by date</Button>
-                    </form>
-
                     {/* Secondary Filters: Search & Category */}
-                    <div className="flex flex-col sm:flex-row items-center gap-3">
-                        <form onSubmit={handleSearchSubmit} className="relative flex-1 w-full">
+                    <div className="grid items-center gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+                        <form onSubmit={handleSearchSubmit} className="relative min-w-0 sm:col-span-full xl:col-span-1">
                             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                             <Input
                                 type="text"
@@ -684,7 +685,7 @@ return;
                             )}
                         </form>
 
-                        <div className="w-full sm:w-64">
+                        <div className="min-w-0">
                             <Select
                                 value={categoryFilter}
                                 onValueChange={(val) => {
@@ -692,7 +693,7 @@ return;
                                     applyFilters({ category_id: val });
                                 }}
                             >
-                                <SelectTrigger>
+                                <SelectTrigger className="w-full">
                                     <SelectValue placeholder="All Categories" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -706,26 +707,52 @@ return;
                             </Select>
                         </div>
 
-                        {(statusFilter !== 'all' || categoryFilter !== 'all' || dateFilter !== 'all' || searchTerm || filters.date_from || filters.date_to) && (
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => {
-                                    setStatusFilter('all');
-                                    setCategoryFilter('all');
-                                    setDateFilter('all');
-                                    setSearchTerm('');
-                                    router.get(index.url(), { per_page: rewards.per_page });
-                                }}
-                                className="text-xs text-muted-foreground hover:text-foreground"
-                            >
-                                Reset Filters
-                            </Button>
-                        )}
+                        <EmployeeCombobox
+                            options={employeeOptions}
+                            value={filters.employee_id ?? ''}
+                            onChange={(employee_id) => applyFilters({ employee_id })}
+                            placeholder="All employees"
+                            className="w-full"
+                        />
                     </div>
+
+                    <form
+                        className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            setDateFilter('all');
+                            applyFilters({
+                                date_filter: 'all',
+                                date_from: dateRange.date_from ?? '',
+                                date_to: dateRange.date_to ?? '',
+                            });
+                        }}
+                    >
+                        <DateRangeFilters value={dateRange} onChange={setDateRange} />
+                        <div className="ml-auto flex flex-wrap items-center gap-2">
+                            <Button type="submit" variant="secondary">Filter by date</Button>
+                            {hasActiveFilters && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => {
+                                        setStatusFilter('all');
+                                        setCategoryFilter('all');
+                                        setDateFilter('all');
+                                        setDateRange({});
+                                        setSearchTerm('');
+                                        router.get(index.url(), { per_page: rewards.per_page }, { preserveScroll: true });
+                                    }}
+                                >
+                                    Reset Filters
+                                </Button>
+                            )}
+                        </div>
+                    </form>
                 </div>
 
                 {/* Claims Data Table */}
+                <ClaimStatusTotals totals={statusTotals} />
                 <div className="rounded-xl border border-border/60 bg-card shadow-sm overflow-hidden">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-sm">
