@@ -24,7 +24,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { dashboard } from '@/routes';
-import { destroy, index } from '@/routes/benefit-requests';
+import { destroy, exportMethod, index } from '@/routes/benefit-requests';
 
 type BenefitRequestRow = {
     id: number;
@@ -142,6 +142,12 @@ export default function BenefitRequestsIndex({
                         <Button variant="outline" onClick={() => setImportDialogOpen(true)}>
                             <Upload className="mr-2 size-4" />
                             Import
+                        </Button>
+                        <Button variant="outline" asChild>
+                            <a href={exportMethod.url({ query: filters })}>
+                                <FileSpreadsheet className="mr-2 size-4" />
+                                Export Excel
+                            </a>
                         </Button>
                         <Button variant="outline" onClick={() => {
                             importForm.setData('birthday_voucher', true);
