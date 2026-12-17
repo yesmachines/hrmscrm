@@ -255,6 +255,26 @@ test('HR can submit a request on behalf of an employee and view it with its docu
         ->assertJsonCount(0, 'data.requests');
 });
 
+test('the HR API excludes deleted benefit requests and their documents', function () {
+    $deletedRequest = BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $this->employee->id,
+    ]);
+    $document = BenefitDocument::factory()->create([
+        'benefit_request_id' => $deletedRequest->id,
+        'document_file' => 'benefits/requests/deleted-claim.pdf',
+    ]);
+    Storage::disk('local')->put($document->document_file, ($this->pdfContent)());
+    $deletedRequest->delete();
+
+    $this->withToken($this->hrToken)
+        ->getJson('/api/v1/hr/benefits/requests')
+        ->assertOk()
+        ->assertJsonCount(0, 'data.requests');
+    $this->getJson("/api/v1/hr/benefits/requests/{$deletedRequest->id}")->assertNotFound();
+    $this->getJson("/api/v1/hr/benefits/requests/{$deletedRequest->id}/documents/{$document->id}")->assertNotFound();
+});
+
 test('HR can filter benefit requests by employee, year, month, status, date and benefit', function () {
     $otherEmployeeUser = SalesCrmUser::factory()->create();
     $otherEmployee = Employee::query()->create([

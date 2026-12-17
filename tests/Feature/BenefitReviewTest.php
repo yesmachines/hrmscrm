@@ -259,4 +259,43 @@ test('finance users cannot access HR benefit administration', function () {
     $this->actingAs($financeUser)
         ->get(route('benefit-requests.index'))
         ->assertForbidden();
+
+    $this->delete(route('benefit-requests.destroy', $this->benefitRequest))
+        ->assertForbidden();
+    $this->assertModelExists($this->benefitRequest);
+});
+
+test('HR can permanently delete a benefit request and its attachments and approval history', function () {
+    $activeRequest = BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $this->benefitRequest->employee_id,
+    ]);
+    $approval = $this->benefitRequest->approvalStatuses()->create([
+        'done_by' => $this->hr->id,
+        'done_on' => now(),
+        'status' => 'submitted',
+    ]);
+
+    $this->actingAs($this->hr)
+        ->post(route('benefit-requests.destroy', [
+            'benefit_request' => $this->benefitRequest,
+            '_method' => 'DELETE',
+        ]))
+        ->assertRedirect(route('benefit-requests.index'));
+
+    $this->assertModelMissing($this->benefitRequest);
+    $this->assertModelMissing($this->claimForm);
+    $this->assertModelMissing($approval);
+    Storage::disk('local')->assertMissing($this->claimFormPath);
+
+    $this->get(route('benefit-requests.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('requests.total', 1)
+            ->where('requests.data.0.id', $activeRequest->id));
+    $this->get(route('benefit-requests.show', $this->benefitRequest))->assertNotFound();
+    $this->get(route('benefit-requests.documents.download', [$this->benefitRequest, $this->claimForm]))
+        ->assertNotFound();
+    $this->post(route('benefit-requests.approve', $this->benefitRequest))->assertNotFound();
+
 });

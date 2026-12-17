@@ -1,5 +1,6 @@
 import { useForm, Head, Link, router, setLayoutProps } from '@inertiajs/react';
 import { ArrowLeft, CheckCircle2, FileText } from 'lucide-react';
+import DeleteConfirmDialog from '@/components/delete-confirm-dialog';
 import InputError from '@/components/input-error';
 import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
@@ -7,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { dashboard } from '@/routes';
+import { destroy } from '@/routes/benefit-requests';
 
 type BenefitRequest = {
     id: number;
@@ -88,12 +90,20 @@ export default function BenefitRequestShow({
                         title={benefitRequest.request_no}
                         description={`${benefitRequest.benefit_type.name ?? 'Benefit'} · submitted ${benefitRequest.request_date}`}
                     />
-                    <Button variant="outline" asChild>
-                        <Link href="/benefit-requests">
-                            <ArrowLeft className="mr-2 size-4" />
-                            Back to requests
-                        </Link>
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        <Button variant="outline" asChild>
+                            <Link href="/benefit-requests">
+                                <ArrowLeft className="mr-2 size-4" />
+                                Back to requests
+                            </Link>
+                        </Button>
+                        <DeleteConfirmDialog
+                            form={destroy.form(benefitRequest.id)}
+                            title="Permanently delete this benefit request?"
+                            description="This deletes the request, its attachments, and its approval history. This cannot be undone."
+                            triggerLabel="Delete request"
+                        />
+                    </div>
                 </div>
 
                 {benefitRequest.is_imported && (
