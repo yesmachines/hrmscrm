@@ -40,6 +40,16 @@ class EmployeeService
             $query->where('department_id', $filters['department_id']);
         }
 
+        foreach (['designation', 'organisation_id'] as $column) {
+            if (isset($filters[$column])) {
+                $query->where($column, $filters[$column]);
+            }
+        }
+
+        if (isset($filters['name'])) {
+            $query->whereRelation('user', 'name', $filters['name']);
+        }
+
         if (isset($filters['status']) && $filters['status'] !== '') {
             $query->where('status', (int) $filters['status']);
         }

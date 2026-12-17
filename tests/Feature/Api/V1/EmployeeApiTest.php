@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\EmployeeProfile;
+use App\Models\Organisation;
 use App\Models\SalesCrm\Department;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User as SalesCrmUser;
@@ -70,6 +71,35 @@ test('employee listing shares search and API filters', function () {
         ->assertJsonPath('data.employees_count', 1)
         ->assertJsonPath('data.employees.0.emp_num', 'LIST-001')
         ->assertJsonPath('data.employees.0.profile.signature_url', asset('storage/signatures/listed-employee.png'));
+});
+
+test('employee details can eager load an organisation', function () {
+    $organisation = Organisation::query()->create([
+        'org_name' => 'Employee Details Organisation',
+        'short_name' => 'EMP-DETAILS',
+        'status' => 1,
+    ]);
+
+    $user = SalesCrmUser::query()->create([
+        'name' => 'Organisation Employee',
+        'email' => 'employee.organisation.details@example.com',
+        'password' => Hash::make('Password123!'),
+        'email_verified_at' => now(),
+    ]);
+
+    $employee = Employee::query()->create([
+        'user_id' => $user->id,
+        'organisation_id' => $organisation->id,
+        'emp_num' => 'ORG-DETAILS-001',
+        'designation' => 'Team Member',
+        'division' => 'Operations',
+        'status' => 1,
+    ]);
+
+    $this->withToken($user->createToken('test')->plainTextToken)
+        ->getJson("/api/v1/employees/{$employee->id}")
+        ->assertOk()
+        ->assertJsonPath('data.employee.id', $employee->id);
 });
 
 test('employee details returns top_level and low_level hierarchy using cm_employee_managers', function () {

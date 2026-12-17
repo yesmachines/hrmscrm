@@ -161,12 +161,34 @@ test('authenticated users can create an employee across salescrm and hrms', func
         'visa_from' => 'External Visa Unit',
     ]);
 
-    $this->get(route('employees.index', ['search' => $crmUser->email]))
+    $filters = [
+        'search' => $crmUser->email,
+        'name' => $crmUser->name,
+        'designation' => $employee->designation,
+        'department_id' => $this->departmentId,
+        'organisation_id' => $this->organisation->id,
+        'status' => 1,
+    ];
+
+    $this->get(route('employees.index', $filters))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('employees/index')
+            ->has('employees.data', 1)
             ->where('employees.data.0.id', $employee->id)
-            ->where('employees.data.0.organisation_name', $this->organisation->org_name));
+            ->where('employees.data.0.emp_num', $employee->emp_num)
+            ->where('employees.data.0.joining_date', '2020-01-02')
+            ->where('employees.data.0.organisation_name', $this->organisation->org_name)
+            ->where('filters.designation', $employee->designation)
+            ->missing('filterOptions.referenceNumbers')
+            ->missing('filterOptions.joiningYears'));
+
+    $this->get(route('employees.index', [...$filters, 'status' => 0]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->has('employees.data', 0)
+            ->where('filters.status', '0')
+            ->where('filterOptions.designations', fn ($designations) => $designations->contains($employee->designation)));
 
     $this->actingAs($admin)
         ->get(route('employees.edit', $employee))

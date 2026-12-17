@@ -11,6 +11,7 @@ interface Props {
     id?: string;
     name?: string;
     placeholder?: string;
+    noMatchesMessage?: string;
     label?: string;
     required?: boolean;
     disabled?: boolean;
@@ -19,7 +20,7 @@ interface Props {
 
 export default function EmployeeCombobox({
     options, value, defaultValue = '', onChange, id, name, placeholder = 'Search and select an employee...',
-    label = 'Employee', required = false, disabled = false, className,
+    label = 'Employee', noMatchesMessage = 'No matching employees.', required = false, disabled = false, className,
 }: Props) {
     const listId = useId();
     const inputRef = useRef<HTMLInputElement>(null);
@@ -144,7 +145,7 @@ export default function EmployeeCombobox({
                             </button>
                         ))}
                     </div>
-                    {matches.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground" role="status">No matching employees.</p>}
+                    {matches.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground" role="status">{noMatchesMessage}</p>}
                 </div>
             )}
         </div>

@@ -16,6 +16,7 @@ use App\Models\SalesCrm\Department;
 use App\Models\SalesCrm\Division;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\EmployeeManager;
+use App\Models\SalesCrm\User as SalesCrmUser;
 use App\Services\EmployeeService;
 use App\Support\SalesCrmRoles;
 use Illuminate\Http\RedirectResponse;
@@ -26,10 +27,19 @@ use Inertia\Response;
 
 class EmployeeController extends Controller
 {
-    public function index(EmployeeService $employeeService): Response
+    public function index(Request $request, EmployeeService $employeeService): Response
     {
+        $filters = array_filter($request->validate([
+            'search' => ['nullable', 'string'],
+            'name' => ['nullable', 'string'],
+            'designation' => ['nullable', 'string'],
+            'department_id' => ['nullable', 'integer', 'min:1'],
+            'organisation_id' => ['nullable', 'integer', 'min:1'],
+            'status' => ['nullable', 'in:0,1'],
+        ]), fn (mixed $value): bool => $value !== null && $value !== '');
+
         $employees = $employeeService->list([
-            'search' => request('search'),
+            ...$filters,
             'sort_by' => 'id',
             'sort_order' => 'desc',
         ], 10);
@@ -80,7 +90,40 @@ class EmployeeController extends Controller
 
         return Inertia::render('employees/index', [
             'employees' => $employees,
+            'filters' => (object) $filters,
+            'filterOptions' => fn (): array => $this->employeeFilterOptions(),
         ]);
+    }
+
+    /**
+     * @return array{
+     *     names: list<string>, designations: list<string>,
+     *     departments: list<array{id: int, name: string}>,
+     *     organisations: list<array{id: int, name: string, value: string, short_name: string}>
+     * }
+     */
+    private function employeeFilterOptions(): array
+    {
+        return [
+            'names' => SalesCrmUser::query()
+                ->whereHas('employee')
+                ->where('name', '!=', '')
+                ->distinct()
+                ->orderBy('name')
+                ->pluck('name')
+                ->all(),
+            'designations' => Employee::query()
+                ->where('designation', '!=', '')
+                ->distinct()
+                ->orderBy('designation')
+                ->pluck('designation')
+                ->all(),
+            'departments' => Department::query()
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->toArray(),
+            'organisations' => $this->organisations(),
+        ];
     }
 
     public function create(): Response

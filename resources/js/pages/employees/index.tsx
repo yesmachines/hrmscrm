@@ -6,12 +6,13 @@ import {
     Plus,
     UploadCloud,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import EmployeeController from '@/actions/App/Http/Controllers/Employees/EmployeeController';
 import {
     create as importProfiles,
     template as importTemplate,
 } from '@/actions/App/Http/Controllers/Employees/EmployeeProfileImportController';
+import EmployeeCombobox from '@/components/employee-combobox';
 import Heading from '@/components/heading';
 import RowActionsMenu from '@/components/row-actions-menu';
 import SearchInput from '@/components/search-input';
@@ -48,19 +49,107 @@ type PaginatedEmployees = {
     links: { url: string | null; label: string; active: boolean }[];
 };
 
+type FilterKey =
+    | 'name'
+    | 'designation'
+    | 'department_id'
+    | 'organisation_id'
+    | 'status';
+
+type DropdownFilters = Partial<Record<FilterKey, string>>;
+type FilterOption = { value: string; label: string };
+type FilterOptions = {
+    names: string[];
+    designations: string[];
+    departments: { id: number; name: string }[];
+    organisations: { id: number; name: string }[];
+};
+
+function textOptions(values: string[]): FilterOption[] {
+    return values.map((value) => ({ value, label: value }));
+}
+
 export default function EmployeesIndex({
     employees,
+    filters,
+    filterOptions,
 }: {
     employees: PaginatedEmployees;
+    filters: DropdownFilters & { search?: string };
+    filterOptions: FilterOptions;
 }) {
-    const searchParams = new URLSearchParams(
-        typeof window !== 'undefined' ? window.location.search : '',
-    );
-    const [search, setSearch] = useState(searchParams.get('search') || '');
+    const { search: appliedSearch, ...dropdownFilters } = filters;
+    const [search, setSearch] = useState(appliedSearch ?? '');
+    const [selectedFilters, setSelectedFilters] = useState(dropdownFilters);
+    const requestedFilters = useRef(dropdownFilters);
     const { auth } = usePage<{ auth: { roles: string[] } }>().props;
     const canImportProfiles = auth.roles.some((role) =>
         ['hr', 'admin'].includes(role.toLowerCase()),
     );
+
+    const filterFields: {
+        name: FilterKey;
+        label: string;
+        placeholder: string;
+        options: FilterOption[];
+    }[] = [
+        {
+            name: 'name',
+            label: 'Name',
+            placeholder: 'Employees',
+            options: textOptions(filterOptions.names),
+        },
+        {
+            name: 'designation',
+            label: 'Designation',
+            placeholder: 'Designation',
+            options: textOptions(filterOptions.designations),
+        },
+        {
+            name: 'department_id',
+            label: 'Department',
+            placeholder: 'Department',
+            options: filterOptions.departments.map(({ id, name }) => ({
+                value: String(id),
+                label: name,
+            })),
+        },
+        {
+            name: 'organisation_id',
+            label: 'Organisation',
+            placeholder: 'Organisation',
+            options: filterOptions.organisations.map(({ id, name }) => ({
+                value: String(id),
+                label: name,
+            })),
+        },
+        {
+            name: 'status',
+            label: 'Status',
+            placeholder: 'Status',
+            options: [
+                { value: '1', label: 'Active' },
+                { value: '0', label: 'Inactive' },
+            ],
+        },
+    ];
+
+    const applyFilters = (searchValue: string, values: DropdownFilters) => {
+        const activeFilters = Object.fromEntries(
+            Object.entries(values).filter(([, value]) => value !== ''),
+        );
+        requestedFilters.current = activeFilters;
+        router.get(
+            EmployeeController.index.url(),
+            { ...activeFilters, ...(searchValue ? { search: searchValue } : {}) },
+            {
+                only: ['employees', 'filters'],
+                preserveScroll: true,
+                preserveState: true,
+                replace: true,
+            },
+        );
+    };
 
     return (
         <>
@@ -76,13 +165,9 @@ export default function EmployeesIndex({
                         <SearchInput
                             value={search}
                             onChange={setSearch}
-                            onSearch={(value) => {
-                                router.get(
-                                    EmployeeController.index.url(),
-                                    value ? { search: value } : {},
-                                    { preserveState: true, replace: true },
-                                );
-                            }}
+                            onSearch={(value) =>
+                                applyFilters(value, requestedFilters.current)
+                            }
                             placeholder="Search employees..."
                         />
                         {canImportProfiles && (
@@ -142,6 +227,45 @@ export default function EmployeesIndex({
                         </Button>
                     </div>
                 </div>
+
+                <form
+                    aria-label="Employee filters"
+                    className="grid gap-3 rounded-2xl border border-border bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        applyFilters(search, selectedFilters);
+                    }}
+                >
+                    {filterFields.map(({ name, label, placeholder, options }) => (
+                        <EmployeeCombobox
+                            key={name}
+                            label={label}
+                            placeholder={placeholder}
+                            noMatchesMessage="No matching options."
+                            options={options}
+                            value={selectedFilters[name] ?? ''}
+                            onChange={(value) =>
+                                setSelectedFilters((current) => ({
+                                    ...current,
+                                    [name]: value,
+                                }))
+                            }
+                        />
+                    ))}
+                    <div className="flex gap-2">
+                        <Button type="submit">Filter</Button>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => {
+                                setSelectedFilters({});
+                                applyFilters(search, {});
+                            }}
+                        >
+                            Clear
+                        </Button>
+                    </div>
+                </form>
 
                 <div className="overflow-x-auto rounded-2xl border border-border bg-white shadow-sm">
                     <table className="w-full text-left text-sm">

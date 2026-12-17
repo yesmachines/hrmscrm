@@ -119,12 +119,12 @@ class EmployeeController extends Controller
 
         if ($id === 'me') {
             $employee = Employee::query()
-                ->with(['user:id,name,email', 'department:id,name', 'organisation:id,name'])
+                ->with(['user:id,name,email', 'department:id,name', 'organisation:id,org_name'])
                 ->where('user_id', $user->id)
                 ->first();
         } else {
             $employee = Employee::query()
-                ->with(['user:id,name,email', 'department:id,name', 'organisation:id,name'])
+                ->with(['user:id,name,email', 'department:id,name', 'organisation:id,org_name'])
                 ->find($id);
         }
 
