@@ -1,6 +1,7 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { Eye, FileSpreadsheet, Gift, RefreshCw, Upload, UploadCloud, UserPlus } from 'lucide-react';
 import { useState } from 'react';
+import DeleteConfirmDialog from '@/components/delete-confirm-dialog';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { dashboard } from '@/routes';
+import { destroy } from '@/routes/benefit-requests';
 
 type BenefitRequestRow = {
     id: number;
@@ -219,12 +221,24 @@ export default function BenefitRequestsIndex({
                                                     : '—'}
                                             </td>
                                             <td className="px-4 py-3 text-right">
-                                                <Button variant="outline" size="sm" asChild>
-                                                    <Link href={`/benefit-requests/${benefitRequest.id}`}>
-                                                        <Eye className="mr-1.5 size-3.5" />
-                                                        Review
-                                                    </Link>
-                                                </Button>
+                                                <div className="flex justify-end gap-2">
+                                                    <Button variant="outline" size="sm" asChild>
+                                                        <Link href={`/benefit-requests/${benefitRequest.id}`}>
+                                                            <Eye className="mr-1.5 size-3.5" />
+                                                            Review
+                                                        </Link>
+                                                    </Button>
+                                                    <DeleteConfirmDialog
+                                                        form={destroy.form(benefitRequest.id)}
+                                                        title={`Permanently delete request ${benefitRequest.request_no}?`}
+                                                        description="This deletes the request, its attachments, and its approval history. This cannot be undone."
+                                                        trigger={
+                                                            <Button type="button" variant="destructive" size="sm">
+                                                                Delete
+                                                            </Button>
+                                                        }
+                                                    />
+                                                </div>
                                             </td>
                                         </tr>
                                     ))
