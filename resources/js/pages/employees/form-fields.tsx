@@ -276,12 +276,6 @@ export default function EmployeeProfileFormFields({
         return match ? match.value : defaults.division;
     })();
 
-    const normalizedVisaFrom = profileDefaults.visa_from?.trim().toLowerCase();
-    const matchedVisaFrom =
-        organisations.find(
-            (organisation) =>
-                organisation.value.toLowerCase() === normalizedVisaFrom,
-        )?.value ?? '';
 
     return (
         <div className="space-y-6">
@@ -1037,22 +1031,15 @@ export default function EmployeeProfileFormFields({
                     name="visa_from"
                     error={errors.visa_from}
                 >
-                    <select
+                    <input
                         id="visa_from"
                         name="visa_from"
-                        defaultValue={matchedVisaFrom}
+                        type="text"
+                        maxLength={255}
+                        defaultValue={profileDefaults.visa_from ?? ''}
                         className={fieldClass}
-                    >
-                        <option value="">Select organisation</option>
-                        {organisations.map((organisation) => (
-                            <option
-                                key={organisation.id}
-                                value={organisation.value}
-                            >
-                                {organisation.name}
-                            </option>
-                        ))}
-                    </select>
+                        placeholder="Enter visa unit"
+                    />
                 </Field>
                 <Field
                     label="Passport DOB"

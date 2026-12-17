@@ -2,7 +2,6 @@
 
 namespace App\Support;
 
-use App\Models\Organisation;
 use Illuminate\Validation\Rule;
 
 class EmployeeProfileRules
@@ -30,7 +29,7 @@ class EmployeeProfileRules
             'home_emergency_relation' => ['nullable', 'string', 'max:255'],
             'home_emergency_mobile' => ['nullable', 'string', 'min:7', 'max:20', 'regex:/^\\+?[0-9]+$/'],
             'visa_type' => ['nullable', 'string', Rule::in(['visa', 'workpermit'])],
-            'visa_from' => ['nullable', 'string', 'max:255', Rule::exists(Organisation::class, 'org_name')],
+            'visa_from' => ['nullable', 'string', 'max:255'],
             'dob_passport' => ['nullable', 'date', 'before_or_equal:today'],
             'total_experience' => ['nullable', 'numeric', 'min:0', 'max:80'],
             'highest_education' => ['nullable', 'string', Rule::in([

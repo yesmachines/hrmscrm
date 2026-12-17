@@ -63,8 +63,11 @@ afterEach(function () {
         'missing.department@example.com',
         'signature.employee@example.com',
         'code.backfill@example.com',
+        'active.phone@example.com',
+        'inactive.phone@example.com',
+        'new.phone@example.com',
     ];
-    $testEmpNums = ['T-9001', 'T-9002', 'T-9003', 'T-9999', 'T-9010', 'T-9011', 'T-9016', 'T-9021'];
+    $testEmpNums = ['T-9001', 'T-9002', 'T-9003', 'T-9999', 'T-9010', 'T-9011', 'T-9016', 'T-9021', 'T-PHONE-ACTIVE', 'T-PHONE-INACTIVE', 'T-PHONE-NEW'];
     if (isset($this->codeBackfillEmail)) {
         $testEmails[] = $this->codeBackfillEmail;
         $testEmpNums[] = $this->codeBackfillEmpNum;
@@ -136,6 +139,7 @@ test('authenticated users can create an employee across salescrm and hrms', func
             'personal_email' => 'personal@example.com',
             'gender' => 'M',
             'religion' => 'Islam',
+            'visa_from' => 'External Visa Unit',
         ])
         ->assertSessionDoesntHaveErrors()
         ->assertRedirect();
@@ -154,6 +158,7 @@ test('authenticated users can create an employee across salescrm and hrms', func
         'nationality' => 'Indian',
         'personal_email' => 'personal@example.com',
         'religion' => 'Islam',
+        'visa_from' => 'External Visa Unit',
     ]);
 
     $this->actingAs($admin)
@@ -274,6 +279,66 @@ test('employee phone fields require between 7 and 20 characters', function () {
                 ->assertSessionHasErrors([$field]);
         }
     }
+});
+
+test('admin employee creation rejects an active employee phone but allows an inactive employee phone', function () {
+    $admin = createHrmsLoginUser('admin');
+
+    $activeUser = SalesCrmUser::query()->create([
+        'name' => 'Active Phone Employee',
+        'email' => 'active.phone@example.com',
+        'password' => 'Password123!',
+    ]);
+    Employee::query()->create([
+        'user_id' => $activeUser->id,
+        'emp_num' => 'T-PHONE-ACTIVE',
+        'phone' => '+971501234567',
+        'designation' => 'Engineer',
+        'department_id' => $this->departmentId,
+        'status' => 1,
+    ]);
+
+    $payload = [
+        'name' => 'New Phone Employee',
+        'email' => 'new.phone@example.com',
+        'password' => 'Password123!',
+        'roles' => 'salesmanager',
+        'emp_num' => 'T-PHONE-NEW',
+        'organisation_id' => $this->organisation->id,
+        'joining_date' => '2020-01-02',
+        'designation' => 'Engineer',
+        'department_id' => $this->departmentId,
+        'phone' => '+971501234567',
+    ];
+
+    $this->actingAs($admin)
+        ->post(route('employees.store'), $payload)
+        ->assertSessionHasErrors(['phone']);
+
+    $inactiveUser = SalesCrmUser::query()->create([
+        'name' => 'Inactive Phone Employee',
+        'email' => 'inactive.phone@example.com',
+        'password' => 'Password123!',
+    ]);
+    Employee::query()->create([
+        'user_id' => $inactiveUser->id,
+        'emp_num' => 'T-PHONE-INACTIVE',
+        'phone' => '+971509876543',
+        'designation' => 'Engineer',
+        'department_id' => $this->departmentId,
+        'status' => 0,
+    ]);
+
+    $this->actingAs($admin)
+        ->post(route('employees.store'), [
+            ...$payload,
+            'phone' => '+971509876543',
+        ])
+        ->assertSessionDoesntHaveErrors()
+        ->assertRedirect();
+
+    expect(Employee::query()->where('emp_num', 'T-PHONE-NEW')->value('phone'))
+        ->toBe('+971509876543');
 });
 
 test('employee date of birth fields reject future dates', function () {
