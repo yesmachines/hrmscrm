@@ -28,6 +28,8 @@ class EmployeeProfileImportController extends Controller
     {
         $token = $request->query('preview');
         $preview = is_string($token) ? $this->activePreview($request, $token) : null;
+        $nameToken = $request->query('name_preview');
+        $namePreview = is_string($nameToken) ? $this->activeNamePreview($request, $nameToken) : null;
 
         return Inertia::render('employees/import', [
             'organisations' => Organisation::query()
@@ -48,6 +50,12 @@ class EmployeeProfileImportController extends Controller
                 'warnings' => $preview['warnings'],
             ],
             'previewExpired' => $token !== null && $preview === null,
+            'namePreview' => $namePreview === null ? null : [
+                'token' => $nameToken,
+                'valid' => $namePreview['valid'],
+                'errors' => $namePreview['errors'],
+            ],
+            'namePreviewExpired' => $nameToken !== null && $namePreview === null,
         ]);
     }
 
@@ -61,6 +69,145 @@ class EmployeeProfileImportController extends Controller
             'Content-Type' => $excel ? 'application/vnd.ms-excel; charset=UTF-8' : 'text/csv; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="employee_profile_import_template.'.$format.'"',
         ]);
+    }
+
+    public function nameTemplate(Request $request, EmployeeProfileImportService $importService): HttpResponse
+    {
+        $format = $request->query('format', 'xls');
+        abort_unless(in_array($format, ['csv', 'xls'], true), 404);
+        $excel = $format === 'xls';
+
+        return response($importService->nameTemplate($excel), 200, [
+            'Content-Type' => $excel ? 'application/vnd.ms-excel; charset=UTF-8' : 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="temporary_employee_name_import_template.'.$format.'"',
+        ]);
+    }
+
+    public function storeNames(
+        Request $request,
+        EmployeeProfileImportService $importService,
+        EmployeeImportLogFileService $logFiles,
+    ): RedirectResponse {
+        $batchId = (string) Str::uuid();
+        $actor = $request->user();
+        $initialLog = [
+            'batch_id' => $batchId,
+            'status' => 'validating',
+            'file_name' => $request->file('file') === null
+                ? null
+                : basename(str_replace('\\', '/', $request->file('file')->getClientOriginalName())),
+            'started_at' => now()->toIso8601String(),
+            'completed_at' => null,
+            'actor' => [
+                'id' => $this->actorId($request),
+                'name' => $actor?->name,
+            ],
+            'organisation' => null,
+            'summary' => [
+                'ready' => 0,
+                'created' => 0,
+                'updated' => 0,
+                'error_count' => 0,
+                'warning_count' => 0,
+            ],
+            'records' => [],
+            'errors' => [],
+            'warnings' => [],
+        ];
+
+        try {
+            $validated = $request->validate([
+                'file' => ['required', 'file', 'mimes:csv,txt,xls,xlsx,xml', 'extensions:csv,xls,xlsx,xml', 'max:5120'],
+            ], [
+                'file.mimes' => 'Upload an Excel workbook (.xls or .xlsx) or a CSV file.',
+                'file.extensions' => 'Upload an Excel workbook (.xls or .xlsx) or a CSV file.',
+            ]);
+            $preview = $importService->previewNames($validated['file']);
+        } catch (\Throwable $exception) {
+            $logFiles->recordFailure($batchId, $initialLog, $exception);
+
+            throw $exception;
+        }
+
+        $initialLog['status'] = 'previewed';
+        $initialLog['summary'] = [
+            'ready' => count($preview['valid']),
+            'created' => 0,
+            'updated' => count(array_filter($preview['valid'], fn (array $row): bool => $row['action'] === 'update')),
+            'error_count' => count($preview['errors']),
+            'warning_count' => 0,
+        ];
+        $initialLog['records'] = array_map(fn (array $row): array => [
+            'row' => $row['row'],
+            'employee_number' => $row['number'],
+            'employee_name' => $row['name'],
+            'planned_action' => $row['action'],
+            'changes' => $row['action'] === 'update'
+                ? ['Name' => ['old' => $row['current_name'], 'new' => $row['name']]]
+                : [],
+        ], $preview['valid']);
+        $initialLog['errors'] = $preview['errors'];
+        $logFiles->write($batchId, $initialLog);
+
+        $token = Str::random(40);
+        $request->session()->put($this->nameSessionKey($request), [
+            ...$preview,
+            'batch_id' => $batchId,
+            'token' => $token,
+            'created_at' => now()->getTimestamp(),
+        ]);
+
+        return to_route('employees.import.create', ['name_preview' => $token]);
+    }
+
+    public function confirmNames(
+        Request $request,
+        EmployeeProfileImportService $importService,
+        EmployeeImportLogFileService $logFiles,
+    ): RedirectResponse {
+        $token = $request->validate(['token' => ['required', 'string', 'size:40']])['token'];
+        $preview = $this->activeNamePreview($request, $token);
+        if ($preview === null) {
+            throw ValidationException::withMessages(['token' => 'This preview has expired. Upload the file again.']);
+        }
+
+        try {
+            $result = $importService->confirmNames($preview['rows']);
+            $logFiles->recordCompletion($preview['batch_id'], [
+                'created' => 0,
+                'updated' => $result['updated'],
+                'total' => $result['total'],
+                'records' => $result['records'],
+            ]);
+        } catch (LockTimeoutException $exception) {
+            $logFiles->recordFailure($preview['batch_id'], [], $exception);
+
+            throw ValidationException::withMessages(['token' => 'Another employee import is in progress. Try again shortly.']);
+        } catch (\Throwable $exception) {
+            $logFiles->recordFailure($preview['batch_id'], [], $exception);
+
+            throw $exception;
+        }
+
+        $request->session()->forget($this->nameSessionKey($request));
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => trans_choice(':count employee name updated.|:count employee names updated.', $result['updated']),
+        ]);
+
+        return to_route('employees.index');
+    }
+
+    public function discardNames(Request $request, EmployeeImportLogFileService $logFiles): RedirectResponse
+    {
+        $token = $request->validate(['token' => ['required', 'string', 'size:40']])['token'];
+        $preview = $this->activeNamePreview($request, $token);
+        if ($preview !== null) {
+            $logFiles->recordDiscard($preview['batch_id']);
+            $request->session()->forget($this->nameSessionKey($request));
+        }
+
+        return to_route('employees.import.create');
     }
 
     public function store(
@@ -266,6 +413,11 @@ class EmployeeProfileImportController extends Controller
         return 'employee_import.'.$this->actorId($request);
     }
 
+    private function nameSessionKey(Request $request): string
+    {
+        return 'employee_name_import.v2.'.$this->actorId($request);
+    }
+
     private function actorId(Request $request): int
     {
         $user = $request->user();
@@ -305,6 +457,41 @@ class EmployeeProfileImportController extends Controller
             'valid' => $preview['valid'],
             'errors' => $preview['errors'],
             'warnings' => is_array($preview['warnings'] ?? null) ? $preview['warnings'] : [],
+        ];
+    }
+
+    /**
+     * @return array{
+     *     rows: array<int, array{emp_num: string, phone: string, user_id: int, name: string, current_name: string}>,
+     *     batch_id: string,
+     *     valid: list<array{row: int, number: string, name: string, current_name: string, action: string}>,
+     *     errors: list<array{row: int, number: string, message: string}>
+     * }|null
+     */
+    private function activeNamePreview(Request $request, string $token): ?array
+    {
+        $key = $this->nameSessionKey($request);
+        $preview = $request->session()->get($key);
+        if (! is_array($preview) || ! is_string($preview['token'] ?? null)
+            || ! is_string($preview['batch_id'] ?? null) || ! Str::isUuid($preview['batch_id'])
+            || ! is_int($preview['created_at'] ?? null) || ! is_array($preview['rows'] ?? null)
+            || ! is_array($preview['valid'] ?? null) || ! is_array($preview['errors'] ?? null)) {
+            return null;
+        }
+        if (now()->getTimestamp() - $preview['created_at'] > 3600) {
+            $request->session()->forget($key);
+
+            return null;
+        }
+        if (! hash_equals($preview['token'], $token)) {
+            return null;
+        }
+
+        return [
+            'rows' => $preview['rows'],
+            'batch_id' => $preview['batch_id'],
+            'valid' => $preview['valid'],
+            'errors' => $preview['errors'],
         ];
     }
 }

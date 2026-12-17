@@ -53,6 +53,10 @@ Route::middleware(['auth', EnsureHrmsLoginRole::class])->group(function () {
         Route::get('template', [EmployeeProfileImportController::class, 'template'])->name('template');
         Route::post('/', [EmployeeProfileImportController::class, 'store'])->name('store');
         Route::post('confirm', [EmployeeProfileImportController::class, 'confirm'])->name('confirm');
+        Route::get('names/template', [EmployeeProfileImportController::class, 'nameTemplate'])->name('names.template');
+        Route::post('names', [EmployeeProfileImportController::class, 'storeNames'])->name('names.store');
+        Route::post('names/confirm', [EmployeeProfileImportController::class, 'confirmNames'])->name('names.confirm');
+        Route::delete('names', [EmployeeProfileImportController::class, 'discardNames'])->name('names.discard');
         Route::get('errors', [EmployeeProfileImportController::class, 'errors'])->name('errors');
         Route::delete('/', [EmployeeProfileImportController::class, 'discard'])->name('discard');
         Route::get('logs', [EmployeeProfileImportController::class, 'logs'])->name('logs');

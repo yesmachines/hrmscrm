@@ -263,7 +263,7 @@ export default function EmployeesShow({
                     />
                 </Section>
 
-                <Section title="Contact (UAE)">
+                <Section title="Contact">
                     <Detail
                         label="Personal email"
                         value={profile?.personal_email}
@@ -273,7 +273,7 @@ export default function EmployeesShow({
                         value={profile?.personal_mobile}
                     />
                     <Detail
-                        label="Address (UAE)"
+                        label="Address"
                         value={profile?.address_uae}
                     />
                     <Detail

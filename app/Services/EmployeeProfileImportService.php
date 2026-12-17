@@ -10,6 +10,7 @@ use App\Models\OfficeLocation;
 use App\Models\SalesCrm\Department;
 use App\Models\SalesCrm\Division;
 use App\Models\SalesCrm\Employee;
+use App\Models\SalesCrm\User;
 use App\Support\EmployeeProfileRules;
 use App\Support\SalesCrmRoles;
 use App\Support\SpreadsheetXml;
@@ -29,6 +30,12 @@ use SimpleXMLElement;
 class EmployeeProfileImportService
 {
     private const MAX_ROWS = 2000;
+
+    private const NAME_TEMPLATE_COLUMNS = [
+        'ID CARD NO' => 'emp_num',
+        'Office Mobile Number' => 'phone',
+        'Name' => 'name',
+    ];
 
     private const TEMPLATE_COLUMNS = [
         'ID CARD NO' => 'emp_num',
@@ -189,6 +196,184 @@ class EmployeeProfileImportService
                 headerRowHeight: 72,
             )
             : implode(',', $headers)."\r\n";
+    }
+
+    public function nameTemplate(bool $excel = false): string
+    {
+        $headers = array_keys(self::NAME_TEMPLATE_COLUMNS);
+
+        return $excel
+            ? SpreadsheetXml::template(
+                'Employee Names',
+                [$headers],
+                textCells: true,
+                styledHeader: true,
+                columnWidths: [125, 125, 180],
+                wrapHeader: true,
+                headerRowHeight: 36,
+            )
+            : implode(',', $headers)."\r\n";
+    }
+
+    /**
+     * @return array{
+     *     rows: array<int, array{emp_num: string, phone: string, user_id: int, name: string, current_name: string}>,
+     *     valid: list<array{row: int, number: string, name: string, current_name: string, action: string}>,
+     *     errors: list<array{row: int, number: string, message: string}>
+     * }
+     */
+    public function previewNames(UploadedFile $file): array
+    {
+        $fields = array_values(self::NAME_TEMPLATE_COLUMNS);
+        $rows = $this->readRows($file, $fields, $fields);
+        $numbers = array_map(fn (array $row): string => trim($row['emp_num'] ?? ''), $rows);
+        $counts = array_count_values(array_map(fn (string $number): string => Str::lower($number), $numbers));
+        $employees = Employee::query()
+            ->whereIn('emp_num', array_values(array_unique($numbers)))
+            ->with('user:id,name')
+            ->get()
+            ->groupBy(fn (Employee $employee): string => Str::lower(trim((string) $employee->emp_num)));
+
+        $valid = [];
+        $errors = [];
+        $validRows = [];
+
+        foreach ($rows as $line => $row) {
+            $number = trim($row['emp_num'] ?? '');
+            $name = Str::title(trim($row['name'] ?? ''));
+            $mobile = $row['phone'] ?? '';
+            $phone = $this->identifier('phone', $mobile);
+            $messages = Validator::make(
+                ['name' => $name, 'phone' => $mobile],
+                [
+                    'name' => ['required', 'string', 'max:255'],
+                    'phone' => ['required', 'regex:/\A\+?[0-9 ()-]+\z/'],
+                ],
+                [],
+                ['name' => 'Name', 'phone' => 'Office Mobile Number'],
+            )->errors()->all();
+
+            if (($counts[Str::lower($number)] ?? 0) > 1) {
+                $messages[] = 'Employee number appears more than once in this file.';
+            }
+
+            $matches = $employees->get(Str::lower($number), collect());
+            $employee = $matches->count() === 1 ? $matches->first() : null;
+            $currentName = $employee?->user?->name;
+            if ($matches->isEmpty()) {
+                $messages[] = 'Employee number was not found.';
+            } elseif ($employee === null) {
+                $messages[] = 'Employee number matches more than one employee.';
+            } elseif ($currentName === null) {
+                $messages[] = 'Employee has no linked user account.';
+            }
+
+            if ($mobile !== '' && ! preg_match('/\A[1-9][0-9]{7,14}\z/', $phone)) {
+                $messages[] = 'Enter a valid Office Mobile Number with its country code.';
+            } elseif ($employee !== null && $mobile !== ''
+                && $phone !== $this->identifier('phone', $employee->phone ?? '')) {
+                $messages[] = 'Office mobile number does not match this employee number.';
+            }
+
+            if ($messages !== [] || $employee === null || $currentName === null) {
+                $errors[] = [
+                    'row' => $line,
+                    'number' => $number,
+                    'message' => implode(' ', array_unique($messages)),
+                ];
+
+                continue;
+            }
+
+            $validRows[$line] = [
+                'emp_num' => $number,
+                'phone' => $phone,
+                'user_id' => $employee->user_id,
+                'name' => $name,
+                'current_name' => $currentName,
+            ];
+            $valid[] = [
+                'row' => $line,
+                'number' => $number,
+                'name' => $name,
+                'current_name' => $currentName,
+                'action' => $name === $currentName ? 'unchanged' : 'update',
+            ];
+        }
+
+        return ['rows' => $validRows, 'valid' => $valid, 'errors' => $errors];
+    }
+
+    /**
+     * @param  array<int, array{emp_num: string, phone: string, user_id: int, name: string, current_name: string}>  $rows
+     * @return array{updated: int, total: int, records: list<array<string, mixed>>}
+     */
+    public function confirmNames(array $rows): array
+    {
+        if ($rows === []) {
+            $this->invalidFile('There are no valid employee names to import.');
+        }
+
+        return Cache::lock('employee-bulk-import', 600)->block(5, function () use ($rows): array {
+            return DB::connection('salescrm')->transaction(function () use ($rows): array {
+                $numbers = array_values(array_unique(array_map(
+                    fn (array $row): string => $row['emp_num'],
+                    $rows,
+                )));
+                $employees = Employee::query()
+                    ->whereIn('emp_num', $numbers)
+                    ->with(['user' => fn ($query) => $query->lockForUpdate()])
+                    ->lockForUpdate()
+                    ->get()
+                    ->groupBy(fn (Employee $employee): string => Str::lower(trim((string) $employee->emp_num)));
+                $pending = [];
+
+                foreach ($rows as $line => $row) {
+                    $matches = $employees->get(Str::lower(trim($row['emp_num'])), collect());
+                    $employee = $matches->count() === 1 ? $matches->first() : null;
+                    $user = $employee?->user;
+                    if ($employee === null || $user === null || $employee->user_id !== $row['user_id']
+                        || $user->name !== $row['current_name']
+                        || $this->identifier('phone', $employee->phone ?? '') !== $row['phone']) {
+                        $this->invalidFile("Row {$line}: Employee data changed after the preview. Upload the file again.");
+                    }
+
+                    $pending[] = [
+                        'row' => $line,
+                        'employee' => $employee,
+                        'user' => $user,
+                        'number' => $row['emp_num'],
+                        'old_name' => $row['current_name'],
+                        'new_name' => $row['name'],
+                    ];
+                }
+
+                $updated = 0;
+                $records = [];
+
+                foreach ($pending as $item) {
+                    $action = $item['old_name'] === $item['new_name'] ? 'unchanged' : 'updated';
+                    if ($action === 'updated') {
+                        $item['user']->name = $item['new_name'];
+                        User::withoutTimestamps(fn () => $item['user']->save());
+                        $updated++;
+                    }
+
+                    $records[] = [
+                        'row' => $item['row'],
+                        'employee_id' => $item['employee']->getKey(),
+                        'employee_number' => $item['number'],
+                        'employee_name' => $item['new_name'],
+                        'action' => $action,
+                        'changes' => $action === 'updated'
+                            ? ['Name' => ['old' => $item['old_name'], 'new' => $item['new_name']]]
+                            : [],
+                    ];
+                }
+
+                return ['updated' => $updated, 'total' => count($records), 'records' => $records];
+            });
+        });
     }
 
     /**
@@ -759,7 +944,7 @@ class EmployeeProfileImportService
      * @param  list<string>  $fields
      * @return array<int, array<string, string>>
      */
-    private function readRows(UploadedFile $file, array $fields): array
+    private function readRows(UploadedFile $file, array $fields, array $requiredFields = ['emp_num']): array
     {
         $records = match (strtolower($file->getClientOriginalExtension())) {
             'xls', 'xml' => $this->excelRecords($file),
@@ -793,8 +978,17 @@ class EmployeeProfileImportService
             $columns[$index] = $field;
         }
 
-        if (! in_array('emp_num', $columns, true)) {
-            $this->invalidFile('Add an Employee Number column or use a downloadable template.');
+        foreach ($requiredFields as $requiredField) {
+            if (in_array($requiredField, $columns, true)) {
+                continue;
+            }
+
+            $this->invalidFile(match ($requiredField) {
+                'emp_num' => 'Add an Employee Number column or use a downloadable template.',
+                'name' => 'Add a Name column or use the downloadable name template.',
+                'phone' => 'Add an Office Mobile Number column or use the downloadable name template.',
+                default => 'Add the required '.$requiredField.' column.',
+            });
         }
 
         $rows = [];

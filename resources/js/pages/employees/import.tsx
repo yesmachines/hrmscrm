@@ -3,11 +3,15 @@ import { Download, FileSpreadsheet, Upload } from 'lucide-react';
 import { useState } from 'react';
 import EmployeeController from '@/actions/App/Http/Controllers/Employees/EmployeeController';
 import {
+    confirmNames,
     confirm,
+    discardNames,
     discard,
     errors as downloadErrors,
     logs,
+    nameTemplate,
     store,
+    storeNames,
     template,
 } from '@/actions/App/Http/Controllers/Employees/EmployeeProfileImportController';
 import Heading from '@/components/heading';
@@ -44,6 +48,18 @@ type Preview = {
         column: string;
         reason: string;
     }[];
+};
+
+type NamePreview = {
+    token: string;
+    valid: {
+        row: number;
+        number: string;
+        name: string;
+        current_name: string;
+        action: 'update' | 'unchanged';
+    }[];
+    errors: { row: number; number: string; message: string }[];
 };
 
 type RoleOption = {
@@ -260,11 +276,15 @@ function formatChangeValue(value: unknown): string {
 export default function EmployeeProfileImport({
     preview,
     previewExpired,
+    namePreview,
+    namePreviewExpired,
     organisations,
     roles,
 }: {
     preview: Preview | null;
     previewExpired: boolean;
+    namePreview: NamePreview | null;
+    namePreviewExpired: boolean;
     organisations: { id: number; name: string }[];
     roles: RoleOption[];
 }) {
@@ -318,10 +338,10 @@ export default function EmployeeProfileImport({
                             defaults to Full Time when blank.
                         </li>
                         <li>
-                            Upload the completed Excel template (.xls), an
-                            .xlsx workbook, or save your spreadsheet as CSV
-                            UTF-8. Use DD/MM/YYYY for dates. Limit: 2,000 rows
-                            and 5 MB per file.
+                            Upload the completed Excel template (.xls), an .xlsx
+                            workbook, or save your spreadsheet as CSV UTF-8. Use
+                            DD/MM/YYYY for dates. Limit: 2,000 rows and 5 MB per
+                            file.
                         </li>
                     </ul>
                     <div className="flex flex-wrap gap-3">
@@ -351,6 +371,195 @@ export default function EmployeeProfileImport({
                     <p role="status" className="text-sm text-muted-foreground">
                         This preview has expired. Upload the spreadsheet again.
                     </p>
+                )}
+
+                {namePreviewExpired && (
+                    <p role="status" className="text-sm text-muted-foreground">
+                        The name-only preview has expired. Upload the
+                        spreadsheet again.
+                    </p>
+                )}
+
+                <section className="space-y-4 rounded-xl border border-amber-300 p-6 dark:border-amber-700">
+                    <div className="space-y-1">
+                        <h2 className="font-semibold">
+                            Temporary name-only import
+                        </h2>
+                        <p className="text-sm text-muted-foreground">
+                            Include ID CARD NO, Office Mobile Number, and Name.
+                            Both identifiers must match the same employee. Only
+                            the name is updated, in title case (for example,
+                            JOHN SMITH becomes John Smith).
+                        </p>
+                    </div>
+                    <div className="flex flex-wrap gap-3">
+                        <Button variant="outline" asChild>
+                            <a
+                                href={nameTemplate.url({
+                                    query: { format: 'xls' },
+                                })}
+                            >
+                                <FileSpreadsheet className="size-4 text-emerald-600" />
+                                Name-only Excel template
+                            </a>
+                        </Button>
+                    </div>
+                    <Form
+                        {...storeNames.form()}
+                        className="flex flex-wrap items-end gap-3"
+                        resetOnSuccess
+                    >
+                        {({ errors, processing }) => (
+                            <>
+                                <div className="min-w-60 flex-1 space-y-2">
+                                    <Label htmlFor="name-import-file">
+                                        Excel or CSV file
+                                    </Label>
+                                    <Input
+                                        id="name-import-file"
+                                        name="file"
+                                        type="file"
+                                        accept=".csv,.xls,.xlsx,.xml"
+                                        required
+                                    />
+                                    <InputError
+                                        message={errors.file}
+                                        className="whitespace-pre-line"
+                                    />
+                                </div>
+                                <Button type="submit" disabled={processing}>
+                                    <Upload className="size-4" />
+                                    {processing
+                                        ? 'Checking...'
+                                        : 'Preview name updates'}
+                                </Button>
+                            </>
+                        )}
+                    </Form>
+                </section>
+
+                {namePreview && (
+                    <section
+                        key={namePreview.token}
+                        aria-labelledby="employee-name-import-preview"
+                        className="space-y-4 rounded-xl border border-border p-6"
+                    >
+                        <div>
+                            <h2
+                                id="employee-name-import-preview"
+                                className="font-semibold"
+                            >
+                                Name-only preview
+                            </h2>
+                            <p className="text-sm text-muted-foreground">
+                                {namePreview.valid.length} matched ·{' '}
+                                {namePreview.errors.length} with errors. Only
+                                the employee name will be changed.
+                            </p>
+                        </div>
+                        <div className="max-h-80 overflow-auto">
+                            <table className="w-full text-left text-sm">
+                                <thead>
+                                    <tr>
+                                        <th className="p-2">Row</th>
+                                        <th className="p-2">ID CARD NO</th>
+                                        <th className="p-2">Current name</th>
+                                        <th className="p-2">New name</th>
+                                        <th className="p-2">Result</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {namePreview.valid.map((row) => (
+                                        <tr
+                                            key={row.row}
+                                            className="border-t align-top"
+                                        >
+                                            <td className="p-2">{row.row}</td>
+                                            <td className="p-2">
+                                                {row.number}
+                                            </td>
+                                            <td className="p-2">
+                                                {row.current_name}
+                                            </td>
+                                            <td className="p-2">{row.name}</td>
+                                            <td className="p-2">
+                                                {row.action === 'update'
+                                                    ? 'Will update'
+                                                    : 'No change'}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                    {namePreview.errors.map((row) => (
+                                        <tr
+                                            key={`error-${row.row}`}
+                                            className="border-t align-top"
+                                        >
+                                            <td className="p-2">{row.row}</td>
+                                            <td className="p-2">
+                                                {row.number}
+                                            </td>
+                                            <td
+                                                className="p-2 text-destructive"
+                                                colSpan={3}
+                                            >
+                                                {row.message}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div className="flex flex-wrap items-start gap-3">
+                            <Form
+                                {...confirmNames.form()}
+                                className="space-y-2"
+                            >
+                                {({ errors, processing }) => (
+                                    <>
+                                        <input
+                                            type="hidden"
+                                            name="token"
+                                            value={namePreview.token}
+                                        />
+                                        <Button
+                                            type="submit"
+                                            disabled={
+                                                processing ||
+                                                namePreview.valid.length === 0
+                                            }
+                                        >
+                                            {processing
+                                                ? 'Updating...'
+                                                : 'Confirm name updates'}
+                                        </Button>
+                                        <InputError
+                                            message={
+                                                errors.file || errors.token
+                                            }
+                                        />
+                                    </>
+                                )}
+                            </Form>
+                            <Form {...discardNames.form()}>
+                                {({ processing }) => (
+                                    <>
+                                        <input
+                                            type="hidden"
+                                            name="token"
+                                            value={namePreview.token}
+                                        />
+                                        <Button
+                                            type="submit"
+                                            variant="outline"
+                                            disabled={processing}
+                                        >
+                                            Discard name preview
+                                        </Button>
+                                    </>
+                                )}
+                            </Form>
+                        </div>
+                    </section>
                 )}
 
                 <Form {...store.form()} className="space-y-4" resetOnSuccess>

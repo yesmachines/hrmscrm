@@ -161,6 +161,13 @@ test('authenticated users can create an employee across salescrm and hrms', func
         'visa_from' => 'External Visa Unit',
     ]);
 
+    $this->get(route('employees.index', ['search' => $crmUser->email]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('employees/index')
+            ->where('employees.data.0.id', $employee->id)
+            ->where('employees.data.0.organisation_name', $this->organisation->org_name));
+
     $this->actingAs($admin)
         ->get(route('employees.edit', $employee))
         ->assertOk()

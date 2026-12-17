@@ -35,6 +35,7 @@ class EmployeeController extends Controller
         ], 10);
         $employees->withQueryString();
 
+        $employees->getCollection()->load('organisation:id,org_name');
         $profiles = Employee::profilesFor($employees->getCollection());
         $countryIds = $profiles->pluck('nationality')
             ->filter(fn ($n) => $n !== null && is_numeric($n))
@@ -71,6 +72,7 @@ class EmployeeController extends Controller
                     'joining_date' => $employee->joining_date?->format('Y-m-d'),
                     'user' => $employee->user,
                     'department' => $employee->department,
+                    'organisation_name' => $employee->organisation?->org_name,
                     'profile' => $profileData,
                 ];
             }),
