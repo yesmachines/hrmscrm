@@ -40,7 +40,11 @@ class RewardCategorySeeder extends Seeder
         ['reward_name' => 'Overtime Allowance', 'short_code' => 'OVERTIME'],
         ['reward_name' => 'Sales Reference Reward', 'short_code' => 'SALES-REFERENCE'],
         ['reward_name' => 'New Client Reward', 'short_code' => 'NEW-CLIENT'],
-        ['reward_name' => 'YA Special Job Reward', 'short_code' => 'YA-SPECIAL-JOB'],
+        ['reward_name' => 'YA- SPECIAL JOB REWARD', 'short_code' => 'YA-SPECIAL-JOB'],
+        ['reward_name' => 'Fulfillment Reward', 'short_code' => 'FULFILLMENT'],
+        ['reward_name' => 'Special Job Reward', 'short_code' => 'SPECIAL-JOB'],
+        ['reward_name' => 'Demo Reward Installation Reward', 'short_code' => 'DEMO-INSTALLATION'],
+        ['reward_name' => 'Coin Reward', 'short_code' => 'COIN'],
     ];
 
     public function run(): void
