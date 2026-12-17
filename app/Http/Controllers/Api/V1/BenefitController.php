@@ -87,7 +87,7 @@ class BenefitController extends Controller
     #[OA\Get(
         path: '/api/v1/benefits/requests',
         summary: 'List the authenticated employee’s benefit requests',
-        description: 'Each request includes approved_at and paid_at as ISO 8601 timestamps, or null when unavailable.',
+        description: 'Each request includes approved_at and paid_at as ISO 8601 timestamps, or null when unavailable. The response includes total_count_{status} and total_amount_{status} for each status, including paid, across all filtered pages.',
         security: [['sanctum' => []]],
         tags: ['Benefits'],
         parameters: [
@@ -354,7 +354,7 @@ class BenefitController extends Controller
 
         $totals = [];
 
-        foreach (['draft', 'submitted', 'approved', 'rejected', 'completed', 'cancelled'] as $status) {
+        foreach (BenefitRequestStatus::ALL_STATUSES as $status) {
             $statusTotals = $totalsByStatus->get($status);
             $totals["total_amount_{$status}"] = round((float) ($statusTotals?->status_amount ?? 0), 2);
             $totals["total_count_{$status}"] = (int) ($statusTotals?->status_count ?? 0);

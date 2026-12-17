@@ -433,7 +433,7 @@ test('employee benefit request list includes per-status amount and count totals'
     BenefitRequest::factory()->create([
         'benefit_type_id' => $this->benefitType->id,
         'employee_id' => $this->employee->id,
-        'status' => 'completed',
+        'status' => 'paid',
         'amount' => 40,
         'currency' => 'AED',
     ]);
@@ -444,8 +444,9 @@ test('employee benefit request list includes per-status amount and count totals'
         ->assertJsonPath('data.pagination.total', 2)
         ->assertJsonPath('data.total_amount_submitted', 100)
         ->assertJsonPath('data.total_count_submitted', 1)
-        ->assertJsonPath('data.total_amount_completed', 40)
-        ->assertJsonPath('data.total_count_completed', 1)
+        ->assertJsonPath('data.total_amount_paid', 40)
+        ->assertJsonPath('data.total_count_paid', 1)
+        ->assertJsonMissingPath('data.total_count_completed')
         ->assertJsonPath('data.total_count_rejected', 0);
 });
 

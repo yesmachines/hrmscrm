@@ -332,6 +332,7 @@ class HrBenefitController extends Controller
     #[OA\Get(
         path: '/api/v1/hr/benefits/requests',
         summary: 'List all employee benefit requests',
+        description: 'The response includes total_count_{status} and total_amount_{status} for each status, including paid, across all filtered pages.',
         security: [['sanctum' => []]],
         tags: ['HR Benefits'],
         parameters: [
@@ -513,7 +514,7 @@ class HrBenefitController extends Controller
 
         $totals = [];
 
-        foreach (['draft', 'submitted', 'approved', 'rejected', 'completed', 'cancelled'] as $status) {
+        foreach (BenefitRequestStatus::ALL_STATUSES as $status) {
             $statusTotals = $totalsByStatus->get($status);
             $totals["total_amount_{$status}"] = round((float) ($statusTotals?->status_amount ?? 0), 2);
             $totals["total_count_{$status}"] = (int) ($statusTotals?->status_count ?? 0);

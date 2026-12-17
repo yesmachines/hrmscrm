@@ -361,7 +361,7 @@ test('HR benefit request list includes per-status amount and count totals', func
     BenefitRequest::factory()->create([
         'benefit_type_id' => $this->benefitType->id,
         'employee_id' => $this->employee->id,
-        'status' => 'rejected',
+        'status' => 'paid',
         'amount' => 25,
         'currency' => 'AED',
     ]);
@@ -372,9 +372,10 @@ test('HR benefit request list includes per-status amount and count totals', func
         ->assertJsonPath('data.pagination.total', 2)
         ->assertJsonPath('data.total_amount_submitted', 125)
         ->assertJsonPath('data.total_count_submitted', 1)
-        ->assertJsonPath('data.total_amount_rejected', 25)
-        ->assertJsonPath('data.total_count_rejected', 1)
-        ->assertJsonPath('data.total_count_completed', 0);
+        ->assertJsonPath('data.total_amount_paid', 25)
+        ->assertJsonPath('data.total_count_paid', 1)
+        ->assertJsonPath('data.total_count_rejected', 0)
+        ->assertJsonMissingPath('data.total_count_completed');
 });
 
 test('HR benefit request list can filter by day month and year', function () {
