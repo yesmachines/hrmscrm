@@ -7,6 +7,7 @@ use App\Models\EmployeeProfile;
 use App\Models\Organisation;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User as SalesCrmUser;
+use App\Support\Xlsx;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -134,6 +135,35 @@ test('benefit totals group the selected employee claims by status across all pag
             ->where('statusTotals.1.count', 11)
             ->where('statusTotals.1.amounts.0.currency', 'AED')
             ->where('statusTotals.1.amounts.0.amount', '165.00'));
+});
+
+test('HR can export all matching benefit requests regardless of page size', function () {
+    $attributes = [
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $this->benefitRequest->employee_id,
+        'request_date' => '2026-08-12',
+        'status' => 'paid',
+        'amount' => 150,
+        'currency' => 'AED',
+    ];
+    $matching = BenefitRequest::factory()->count(11)->create($attributes);
+    BenefitRequest::factory()->create(array_replace($attributes, ['request_date' => '2026-08-13']));
+    BenefitRequest::factory()->create(array_replace($attributes, ['status' => 'approved']));
+    BenefitRequest::factory()->create(array_replace($attributes, ['employee_id' => $attributes['employee_id'] + 1]));
+
+    $response = $this->actingAs($this->hr)
+        ->get(route('benefit-requests.export', [
+            'employee_id' => $attributes['employee_id'],
+            'status' => 'paid',
+            'date_to' => '2026-08-12',
+            'per_page' => 10,
+        ]))
+        ->assertOk()
+        ->assertHeader('Content-Type', Xlsx::MIME_TYPE);
+
+    $rows = array_column(readXlsxContents($response->getContent()), 'cells');
+    expect(array_column(array_slice($rows, 1), 0))->toBe($matching->reverse()->pluck('request_no')->all())
+        ->and(array_slice($rows[1], 5))->toBe(['2026-08-12', 'paid', '150', 'AED']);
 });
 
 test('HR benefit type form receives organisation choices', function () {
@@ -328,6 +358,7 @@ test('finance users cannot access HR benefit administration', function () {
     $this->actingAs($financeUser)
         ->get(route('benefit-requests.index'))
         ->assertForbidden();
+    $this->get(route('benefit-requests.export'))->assertForbidden();
 
     $this->delete(route('benefit-requests.destroy', $this->benefitRequest))
         ->assertForbidden();

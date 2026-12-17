@@ -432,19 +432,6 @@ return;
                                     </DropdownMenuItem>
                                     <DropdownMenuSeparator />
                                     <DropdownMenuLabel className="text-xs text-muted-foreground font-normal">
-                                        Export
-                                    </DropdownMenuLabel>
-                                    <DropdownMenuItem asChild>
-                                        <a
-                                            href={exportMethod.url({ query: filters })}
-                                            className="gap-2 cursor-pointer flex items-center"
-                                        >
-                                            <FileSpreadsheet className="size-4 text-emerald-600" />
-                                            <span>Export Rewards (.xlsx)</span>
-                                        </a>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuLabel className="text-xs text-muted-foreground font-normal">
                                         Download Formats
                                     </DropdownMenuLabel>
                                     <DropdownMenuItem asChild>
@@ -459,6 +446,14 @@ return;
                                     </DropdownMenuItem>
                                 </DropdownMenuContent>
                             </DropdownMenu>
+                        )}
+                        {isHrOrFinance && (
+                            <Button variant="outline" asChild>
+                                <a href={exportMethod.url({ query: filters })}>
+                                    <FileSpreadsheet className="mr-2 size-4" />
+                                    Export Excel
+                                </a>
+                            </Button>
                         )}
                         <div className="flex flex-wrap items-center gap-2.5 sm:flex-nowrap">
                             <Link href="/reward-categories">

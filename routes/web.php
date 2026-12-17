@@ -144,6 +144,8 @@ Route::middleware(['auth', EnsureHrmsLoginRole::class])->group(function () {
             ->name('benefit-requests.index');
         Route::get('benefit-requests/create', [BenefitRequestController::class, 'create'])
             ->name('benefit-requests.create');
+        Route::get('benefit-requests/export', [BenefitRequestController::class, 'export'])
+            ->name('benefit-requests.export');
         Route::post('benefit-requests', [BenefitRequestController::class, 'store'])
             ->name('benefit-requests.store');
         Route::get('benefit-requests/{benefit_request}', [BenefitRequestController::class, 'show'])

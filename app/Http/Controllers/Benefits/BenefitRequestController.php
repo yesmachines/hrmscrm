@@ -150,9 +150,12 @@ class BenefitRequestController extends Controller
         return to_route('benefit-requests.index');
     }
 
-    public function index(Request $request): Response
+    /**
+     * @return array{status?: ?string, search?: ?string, benefit_type_id?: int|string|null, employee_id?: int|string|null, date_from?: ?string, date_to?: ?string, per_page?: int|string|null}
+     */
+    private function requestFilters(Request $request): array
     {
-        $filters = $request->validate([
+        return $request->validate([
             'status' => [
                 'nullable',
                 Rule::in(BenefitRequestStatus::REQUEST_STATUSES),
@@ -164,8 +167,15 @@ class BenefitRequestController extends Controller
             'date_to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('date_from'), ['after_or_equal:date_from'])],
             'per_page' => ['nullable', 'integer', 'in:10,25,50'],
         ]);
+    }
 
-        $query = BenefitRequest::query()
+    /**
+     * @param  array{search?: ?string, benefit_type_id?: int|string|null, employee_id?: int|string|null, date_from?: ?string, date_to?: ?string}  $filters
+     * @return Builder<BenefitRequest>
+     */
+    private function filteredRequests(array $filters): Builder
+    {
+        return BenefitRequest::query()
             ->with([
                 'benefitType:id,name,code',
                 'employee:id,user_id,emp_num,employee_code',
@@ -197,12 +207,14 @@ class BenefitRequestController extends Controller
                     });
                 },
             );
+    }
 
+    public function index(Request $request): Response
+    {
+        $filters = $this->requestFilters($request);
+        $query = $this->filteredRequests($filters);
         $statusTotals = ClaimStatusTotals::forQuery($query);
-        $requests = $query
-            ->when(isset($filters['status']), fn (Builder $query) => $query->where('status', $filters['status']))
-            ->orderByDesc('request_date')
-            ->orderByDesc('id')
+        $requests = $this->orderedRequests($query, $filters['status'] ?? null)
             ->paginate((int) ($filters['per_page'] ?? 10))
             ->withQueryString()
             ->through(function (BenefitRequest $benefitRequest): array {
@@ -244,6 +256,46 @@ class BenefitRequestController extends Controller
             'benefitTypes' => BenefitType::query()->orderBy('name')->get(['id', 'name', 'code']),
             'filters' => $filters,
         ]);
+    }
+
+    public function export(Request $request): HttpResponse
+    {
+        $filters = $this->requestFilters($request);
+        $requests = $this->orderedRequests($this->filteredRequests($filters), $filters['status'] ?? null)->get();
+
+        $rows = [['Request number', 'Employee', 'Employee code', 'Benefit', 'Benefit code', 'Request date', 'Status', 'Approved amount', 'Currency']];
+
+        foreach ($requests as $benefitRequest) {
+            $employee = $this->employeeDetails($benefitRequest);
+            $rows[] = [
+                $benefitRequest->request_no,
+                $employee['name'],
+                $employee['code'],
+                $benefitRequest->benefitType?->name,
+                $benefitRequest->benefitType?->code,
+                $benefitRequest->request_date->toDateString(),
+                $benefitRequest->status,
+                $benefitRequest->amount === null ? null : (float) $benefitRequest->amount,
+                $benefitRequest->currency,
+            ];
+        }
+
+        return response(Xlsx::write('Benefit Requests', $rows, [24, 30, 18, 30, 22, 16, 16, 18, 12]), 200, [
+            'Content-Type' => Xlsx::MIME_TYPE,
+            'Content-Disposition' => 'attachment; filename="benefit_requests_'.now()->format('Ymd_His').'.xlsx"',
+        ]);
+    }
+
+    /**
+     * @param  Builder<BenefitRequest>  $query
+     * @return Builder<BenefitRequest>
+     */
+    private function orderedRequests(Builder $query, ?string $status): Builder
+    {
+        return $query
+            ->when($status !== null, fn (Builder $query) => $query->where('status', $status))
+            ->orderByDesc('request_date')
+            ->orderByDesc('id');
     }
 
     public function store(
