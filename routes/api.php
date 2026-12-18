@@ -51,7 +51,7 @@ Route::prefix('v1')->group(function () {
         // Departments Endpoints
         Route::get('departments', [DepartmentController::class, 'index'])->name('api.v1.departments.index');
         Route::get('departments/{id}', [DepartmentController::class, 'show'])->name('api.v1.departments.show');
-/arr
+
         // Employees Endpoints
         Route::get('employees', [EmployeeController::class, 'index'])->name('api.v1.employees.index');
         Route::get('employees/{id}', [EmployeeController::class, 'show'])->name('api.v1.employees.show');
