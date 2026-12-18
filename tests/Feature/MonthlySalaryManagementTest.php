@@ -796,6 +796,26 @@ test('employees can only read their own active salary and hidden remarks are omi
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.net_salary', '4500.00')
         ->assertJsonPath('data.0.remark', null);
+
+    MonthlySalary::query()->create([
+        'employee_id' => $employee->emp_num,
+        'gross_salary' => 4000,
+        'total_deductions' => 0,
+        'net_salary' => 4000,
+        'salary_month' => '2025-11-01',
+    ]);
+
+    $this->actingAs($employeeUser, 'sanctum')
+        ->getJson(route('api.v1.salary.index', ['year' => 2025]))
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.salary_month', '2025-11')
+        ->assertJsonPath('data.0.net_salary', '4000.00');
+
+    $this->actingAs($employeeUser, 'sanctum')
+        ->getJson(route('api.v1.salary.index', ['year' => 'abc']))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('year');
 });
 
 test('imported and created salary amounts are encrypted in the database and decrypted in admin and api responses', function () {

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\MonthlySalary;
 use App\Models\SalesCrm\Employee;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -12,6 +13,10 @@ class SalaryController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        $validated = $request->validate([
+            'year' => ['nullable', 'integer', 'min:1', 'max:9999'],
+        ]);
+
         $employee = Employee::query()->where('user_id', $request->user()->id)->first();
         if (! $employee || blank($employee->emp_num)) {
             return $this->errorResponse('Employee record not found.', 404);
@@ -24,6 +29,10 @@ class SalaryController extends Controller
         $salaries = MonthlySalary::query()
             ->active()
             ->where('employee_id', $employee->emp_num)
+            ->when(
+                isset($validated['year']),
+                fn (Builder $query) => $query->whereYear('salary_month', (int) $validated['year']),
+            )
             ->orderByDesc('salary_month')
             ->get()
             ->map(fn (MonthlySalary $salary): array => [
