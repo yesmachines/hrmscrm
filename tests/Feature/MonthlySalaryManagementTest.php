@@ -5,7 +5,7 @@ use App\Models\MonthlySalaryHistory;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User as SalesCrmUser;
 use App\Services\MonthlySalaryBulkImportService;
-use App\Services\MonthlySalaryService;
+use App\Support\Xlsx;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -216,24 +216,27 @@ test('excel import preserves employee details, imports deductions and rejects an
     $actor = createHrmsLoginUser('admin');
     $employee = createSalaryEmployee($actor, 'SAL-EXCEL');
     $employee->update(['emp_num' => '000'.random_int(10000000, 99999999), 'employee_code' => null]);
-    $importService = app(MonthlySalaryBulkImportService::class);
-    $template = $importService->generateTemplateExcel('2026-12');
+    $this->actingAs($actor);
 
-    expect($template)
-        ->toContain('<Style ss:ID="Default" ss:Name="Normal"><NumberFormat ss:Format="@"/></Style>')
-        ->not->toContain('<Column ', 'ss:WrapText')
-        ->and($template)->toContain('DEDUCTION TYPE')
-        ->and($template)->toContain('DEDUCTIONS')
-        ->and($template)->not->toContain('(AED)')
-        ->and($template)->not->toContain('NET SALARY FORMULA')
-        ->and($template)->not->toContain('STATUS');
+    $templateResponse = $this->get(route('salaries.template', ['month' => '2026-12', 'format' => 'xlsx']))
+        ->assertOk()
+        ->assertHeader('Content-Type', Xlsx::MIME_TYPE)
+        ->assertHeader('Content-Disposition', 'attachment; filename="monthly_salary_template.xlsx"');
+    $template = $templateResponse->getContent();
+    $rows = readXlsxContents((string) $template);
 
-    $file = UploadedFile::fake()->createWithContent(
-        'salary.xls',
-        str_replace('YOUR_EMPLOYEE_NUMBER', $employee->emp_num, $template),
-    );
+    expect($rows[0]['cells'] ?? [])
+        ->toBe(['EMP ID', 'NAME', 'MONTH', 'GROSS SALARY', 'DEDUCTION TYPE', 'DEDUCTIONS', 'NET SALARY', 'REMARK'])
+        ->and($rows[1]['cells'] ?? [])->toContain('LOAN')
+        ->and($rows[1]['cells'] ?? [])->not->toContain('STATUS');
 
-    $preview = $importService->preview($file, '2026-12', 'AED');
+    $xlsx = Xlsx::write('Salary_Import_Template', [
+        $rows[0]['cells'],
+        [$employee->emp_num, 'Sample Employee', '2026-12', '5000.00', 'LOAN', '500.00', '4500.00', 'Sample monthly salary'],
+    ]);
+    $file = UploadedFile::fake()->createWithContent('salary.xlsx', $xlsx);
+
+    $preview = app(MonthlySalaryBulkImportService::class)->preview($file, '2026-12', 'AED');
 
     expect($preview['valid_rows'])->toHaveCount(1)
         ->and($preview['valid_rows'][0]['gross_salary'])->toBe(5000.0)
@@ -241,12 +244,25 @@ test('excel import preserves employee details, imports deductions and rejects an
         ->and($preview['valid_rows'][0]['deduction_type'])->toBe('LOAN')
         ->and($preview['valid_rows'][0]['total_deductions'])->toBe(500.0);
 
-    $salary = app(MonthlySalaryService::class)->save($preview['valid_rows'][0], $actor->id, $actor->name, 'imported');
+    $previewResponse = $this->post(route('salaries.import-preview'), [
+        'month' => '2026-12',
+        'currency' => 'AED',
+        'file' => $file,
+    ]);
+    $previewResponse->assertSessionHasNoErrors();
+    parse_str((string) parse_url((string) $previewResponse->headers->get('Location'), PHP_URL_QUERY), $query);
+
+    $this->post(route('salaries.import-confirm'), [
+        'token' => $query['import_token'],
+        'status' => MonthlySalary::STATUS_ACTIVE,
+    ])->assertSessionHasNoErrors();
+
+    $salary = MonthlySalary::query()->sole();
     expect($salary->employee_id)->toBe($employee->emp_num)
         ->and($salary->employee->id)->toBe($employee->id)
         ->and($salary->deduction_type)->toBe('LOAN');
 
-    $duplicate = $importService->preview($file, '2026-12', 'AED');
+    $duplicate = app(MonthlySalaryBulkImportService::class)->preview($file, '2026-12', 'AED');
     expect($duplicate['valid_rows'])->toBeEmpty()
         ->and($duplicate['invalid_rows'][0]['error'])->toContain('already exists');
 });
@@ -641,7 +657,7 @@ test('spreadsheet rows with skipped empty cells keep their column positions, and
         ->and($preview['valid_rows'][0]['net_salary'])->toBe(4500.0);
 
     expect(fn () => $importService->preview(UploadedFile::fake()->createWithContent('book.xlsx', 'PK'), '2026-12', 'AED'))
-        ->toThrow(InvalidArgumentException::class, '.xlsx files are not supported')
+        ->toThrow(InvalidArgumentException::class, 'Upload an .xlsx file saved from the downloaded template.')
         ->and(fn () => $importService->preview(UploadedFile::fake()->createWithContent('old.xls', "\xD0\xCF\x11\xE0binary"), '2026-12', 'AED'))
         ->toThrow(InvalidArgumentException::class, 'Binary .xls files are not supported');
 });

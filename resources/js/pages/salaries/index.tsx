@@ -37,7 +37,7 @@ interface Props {
     errors?: Record<string, string>;
 }
 
-const templateUrl = (month: string, format: 'csv' | 'xls') => template.url({ query: { month, format } });
+const templateUrl = (month: string, format: 'csv' | 'xlsx') => template.url({ query: { month, format } });
 
 const totalCardStyles = {
     gross_salary: 'border-purple-200/60 from-purple-500/5 to-purple-500/15 text-purple-800 dark:border-purple-900/50 dark:text-purple-300',
@@ -199,7 +199,7 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Templates for {month}</DropdownMenuLabel>
-                            <DropdownMenuItem asChild><a href={templateUrl(month, 'xls')}><FileSpreadsheet className="size-4 text-emerald-600" /> Excel template (.xls)</a></DropdownMenuItem>
+                            <DropdownMenuItem asChild><a href={templateUrl(month, 'xlsx')}><FileSpreadsheet className="size-4 text-emerald-600" /> Excel template (.xlsx)</a></DropdownMenuItem>
                             <DropdownMenuItem asChild><a href={templateUrl(month, 'csv')}><Download className="size-4" /> CSV template (.csv)</a></DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
@@ -303,9 +303,9 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
                         )}
                         {targetMonth && mode === 'upload' && (
                             <div className="space-y-3 rounded-lg border border-dashed bg-muted/20 p-4">
-                                <p className="text-sm text-muted-foreground">Upload the completed CSV or Excel template (.xls) (up to 5 MB). The selected currency applies to every row. Employee name is for reference; employee ID is used to match records.</p>
+                                <p className="text-sm text-muted-foreground">Upload the completed CSV or Excel template (.xlsx) (up to 5 MB). The selected currency applies to every row. Employee name is for reference; employee ID is used to match records.</p>
                                 <div className="flex flex-wrap gap-2">
-                                    <Button asChild size="sm" variant="outline"><a href={templateUrl(targetMonth, 'xls')}>Excel template</a></Button>
+                                    <Button asChild size="sm" variant="outline"><a href={templateUrl(targetMonth, 'xlsx')}>Excel template</a></Button>
                                     <Button asChild size="sm" variant="outline"><a href={templateUrl(targetMonth, 'csv')}>CSV template</a></Button>
                                 </div>
                                 <label className="grid w-fit gap-1 text-sm">Currency
@@ -313,7 +313,7 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
                                         {currencies.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
                                     </select>
                                 </label>
-                                <label className="grid gap-1 text-sm">Salary file<Input accept=".csv,.txt,.xls" name="file" required type="file" /></label>
+                                <label className="grid gap-1 text-sm">Salary file<Input accept=".csv,.txt,.xls,.xlsx" name="file" required type="file" /></label>
                             </div>
                         )}
                         {mode === 'copy' && copyRows && (

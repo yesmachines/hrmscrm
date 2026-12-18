@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\MonthlySalary;
 use App\Models\SalesCrm\Employee;
 use App\Support\SpreadsheetXml;
+use App\Support\Xlsx;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -58,10 +59,12 @@ class MonthlySalaryBulkImportService
 
     public function generateTemplateExcel(string $month): string
     {
-        return SpreadsheetXml::template('Salary Import', [
+        return Xlsx::write('Salary_Import_Template', [
             self::TEMPLATE_HEADERS,
             ['YOUR_EMPLOYEE_NUMBER', 'Sample Employee', $month, '5000.00', 'LOAN', '500.00', '4500.00', 'Sample monthly salary'],
-        ], textCells: true);
+        ], [24, 24, 14, 16, 18, 14, 14, 30], [
+            ['type' => 'list', 'range' => 'E2:E1000', 'formula' => '"'.implode(',', MonthlySalary::DEDUCTION_TYPES).'"'],
+        ]);
     }
 
     /**
@@ -222,7 +225,7 @@ class MonthlySalaryBulkImportService
     {
         $extension = strtolower($file->getClientOriginalExtension());
         if ($extension === 'xlsx') {
-            throw new InvalidArgumentException('.xlsx files are not supported. Save the sheet as CSV, or fill in the downloaded Excel template (.xls), and upload again.');
+            return $this->readXlsx($file);
         }
 
         if ($extension === 'xls') {
@@ -260,6 +263,37 @@ class MonthlySalaryBulkImportService
         fclose($handle);
 
         return $rows;
+    }
+
+    /**
+     * @return list<array<string, string>>
+     */
+    private function readXlsx(UploadedFile $file): array
+    {
+        $rows = Xlsx::read((string) $file->getRealPath());
+        if (count($rows) < 2) {
+            throw new InvalidArgumentException('The Excel salary file has no data rows.');
+        }
+
+        $headers = array_map($this->normalizeHeader(...), $rows[0]['cells']);
+        if (! $this->hasRequiredHeaders($headers)) {
+            throw new InvalidArgumentException('Use the template columns: '.implode(', ', self::TEMPLATE_HEADERS).'.');
+        }
+
+        $parsed = [];
+        foreach (array_slice($rows, 1) as $row) {
+            $values = array_map('trim', $row['cells']);
+            if (array_filter($values, fn (string $value): bool => $value !== '') === []) {
+                continue;
+            }
+            $record = [];
+            foreach ($headers as $index => $header) {
+                $record[$header] = $values[$index] ?? '';
+            }
+            $parsed[] = $record;
+        }
+
+        return $parsed;
     }
 
     /**

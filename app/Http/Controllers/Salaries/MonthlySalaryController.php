@@ -8,6 +8,7 @@ use App\Models\MonthlySalaryHistory;
 use App\Models\SalesCrm\Employee;
 use App\Services\MonthlySalaryBulkImportService;
 use App\Services\MonthlySalaryService;
+use App\Support\Xlsx;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -335,7 +336,7 @@ class MonthlySalaryController extends Controller
         $validated = $request->validate([
             'month' => ['required', 'date_format:Y-m'],
             'currency' => ['required', Rule::in(config('params.salary.currencies'))],
-            'file' => ['required', 'file', 'mimes:csv,txt,xls', 'max:5120'],
+            'file' => ['required', 'file', 'extensions:csv,txt,xls,xlsx', 'max:5120'],
         ]);
         try {
             $preview = $importService->preview($request->file('file'), $validated['month'], $validated['currency']);
@@ -419,8 +420,8 @@ class MonthlySalaryController extends Controller
         }
 
         return response($importService->generateTemplateExcel($month), 200, [
-            'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="monthly_salary_template.xls"',
+            'Content-Type' => Xlsx::MIME_TYPE,
+            'Content-Disposition' => 'attachment; filename="monthly_salary_template.xlsx"',
         ]);
     }
 
