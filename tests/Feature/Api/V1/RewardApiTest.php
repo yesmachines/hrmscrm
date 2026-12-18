@@ -718,6 +718,33 @@ test('employee can fetch recognition recipients by shortcode for the current mon
         ]);
     }
 
+    $additionalEmployees = [];
+    foreach (['earlier', 'latest'] as $recipient) {
+        $user = SalesCrmUser::factory()->create();
+        $additionalEmployees[$recipient] = $this->regularEmployee->replicate()->fill([
+            'user_id' => $user->id,
+            'emp_num' => 'EMP-'.uniqid(),
+        ]);
+        $additionalEmployees[$recipient]->save();
+    }
+
+    $latestEmployee = $additionalEmployees['latest'];
+
+    $monthStart = now()->startOfMonth();
+    foreach ([
+        [$latestEmployee->id, 6],
+        [$additionalEmployees['earlier']->id, 1],
+        [$latestEmployee->id, 4],
+        [$this->regularEmployee->id, 5],
+    ] as [$employeeId, $daysFromMonthStart]) {
+        Reward::factory()->create([
+            'category_id' => $categories['EXCEPTIONAL-PERFORMANCE']->id,
+            'submitted_by' => $employeeId,
+            'status' => 'approved',
+            'submitted_date' => $monthStart->copy()->addDays($daysFromMonthStart),
+        ]);
+    }
+
     Reward::factory()->create([
         'category_id' => $categories['GOAT']->id,
         'submitted_by' => $this->regularEmployee->id,
@@ -742,14 +769,32 @@ test('employee can fetch recognition recipients by shortcode for the current mon
         ->assertJsonCount(1, 'data.STAR-OF-QUARTER.employees')
         ->assertJsonPath('data.STAR-OF-QUARTER.employees.0.id', $this->regularEmployee->id)
         ->assertJsonPath('data.EXCEPTIONAL-PERFORMANCE.id', $categories['EXCEPTIONAL-PERFORMANCE']->id)
-        ->assertJsonCount(2, 'data.EXCEPTIONAL-PERFORMANCE.employees')
+        ->assertJsonPath('data.EXCEPTIONAL-PERFORMANCE.employees', [
+            [
+                'id' => $latestEmployee->id,
+                'name' => $latestEmployee->user->name,
+                'submitted_date' => $monthStart->copy()->addDays(6)->toDateString(),
+            ],
+            [
+                'id' => $this->regularEmployee->id,
+                'name' => $this->regularUser->name,
+                'submitted_date' => $monthStart->copy()->addDays(5)->toDateString(),
+            ],
+            [
+                'id' => $this->hrEmployee->id,
+                'name' => $this->hrUser->name,
+                'submitted_date' => $monthStart->copy()->addDays(3)->toDateString(),
+            ],
+        ])
         ->assertJsonPath('data.GOAT.employees', null)
         ->assertJsonPath('data.GB-PLUS.employees', null);
+
+    Auth::forgetGuards();
 
     $hrResponse = $this->withToken($this->hrToken)
         ->getJson('/api/v1/hr/rewards/recognition');
 
     $hrResponse->assertOk()
         ->assertJsonPath('data.STAR-OF-QUARTER.id', $categories['STAR-OF-QUARTER']->id)
-        ->assertJsonCount(2, 'data.EXCEPTIONAL-PERFORMANCE.employees');
+        ->assertJsonPath('data.EXCEPTIONAL-PERFORMANCE.employees', $response->json('data.EXCEPTIONAL-PERFORMANCE.employees'));
 });

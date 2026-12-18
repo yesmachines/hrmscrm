@@ -290,7 +290,7 @@ class RewardController extends Controller
         security: [['sanctum' => []]],
         tags: ['Rewards'],
         responses: [
-            new OA\Response(response: 200, description: 'Recognition recipients fetched successfully'),
+            new OA\Response(response: 200, description: 'Up to three unique recipients per category, newest first, with their latest qualifying submitted_date (YYYY-MM-DD)'),
             new OA\Response(response: 401, description: 'Unauthenticated'),
         ]
     )]
@@ -325,7 +325,7 @@ class RewardController extends Controller
             ->with(['employee:id,user_id', 'employee.user:id,name'])
             ->orderByDesc('submitted_date')
             ->orderByDesc('id')
-            ->get(['id', 'category_id', 'submitted_by'])
+            ->get(['id', 'category_id', 'submitted_by', 'submitted_date'])
             ->groupBy('category_id');
 
         $recognition = [];
@@ -344,13 +344,18 @@ class RewardController extends Controller
             }
 
             $employees = $rewardsByCategory->get($category->id, collect())
-                ->map(fn (Reward $reward) => $reward->employee)
+                ->map(function (Reward $reward): ?array {
+                    $employee = $reward->employee;
+
+                    return $employee ? [
+                        'id' => $employee->id,
+                        'name' => $employee->user?->name,
+                        'submitted_date' => $reward->submitted_date->toDateString(),
+                    ] : null;
+                })
                 ->filter()
                 ->unique('id')
-                ->map(fn (Employee $employee) => [
-                    'id' => $employee->id,
-                    'name' => $employee->user?->name,
-                ])
+                ->take(3)
                 ->values()
                 ->all();
 
