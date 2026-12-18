@@ -549,3 +549,139 @@ test('employee can download blank form via api, upload completed form, and hr ca
 
     expect($submittedDoc->fresh()->status)->toBe('approved');
 });
+
+test('employee document reminders api lists only the authenticated employees expiring or expired documents with hr filters', function () {
+    $today = now()->startOfDay();
+
+    $user = SalesCrmUser::query()->create([
+        'name' => 'Reminder Employee',
+        'email' => 'reminder.emp@example.com',
+        'password' => Hash::make('Password123!'),
+    ]);
+    $employee = Employee::query()->create([
+        'user_id' => $user->id,
+        'emp_num' => 'EMP-REM-001',
+        'designation' => 'Engineer',
+        'division' => 'Operations',
+        'status' => 1,
+        'has_report' => false,
+    ]);
+
+    $otherUser = SalesCrmUser::query()->create([
+        'name' => 'Other Reminder Employee',
+        'email' => 'other.reminder@example.com',
+        'password' => Hash::make('Password123!'),
+    ]);
+    $otherEmployee = Employee::query()->create([
+        'user_id' => $otherUser->id,
+        'emp_num' => 'EMP-REM-002',
+        'designation' => 'Engineer',
+        'division' => 'Operations',
+        'status' => 1,
+        'has_report' => false,
+    ]);
+
+    $passportType = DocumentType::query()->where('document_code', 'passport')->firstOrFail();
+    $visaType = DocumentType::query()->where('document_code', 'visa')->firstOrFail();
+    $emiratesIdType = DocumentType::query()->where('document_code', 'emirates_id')->firstOrFail();
+
+    $expiredDoc = EmployeeDocument::query()->create([
+        'employee_id' => $employee->id,
+        'document_type_id' => $passportType->id,
+        'document_number' => 'PASS-EXPIRED',
+        'expiry_date' => $today->copy()->subDays(5)->toDateString(),
+        'status' => 'approved',
+    ]);
+    $criticalDoc = EmployeeDocument::query()->create([
+        'employee_id' => $employee->id,
+        'document_type_id' => $visaType->id,
+        'document_number' => 'VISA-CRIT',
+        'expiry_date' => $today->copy()->addDays(15)->toDateString(),
+        'status' => 'approved',
+    ]);
+    $warningDoc = EmployeeDocument::query()->create([
+        'employee_id' => $employee->id,
+        'document_type_id' => $emiratesIdType->id,
+        'document_number' => 'EID-WARN',
+        'expiry_date' => $today->copy()->addDays(60)->toDateString(),
+        'status' => 'approved',
+    ]);
+    // Should be excluded (> 90 days, null expiry, and belonging to another employee)
+    EmployeeDocument::query()->create([
+        'employee_id' => $employee->id,
+        'document_type_id' => $passportType->id,
+        'document_number' => 'PASS-FAR',
+        'expiry_date' => $today->copy()->addDays(120)->toDateString(),
+        'status' => 'approved',
+    ]);
+    EmployeeDocument::query()->create([
+        'employee_id' => $employee->id,
+        'document_type_id' => $passportType->id,
+        'document_number' => 'PASS-NO-EXPIRY',
+        'expiry_date' => null,
+        'status' => 'approved',
+    ]);
+    $otherDoc = EmployeeDocument::query()->create([
+        'employee_id' => $otherEmployee->id,
+        'document_type_id' => $passportType->id,
+        'document_number' => 'PASS-OTHER',
+        'expiry_date' => $today->copy()->addDays(10)->toDateString(),
+        'status' => 'approved',
+    ]);
+
+    $this->getJson(route('api.v1.document-reminders.index'))->assertUnauthorized();
+
+    $this->actingAs($user, 'sanctum')
+        ->getJson(route('api.v1.document-reminders.index'))
+        ->assertOk()
+        ->assertJsonPath('statusCode', 200)
+        ->assertJsonPath('data.pagination.total', 3)
+        ->assertJsonPath('data.reminders.0.id', $expiredDoc->id)
+        ->assertJsonPath('data.reminders.0.urgency', 'expired')
+        ->assertJsonPath('data.reminders.1.id', $criticalDoc->id)
+        ->assertJsonPath('data.reminders.1.urgency', 'critical')
+        ->assertJsonPath('data.reminders.2.id', $warningDoc->id)
+        ->assertJsonPath('data.reminders.2.urgency', 'warning');
+
+    $this->actingAs($user, 'sanctum')
+        ->getJson(route('api.v1.document-reminders.index', ['filter' => 'expired']))
+        ->assertOk()
+        ->assertJsonPath('data.pagination.total', 1)
+        ->assertJsonPath('data.reminders.0.id', $expiredDoc->id);
+
+    $this->actingAs($user, 'sanctum')
+        ->getJson(route('api.v1.document-reminders.index', ['filter' => 'critical']))
+        ->assertOk()
+        ->assertJsonPath('data.pagination.total', 1)
+        ->assertJsonPath('data.reminders.0.id', $criticalDoc->id);
+
+    $this->actingAs($user, 'sanctum')
+        ->getJson(route('api.v1.document-reminders.index', ['filter' => 'warning']))
+        ->assertOk()
+        ->assertJsonPath('data.pagination.total', 1)
+        ->assertJsonPath('data.reminders.0.id', $warningDoc->id);
+
+    $this->actingAs($user, 'sanctum')
+        ->getJson(route('api.v1.document-reminders.index', ['search' => 'VISA-CRIT']))
+        ->assertOk()
+        ->assertJsonPath('data.pagination.total', 1)
+        ->assertJsonPath('data.reminders.0.id', $criticalDoc->id);
+
+    // Searching by another employee's document number or name must not leak their reminder
+    $this->actingAs($user, 'sanctum')
+        ->getJson(route('api.v1.document-reminders.index', ['search' => 'PASS-OTHER']))
+        ->assertOk()
+        ->assertJsonPath('data.pagination.total', 0);
+
+    $this->actingAs($user, 'sanctum')
+        ->getJson(route('api.v1.document-reminders.index', ['filter' => 'invalid']))
+        ->assertStatus(422);
+
+    // HR reminders endpoint still returns all employees' reminders
+    $hr = createHrmsLoginUser('hr');
+    $this->actingAs($hr, 'sanctum')
+        ->getJson(route('api.v1.hr.document-reminders.index'))
+        ->assertOk()
+        ->assertJsonPath('data.pagination.total', 4)
+        ->assertJsonFragment(['id' => $otherDoc->id]);
+});

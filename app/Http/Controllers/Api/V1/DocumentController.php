@@ -290,6 +290,34 @@ class DocumentController extends Controller
     }
 
     #[OA\Get(
+        path: '/api/v1/document-reminders',
+        summary: 'List authenticated employee documents expiring within 90 days or already expired',
+        security: [['sanctum' => []]],
+        tags: ['Documents'],
+        parameters: [
+            new OA\Parameter(name: 'filter', in: 'query', description: 'Filter by expired, critical (within 30 days), or warning (31 to 90 days).', required: false, schema: new OA\Schema(type: 'string', enum: ['expired', 'critical', 'warning'])),
+            new OA\Parameter(name: 'search', in: 'query', description: 'Search document name or document number.', required: false, schema: new OA\Schema(type: 'string')),
+            new OA\Parameter(name: 'per_page', in: 'query', description: 'Number of reminders per page (1–100, default 15).', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 100)),
+            new OA\Parameter(name: 'page', in: 'query', description: 'Pagination page number.', required: false, schema: new OA\Schema(type: 'integer', minimum: 1)),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Document reminders fetched successfully'),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+            new OA\Response(response: 404, description: 'Employee not found'),
+            new OA\Response(response: 422, description: 'Invalid query parameters'),
+        ]
+    )]
+    public function reminders(Request $request, EmployeeDocumentReminderService $reminderService): JsonResponse
+    {
+        $employee = $this->getEmployee($request);
+        if (! $employee) {
+            return $this->errorResponse('Employee record not found.', 404);
+        }
+
+        return $this->paginatedReminders($request, $reminderService, (int) $employee->id);
+    }
+
+    #[OA\Get(
         path: '/api/v1/hr/document-reminders',
         summary: 'List employee documents expiring within 90 days or already expired',
         security: [['sanctum' => []]],
@@ -309,6 +337,14 @@ class DocumentController extends Controller
     )]
     public function hrReminders(Request $request, EmployeeDocumentReminderService $reminderService): JsonResponse
     {
+        return $this->paginatedReminders($request, $reminderService);
+    }
+
+    private function paginatedReminders(
+        Request $request,
+        EmployeeDocumentReminderService $reminderService,
+        ?int $employeeId = null,
+    ): JsonResponse {
         $filters = $request->validate([
             'filter' => ['nullable', 'in:expired,critical,warning'],
             'search' => ['nullable', 'string', 'max:100'],
@@ -317,7 +353,7 @@ class DocumentController extends Controller
         $today = Carbon::today();
 
         $reminders = $reminderService
-            ->remindersQuery($filters['filter'] ?? null, $filters['search'] ?? null)
+            ->remindersQuery($filters['filter'] ?? null, $filters['search'] ?? null, $employeeId)
             ->with([
                 'documentType:id,document_name,category_id',
                 'employee:id,user_id,emp_num',

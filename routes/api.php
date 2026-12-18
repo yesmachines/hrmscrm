@@ -75,6 +75,7 @@ Route::prefix('v1')->group(function () {
         Route::get('documents/types/{document_type}/blank-form', [DocumentController::class, 'blankForm'])->name('api.v1.documents.blank-form');
         Route::get('documents', [DocumentController::class, 'index'])->name('api.v1.documents.index');
         Route::post('documents', [DocumentController::class, 'store'])->name('api.v1.documents.store');
+        Route::get('document-reminders', [DocumentController::class, 'reminders'])->name('api.v1.document-reminders.index');
         Route::get('documents/policies', [DocumentController::class, 'policies'])->name('api.v1.documents.policies');
         Route::get('documents/letters', [DocumentController::class, 'letters'])->name('api.v1.documents.letters');
         Route::post('documents/letters', [DocumentController::class, 'requestLetter'])->name('api.v1.documents.request-letter');

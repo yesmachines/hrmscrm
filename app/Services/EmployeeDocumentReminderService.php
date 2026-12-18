@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 class EmployeeDocumentReminderService
 {
-    public function remindersQuery(?string $filter = null, ?string $search = null): Builder
+    public function remindersQuery(?string $filter = null, ?string $search = null, ?int $employeeId = null): Builder
     {
         $today = Carbon::today();
         $ninetyDaysFromToday = (clone $today)->addDays(90);
@@ -18,6 +18,10 @@ class EmployeeDocumentReminderService
         $query = EmployeeDocument::query()
             ->whereNotNull('expiry_date')
             ->where('expiry_date', '<=', $ninetyDaysFromToday);
+
+        if ($employeeId !== null) {
+            $query->where('employee_id', $employeeId);
+        }
 
         if ($filter === 'expired') {
             $query->where('expiry_date', '<', $today);
@@ -30,13 +34,15 @@ class EmployeeDocumentReminderService
         $search = trim((string) $search);
 
         if ($search !== '') {
-            $matchingEmployeeIds = Employee::query()
-                ->where('emp_num', 'like', "%{$search}%")
-                ->orWhereHas('user', function (Builder $userQuery) use ($search): void {
-                    $userQuery->where('name', 'like', "%{$search}%")
-                        ->orWhere('email', 'like', "%{$search}%");
-                })
-                ->pluck('id');
+            $matchingEmployeeIds = $employeeId === null
+                ? Employee::query()
+                    ->where('emp_num', 'like', "%{$search}%")
+                    ->orWhereHas('user', function (Builder $userQuery) use ($search): void {
+                        $userQuery->where('name', 'like', "%{$search}%")
+                            ->orWhere('email', 'like', "%{$search}%");
+                    })
+                    ->pluck('id')
+                : collect();
 
             $query->where(function (Builder $documentQuery) use ($search, $matchingEmployeeIds): void {
                 $documentQuery->where('document_number', 'like', "%{$search}%")
