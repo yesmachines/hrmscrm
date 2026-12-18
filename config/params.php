@@ -213,7 +213,7 @@ return [
         ],
     ],
     'salary' => [
-        'currencies' => ['AED', 'USD', 'INR'],
+        'currencies' => ['AED', 'SAR', 'INR', 'USD', 'EUR'],
         'default_currency' => 'AED',
     ],
     'letter_request' => [

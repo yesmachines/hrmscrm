@@ -518,7 +518,7 @@ test('currency is normalized to upper case, unknown currencies are rejected, and
 
     $this->get(route('salaries.index', ['month' => '2026-12']))
         ->assertInertia(fn ($page) => $page
-            ->where('currencies', ['AED', 'USD', 'INR'])
+            ->where('currencies', ['AED', 'SAR', 'INR', 'USD', 'EUR'])
             ->where('defaultCurrency', 'AED')
             ->has('summary.totals', 2)
             ->where('summary.totals.USD.gross_salary', 1000)
@@ -526,6 +526,33 @@ test('currency is normalized to upper case, unknown currencies are rejected, and
             ->where('summary.totals.AED.total_deductions', 0)
             ->where('summary.totals.AED.net_salary', 2000)
             ->missing('histories'));
+
+    $sarEmployee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-CUR3');
+    $eurEmployee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-CUR4');
+
+    $this->post(route('salaries.store'), [
+        'employee_id' => $sarEmployee->emp_num,
+        'salary_month' => '2026-12',
+        'gross_salary' => '1500',
+        'currency' => 'SAR',
+        'status' => MonthlySalary::STATUS_ACTIVE,
+    ])->assertSessionHasNoErrors();
+
+    $eurCsv = "emp_num,salary_month,gross_salary,net_salary,remark\n{$eurEmployee->emp_num},2026-12,2500,2500,\n";
+    $preview = $this->post(route('salaries.import-preview'), [
+        'month' => '2026-12',
+        'currency' => 'EUR',
+        'file' => UploadedFile::fake()->createWithContent('eur.csv', $eurCsv),
+    ]);
+    $query = parse_url((string) $preview->headers->get('Location'), PHP_URL_QUERY);
+    parse_str((string) $query, $params);
+    $this->post(route('salaries.import-confirm'), [
+        'token' => $params['import_token'],
+        'status' => MonthlySalary::STATUS_ACTIVE,
+    ])->assertSessionHasNoErrors();
+
+    expect(MonthlySalary::query()->where('employee_id', $sarEmployee->emp_num)->value('currency'))->toBe('SAR')
+        ->and(MonthlySalary::query()->where('employee_id', $eurEmployee->emp_num)->value('currency'))->toBe('EUR');
 });
 
 test('comparison defaults to this month and last month and accepts two selected months', function () {

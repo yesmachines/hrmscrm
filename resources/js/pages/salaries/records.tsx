@@ -159,8 +159,8 @@ function RecordsPage({ month, filters, employees, salaries, deductionTypes, curr
                             </label>
                         </div>
                         <p className="text-sm">Calculated net salary: <strong>{money(net, form.data.currency)}</strong></p>
-                        <label className="grid gap-1 text-sm">Currency
-                            <select className="w-full min-w-0 rounded-md border bg-background px-3 py-2" onChange={(event) => form.setData('currency', event.target.value)} value={form.data.currency}>
+                        <label className="grid w-fit gap-1 text-sm">Currency
+                            <select className="w-28 min-w-0 rounded-md border bg-background px-3 py-2" onChange={(event) => form.setData('currency', event.target.value)} value={form.data.currency}>
                                 {[...new Set([...currencies, form.data.currency])].map((currency) => <option key={currency}>{currency}</option>)}
                             </select>
                             {form.errors.currency && <span className="text-destructive">{form.errors.currency}</span>}

@@ -308,8 +308,8 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
                                     <Button asChild size="sm" variant="outline"><a href={templateUrl(targetMonth, 'xls')}>Excel template</a></Button>
                                     <Button asChild size="sm" variant="outline"><a href={templateUrl(targetMonth, 'csv')}>CSV template</a></Button>
                                 </div>
-                                <label className="grid gap-1 text-sm">Currency
-                                    <select className="rounded-md border bg-background px-3 py-2" defaultValue={defaultCurrency} name="currency">
+                                <label className="grid w-fit gap-1 text-sm">Currency
+                                    <select className="w-28 rounded-md border bg-background px-3 py-2" defaultValue={defaultCurrency} name="currency">
                                         {currencies.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
                                     </select>
                                 </label>
