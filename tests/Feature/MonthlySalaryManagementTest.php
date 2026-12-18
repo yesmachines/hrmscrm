@@ -7,6 +7,8 @@ use App\Models\SalesCrm\User as SalesCrmUser;
 use App\Services\MonthlySalaryBulkImportService;
 use App\Services\MonthlySalaryService;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 
 function createSalaryEmployee(SalesCrmUser $user, string $code): Employee
 {
@@ -751,4 +753,80 @@ test('employees can only read their own active salary and hidden remarks are omi
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.net_salary', '4500.00')
         ->assertJsonPath('data.0.remark', null);
+});
+
+test('imported and created salary amounts are encrypted in the database and decrypted in admin and api responses', function () {
+    $admin = createHrmsLoginUser('admin');
+    $employeeUser = createHrmsLoginUser('hr');
+    $employee = createSalaryEmployee($employeeUser, 'SAL-ENC');
+    $this->actingAs($admin);
+
+    $csv = "emp_num,salary_month,gross_salary,net_salary,remark\n"
+        ."{$employee->emp_num},2026-12,5000,4500,Encrypted import\n";
+
+    $previewResponse = $this->post(route('salaries.import-preview'), [
+        'month' => '2026-12',
+        'currency' => 'AED',
+        'file' => UploadedFile::fake()->createWithContent('encrypted.csv', $csv),
+    ]);
+    $query = parse_url((string) $previewResponse->headers->get('Location'), PHP_URL_QUERY);
+    parse_str((string) $query, $params);
+
+    $this->post(route('salaries.import-confirm'), [
+        'token' => $params['import_token'],
+        'status' => MonthlySalary::STATUS_ACTIVE,
+    ])->assertRedirect(route('salaries.index', ['month' => '2026-12']));
+
+    $salary = MonthlySalary::query()->sole();
+    $rawSalary = DB::table('monthly_salaries')->where('id', $salary->id)->first();
+    $rawHistory = DB::table('monthly_salary_histories')->where('monthly_salary_id', $salary->id)->first();
+
+    expect($rawSalary)->not->toBeNull()
+        ->and($rawSalary->gross_salary)->not->toBe('5000.00')
+        ->and($rawSalary->total_deductions)->not->toBe('500.00')
+        ->and($rawSalary->net_salary)->not->toBe('4500.00')
+        ->and(Crypt::decryptString((string) $rawSalary->gross_salary))->toBe('5000.00')
+        ->and(Crypt::decryptString((string) $rawSalary->total_deductions))->toBe('500.00')
+        ->and(Crypt::decryptString((string) $rawSalary->net_salary))->toBe('4500.00')
+        ->and($rawHistory)->not->toBeNull()
+        ->and(json_decode((string) $rawHistory->new_values, true))->toBeNull()
+        ->and(json_decode(Crypt::decryptString((string) $rawHistory->new_values), true))
+        ->toMatchArray([
+            'gross_salary' => 5000,
+            'total_deductions' => 500,
+            'net_salary' => 4500,
+        ]);
+
+    $this->get(route('salaries.index', ['month' => '2026-12']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('summary.totals.AED.gross_salary', 5000)
+            ->where('summary.totals.AED.total_deductions', 500)
+            ->where('summary.totals.AED.net_salary', 4500));
+
+    $this->get(route('salaries.records', ['month' => '2026-12']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('salaries.data.0.gross_salary', '5000.00')
+            ->where('salaries.data.0.total_deductions', '500.00')
+            ->where('salaries.data.0.net_salary', '4500.00'));
+
+    $this->actingAs($employeeUser, 'sanctum')
+        ->getJson(route('api.v1.salary.index'))
+        ->assertOk()
+        ->assertJsonPath('data.0.gross_salary', '5000.00')
+        ->assertJsonPath('data.0.total_deductions', '500.00')
+        ->assertJsonPath('data.0.net_salary', '4500.00');
+
+    $defaultEmployee = createSalaryEmployee(createHrmsLoginUser('hr'), 'SAL-ENC-DEF');
+    $defaultSalary = MonthlySalary::query()->create([
+        'employee_id' => $defaultEmployee->emp_num,
+        'gross_salary' => 3000,
+        'net_salary' => 3000,
+        'salary_month' => '2026-12-01',
+    ]);
+    $rawDefault = DB::table('monthly_salaries')->where('id', $defaultSalary->id)->first();
+
+    expect(Crypt::decryptString((string) $rawDefault?->total_deductions))->toBe('0.00')
+        ->and($defaultSalary->fresh()?->total_deductions)->toBe('0.00');
 });

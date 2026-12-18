@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\EncryptedDecimal;
 use App\Models\SalesCrm\Employee;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -41,15 +42,24 @@ class MonthlySalary extends Model
         'status' => self::STATUS_ACTIVE,
     ];
 
+    protected static function booted(): void
+    {
+        static::creating(function (self $salary): void {
+            if (is_numeric($salary->getAttributes()['total_deductions'] ?? null)) {
+                $salary->total_deductions = $salary->getAttributes()['total_deductions'];
+            }
+        });
+    }
+
     /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
         return [
-            'gross_salary' => 'decimal:2',
-            'total_deductions' => 'decimal:2',
-            'net_salary' => 'decimal:2',
+            'gross_salary' => EncryptedDecimal::class,
+            'total_deductions' => EncryptedDecimal::class,
+            'net_salary' => EncryptedDecimal::class,
             'salary_month' => 'date:Y-m-d',
             'remark_visible_to_employee' => 'boolean',
             'status' => 'integer',

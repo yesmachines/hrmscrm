@@ -528,15 +528,12 @@ class MonthlySalaryController extends Controller
         return MonthlySalary::query()
             ->active()
             ->forMonth($month)
-            ->selectRaw('currency, SUM(gross_salary) as gross, SUM(total_deductions) as deductions, SUM(net_salary) as net')
+            ->get(['currency', 'gross_salary', 'total_deductions', 'net_salary'])
             ->groupBy('currency')
-            ->get()
-            ->mapWithKeys(fn (MonthlySalary $row): array => [
-                (string) $row->currency => [
-                    'gross_salary' => round((float) $row->getAttribute('gross'), 2),
-                    'total_deductions' => round((float) $row->getAttribute('deductions'), 2),
-                    'net_salary' => round((float) $row->getAttribute('net'), 2),
-                ],
+            ->map(fn ($rows): array => [
+                'gross_salary' => round($rows->sum(fn (MonthlySalary $row): float => (float) $row->gross_salary), 2),
+                'total_deductions' => round($rows->sum(fn (MonthlySalary $row): float => (float) $row->total_deductions), 2),
+                'net_salary' => round($rows->sum(fn (MonthlySalary $row): float => (float) $row->net_salary), 2),
             ])
             ->all();
     }

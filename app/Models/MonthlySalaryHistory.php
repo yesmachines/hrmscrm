@@ -29,8 +29,8 @@ class MonthlySalaryHistory extends Model
     protected function casts(): array
     {
         return [
-            'old_values' => 'array',
-            'new_values' => 'array',
+            'old_values' => 'encrypted:array',
+            'new_values' => 'encrypted:array',
         ];
     }
 }
