@@ -51,7 +51,7 @@ class EmployeeController extends Controller
         $all = $request->boolean('all') || $request->input('paginate') === 'false';
         $employees = $employeeService->list(
             array_merge(
-                $request->only(['search', 'department_id', 'status', 'type', 'sort_by', 'sort_order']),
+                $request->only(['search', 'department_id', 'type', 'sort_by', 'sort_order']),
                 ['exclude_me' => $request->boolean('exclude_me')],
             ),
             (int) $request->input('per_page', 15),
@@ -171,9 +171,11 @@ class EmployeeController extends Controller
 
         // Fetch hierarchy levels via cm_employee_managers
         $managersQuery = $employee->managers()
+            ->where('status', 1)
             ->with(['user:id,name,email', 'department:id,name,code']);
 
         $subordinatesQuery = $employee->subordinates()
+            ->where('status', 1)
             ->with(['user:id,name,email', 'department:id,name,code']);
 
         if ($request->filled('department_id')) {

@@ -11,7 +11,7 @@ use Illuminate\Support\Collection;
  * Shared methods are used by Admin and API controllers; change them carefully to preserve both workflows.
  */
 class EmployeeService
-{
+{ 
     /**
      * @param  array<string, mixed>  $filters
      * @return Collection<int, Employee>|LengthAwarePaginator
@@ -19,7 +19,8 @@ class EmployeeService
     public function list(array $filters, int $perPage, bool $all = false, ?int $excludeUserId = null): Collection|LengthAwarePaginator
     {
         $query = Employee::query()
-            ->with(['user:id,name,email', 'department:id,name']);
+            ->with(['user:id,name,email', 'department:id,name'])
+            ->where('status', 1);
 
         if (isset($filters['search']) && (string) $filters['search'] !== '') {
             $search = (string) $filters['search'];
@@ -48,10 +49,6 @@ class EmployeeService
 
         if (isset($filters['name'])) {
             $query->whereRelation('user', 'name', $filters['name']);
-        }
-
-        if (isset($filters['status']) && $filters['status'] !== '') {
-            $query->where('status', (int) $filters['status']);
         }
 
         if (! empty($filters['exclude_me']) && $excludeUserId !== null) {
