@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use OpenApi\Attributes as OA;
@@ -282,15 +283,16 @@ class RewardController extends Controller
     }
 
     /**
-     * Get current-month recognition recipients grouped by reward category shortcode.
+     * Get current-month recognition recipients grouped by reward category shortcode,
+     * falling back per category to the most recent qualifying recipients when empty.
      */
     #[OA\Get(
         path: '/api/v1/rewards/recognition',
-        summary: 'Get current-month reward recognition recipients',
+        summary: 'Get recognition recipients by category (current month, or most recent if none)',
         security: [['sanctum' => []]],
         tags: ['Rewards'],
         responses: [
-            new OA\Response(response: 200, description: 'Up to three unique recipients per category, newest first, with their latest qualifying submitted_date (YYYY-MM-DD)'),
+            new OA\Response(response: 200, description: 'Up to three unique recipients per category from the current month (or most recent qualifying rewards if none in the current month), newest first, with their latest qualifying submitted_date (YYYY-MM-DD)'),
             new OA\Response(response: 401, description: 'Unauthenticated'),
         ]
     )]
@@ -315,18 +317,41 @@ class RewardController extends Controller
             ->keyBy('short_code');
 
         $currentMonth = now();
-        $rewardsByCategory = Reward::query()
-            ->whereIn('category_id', $categories->pluck('id'))
-            ->whereIn('status', ['approved', 'paid'])
-            ->whereBetween('submitted_date', [
-                $currentMonth->copy()->startOfMonth(),
-                $currentMonth->copy()->endOfMonth(),
-            ])
-            ->with(['employee:id,user_id', 'employee.user:id,name'])
-            ->orderByDesc('submitted_date')
-            ->orderByDesc('id')
-            ->get(['id', 'category_id', 'submitted_by', 'submitted_date'])
-            ->groupBy('category_id');
+        $monthStart = $currentMonth->copy()->startOfMonth();
+        $monthEnd = $currentMonth->copy()->endOfMonth();
+
+        $currentMonthRewards = $this->recognitionRewardsByCategory(
+            $categories->pluck('id')->all(),
+            fn (Builder $query) => $query->whereBetween('submitted_date', [$monthStart, $monthEnd]),
+        );
+
+        $employeesByCategoryId = [];
+        $missingCategoryIds = [];
+
+        foreach ($categories as $category) {
+            $employees = $this->formatRecognitionEmployees(
+                $currentMonthRewards->get($category->id, collect()),
+            );
+
+            if ($employees === []) {
+                $missingCategoryIds[] = $category->id;
+            } else {
+                $employeesByCategoryId[$category->id] = $employees;
+            }
+        }
+
+        if ($missingCategoryIds !== []) {
+            $fallbackRewards = $this->recognitionRewardsByCategory(
+                $missingCategoryIds,
+                fn (Builder $query) => $query->where('submitted_date', '<', $monthStart),
+            );
+
+            foreach ($missingCategoryIds as $categoryId) {
+                $employeesByCategoryId[$categoryId] = $this->formatRecognitionEmployees(
+                    $fallbackRewards->get($categoryId, collect()),
+                );
+            }
+        }
 
         $recognition = [];
 
@@ -343,21 +368,7 @@ class RewardController extends Controller
                 continue;
             }
 
-            $employees = $rewardsByCategory->get($category->id, collect())
-                ->map(function (Reward $reward): ?array {
-                    $employee = $reward->employee;
-
-                    return $employee ? [
-                        'id' => $employee->id,
-                        'name' => $employee->user?->name,
-                        'submitted_date' => $reward->submitted_date->toDateString(),
-                    ] : null;
-                })
-                ->filter()
-                ->unique('id')
-                ->take(3)
-                ->values()
-                ->all();
+            $employees = $employeesByCategoryId[$category->id] ?? [];
 
             $recognition[$shortCode] = [
                 'id' => $category->id,
@@ -367,6 +378,59 @@ class RewardController extends Controller
         }
 
         return $this->successResponse($recognition, 'Recognition recipients fetched successfully.');
+    }
+
+    /**
+     * Fetch qualifying recognition rewards grouped by category ID.
+     *
+     * @param  list<int>  $categoryIds
+     * @param  callable(Builder): void  $applyDateFilter
+     * @return Collection<int, Collection<int, Reward>>
+     */
+    private function recognitionRewardsByCategory(array $categoryIds, callable $applyDateFilter): Collection
+    {
+        if ($categoryIds === []) {
+            return collect();
+        }
+
+        $query = Reward::query()
+            ->whereIn('category_id', $categoryIds)
+            ->whereIn('status', ['approved', 'paid']);
+
+        $applyDateFilter($query);
+
+        return $query
+            ->with(['employee:id,user_id,image_url', 'employee.user:id,name'])
+            ->orderByDesc('submitted_date')
+            ->orderByDesc('id')
+            ->get(['id', 'category_id', 'submitted_by', 'submitted_date'])
+            ->groupBy('category_id');
+    }
+
+    /**
+     * Format up to three unique recognition recipients from ordered rewards.
+     *
+     * @param  Collection<int, Reward>  $rewards
+     * @return list<array{id: int, name: ?string, image: ?string, submitted_date: string}>
+     */
+    private function formatRecognitionEmployees(Collection $rewards): array
+    {
+        return $rewards
+            ->map(function (Reward $reward): ?array {
+                $employee = $reward->employee;
+
+                return $employee ? [
+                    'id' => $employee->id,
+                    'name' => $employee->user?->name,
+                    'image' => $employee->photoUrl(),
+                    'submitted_date' => $reward->submitted_date->toDateString(),
+                ] : null;
+            })
+            ->filter()
+            ->unique('id')
+            ->take(3)
+            ->values()
+            ->all();
     }
 
     /**

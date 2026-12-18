@@ -685,6 +685,10 @@ test('employee can fetch their reward summary stats for mobile dashboard', funct
 });
 
 test('employee can fetch recognition recipients by shortcode for the current month', function () {
+    config(['filesystems.salescrm_asset_url' => 'https://salescrm.example.test/storage/']);
+    $this->regularEmployee->update(['image_url' => 'employees/Regular Photo.jpg']);
+    $this->hrEmployee->update(['image_url' => 'https://images.example.test/hr.jpg']);
+
     $categories = [];
 
     foreach ([
@@ -724,6 +728,7 @@ test('employee can fetch recognition recipients by shortcode for the current mon
         $additionalEmployees[$recipient] = $this->regularEmployee->replicate()->fill([
             'user_id' => $user->id,
             'emp_num' => 'EMP-'.uniqid(),
+            'image_url' => null,
         ]);
         $additionalEmployees[$recipient]->save();
     }
@@ -746,17 +751,47 @@ test('employee can fetch recognition recipients by shortcode for the current mon
     }
 
     Reward::factory()->create([
+        'category_id' => $categories['STAR-OF-QUARTER']->id,
+        'submitted_by' => $additionalEmployees['earlier']->id,
+        'status' => 'approved',
+        'submitted_date' => now()->subMonth()->startOfMonth()->addDays(2),
+    ]);
+
+    Reward::factory()->create([
         'category_id' => $categories['GOAT']->id,
         'submitted_by' => $this->regularEmployee->id,
         'status' => 'pending',
         'submitted_date' => now()->startOfMonth()->addDays(4),
     ]);
 
+    $gbNewestDate = now()->subMonth()->startOfMonth()->addDays(10);
+    $gbSecondDate = now()->subMonths(2)->startOfMonth()->addDays(5);
+    $gbThirdDate = now()->subMonths(3)->startOfMonth()->addDays(3);
+    $gbFourthDate = now()->subMonths(4)->startOfMonth()->addDays(2);
+
     Reward::factory()->create([
         'category_id' => $categories['GB-PLUS']->id,
         'submitted_by' => $this->regularEmployee->id,
         'status' => 'paid',
-        'submitted_date' => now()->subMonth()->startOfMonth()->addDays(2),
+        'submitted_date' => $gbNewestDate,
+    ]);
+    Reward::factory()->create([
+        'category_id' => $categories['GB-PLUS']->id,
+        'submitted_by' => $this->hrEmployee->id,
+        'status' => 'approved',
+        'submitted_date' => $gbSecondDate,
+    ]);
+    Reward::factory()->create([
+        'category_id' => $categories['GB-PLUS']->id,
+        'submitted_by' => $latestEmployee->id,
+        'status' => 'paid',
+        'submitted_date' => $gbThirdDate,
+    ]);
+    Reward::factory()->create([
+        'category_id' => $categories['GB-PLUS']->id,
+        'submitted_by' => $additionalEmployees['earlier']->id,
+        'status' => 'approved',
+        'submitted_date' => $gbFourthDate,
     ]);
 
     $response = $this->withToken($this->regularToken)
@@ -768,26 +803,49 @@ test('employee can fetch recognition recipients by shortcode for the current mon
         ->assertJsonPath('data.STAR-OF-QUARTER.name', 'Star of the Quarter')
         ->assertJsonCount(1, 'data.STAR-OF-QUARTER.employees')
         ->assertJsonPath('data.STAR-OF-QUARTER.employees.0.id', $this->regularEmployee->id)
+        ->assertJsonPath('data.STAR-OF-QUARTER.employees.0.image', 'https://salescrm.example.test/storage/employees/Regular%20Photo.jpg')
         ->assertJsonPath('data.EXCEPTIONAL-PERFORMANCE.id', $categories['EXCEPTIONAL-PERFORMANCE']->id)
         ->assertJsonPath('data.EXCEPTIONAL-PERFORMANCE.employees', [
             [
                 'id' => $latestEmployee->id,
                 'name' => $latestEmployee->user->name,
+                'image' => null,
                 'submitted_date' => $monthStart->copy()->addDays(6)->toDateString(),
             ],
             [
                 'id' => $this->regularEmployee->id,
                 'name' => $this->regularUser->name,
+                'image' => 'https://salescrm.example.test/storage/employees/Regular%20Photo.jpg',
                 'submitted_date' => $monthStart->copy()->addDays(5)->toDateString(),
             ],
             [
                 'id' => $this->hrEmployee->id,
                 'name' => $this->hrUser->name,
+                'image' => 'https://images.example.test/hr.jpg',
                 'submitted_date' => $monthStart->copy()->addDays(3)->toDateString(),
             ],
         ])
         ->assertJsonPath('data.GOAT.employees', null)
-        ->assertJsonPath('data.GB-PLUS.employees', null);
+        ->assertJsonPath('data.GB-PLUS.employees', [
+            [
+                'id' => $this->regularEmployee->id,
+                'name' => $this->regularUser->name,
+                'image' => 'https://salescrm.example.test/storage/employees/Regular%20Photo.jpg',
+                'submitted_date' => $gbNewestDate->toDateString(),
+            ],
+            [
+                'id' => $this->hrEmployee->id,
+                'name' => $this->hrUser->name,
+                'image' => 'https://images.example.test/hr.jpg',
+                'submitted_date' => $gbSecondDate->toDateString(),
+            ],
+            [
+                'id' => $latestEmployee->id,
+                'name' => $latestEmployee->user->name,
+                'image' => null,
+                'submitted_date' => $gbThirdDate->toDateString(),
+            ],
+        ]);
 
     Auth::forgetGuards();
 
