@@ -171,9 +171,11 @@ class EmployeeController extends Controller
 
         // Fetch hierarchy levels via cm_employee_managers
         $managersQuery = $employee->managers()
+            ->where('status', 1)
             ->with(['user:id,name,email', 'department:id,name,code']);
 
         $subordinatesQuery = $employee->subordinates()
+            ->where('status', 1)
             ->with(['user:id,name,email', 'department:id,name,code']);
 
         if ($request->filled('department_id')) {
