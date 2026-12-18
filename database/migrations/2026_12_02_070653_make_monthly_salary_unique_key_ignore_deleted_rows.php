@@ -9,9 +9,9 @@ return new class extends Migration
     /**
      * Run the migrations.
      *
-     * live_key is 1 for live rows and NULL for soft-deleted rows. MySQL treats NULLs as
-     * distinct in unique indexes, so any number of deleted rows may share an employee and
-     * month while only one live row is allowed.
+     * Allows re-adding a salary for the same employee and month after soft-deletion.
+     * `live_key` is 1 when not deleted and NULL when soft-deleted (unrelated to Draft/Active status),
+     * so MySQL allows only one non-deleted row per employee/month while ignoring deleted rows.
      */
     public function up(): void
     {
