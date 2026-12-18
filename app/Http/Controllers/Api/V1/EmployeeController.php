@@ -57,6 +57,7 @@ class EmployeeController extends Controller
             (int) $request->input('per_page', 15),
             $all,
             (int) $user->id,
+            activeOnly: true,
         );
 
         if ($employees instanceof Collection) {

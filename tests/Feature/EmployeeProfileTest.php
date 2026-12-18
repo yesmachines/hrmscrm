@@ -68,8 +68,10 @@ afterEach(function () {
         'active.phone@example.com',
         'inactive.phone@example.com',
         'new.phone@example.com',
+        'active.listing@example.com',
+        'inactive.listing@example.com',
     ];
-    $testEmpNums = ['T-9001', 'T-9002', 'T-9003', 'T-9999', 'T-9010', 'T-9011', 'T-9016', 'T-9021', 'T-PHONE-ACTIVE', 'T-PHONE-INACTIVE', 'T-PHONE-NEW'];
+    $testEmpNums = ['T-9001', 'T-9002', 'T-9003', 'T-9999', 'T-9010', 'T-9011', 'T-9016', 'T-9021', 'T-PHONE-ACTIVE', 'T-PHONE-INACTIVE', 'T-PHONE-NEW', 'T-LIST-ACTIVE', 'T-LIST-INACTIVE'];
     if (isset($this->codeBackfillEmail)) {
         $testEmails[] = $this->codeBackfillEmail;
         $testEmpNums[] = $this->codeBackfillEmpNum;
@@ -689,4 +691,68 @@ test('authenticated users can create an employee with image upload, highest educ
     expect($profile)->not->toBeNull()
         ->and($profile->highest_education)->toBe('Secondary School')
         ->and($profile->visa_from)->toBe($this->organisation->org_name);
+});
+
+test('admin index lists both active and inactive employees while api lists only active employees', function () {
+    $admin = createHrmsLoginUser('admin');
+
+    $activeUser = SalesCrmUser::query()->create([
+        'name' => 'Active Listing Employee',
+        'email' => 'active.listing@example.com',
+        'password' => 'Password123!',
+    ]);
+    $activeEmployee = Employee::query()->create([
+        'user_id' => $activeUser->id,
+        'organisation_id' => $this->organisation->id,
+        'emp_num' => 'T-LIST-ACTIVE',
+        'designation' => 'ListingTester',
+        'division' => 'ops',
+        'department_id' => $this->departmentId,
+        'status' => 1,
+    ]);
+
+    $inactiveUser = SalesCrmUser::query()->create([
+        'name' => 'Inactive Listing Employee',
+        'email' => 'inactive.listing@example.com',
+        'password' => 'Password123!',
+    ]);
+    $inactiveEmployee = Employee::query()->create([
+        'user_id' => $inactiveUser->id,
+        'organisation_id' => $this->organisation->id,
+        'emp_num' => 'T-LIST-INACTIVE',
+        'designation' => 'ListingTester',
+        'division' => 'ops',
+        'department_id' => $this->departmentId,
+        'status' => 0,
+    ]);
+
+    $this->actingAs($admin)
+        ->withoutVite()
+        ->get(route('employees.index', ['designation' => 'ListingTester']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('employees.total', 2)
+            ->where('employees.data', fn ($rows) => collect($rows)->pluck('id')->sort()->values()->all() === [$activeEmployee->id, $inactiveEmployee->id]));
+
+    $this->actingAs($admin)
+        ->withoutVite()
+        ->get(route('employees.index', ['designation' => 'ListingTester', 'status' => 0]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('employees.total', 1)
+            ->where('employees.data.0.id', $inactiveEmployee->id));
+
+    $this->actingAs($admin)
+        ->withoutVite()
+        ->get(route('employees.index', ['designation' => 'ListingTester', 'status' => 1]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('employees.total', 1)
+            ->where('employees.data.0.id', $activeEmployee->id));
+
+    $this->actingAs($activeUser, 'sanctum')
+        ->getJson(route('api.v1.employees.index', ['department_id' => $this->departmentId, 'all' => 1, 'status' => 0]))
+        ->assertOk()
+        ->assertJsonPath('data.employees_count', 1)
+        ->assertJsonPath('data.employees.0.id', $activeEmployee->id);
 });
