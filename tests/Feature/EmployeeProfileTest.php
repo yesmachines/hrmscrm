@@ -253,6 +253,12 @@ test('employees:generate-codes dry-runs by default, omits inactive employees, re
             ->where('organisation_id', $this->organisation->id)
             ->where('status', 1)
             ->count();
+        $existingYmBeforeDateCount = Employee::query()
+            ->where('organisation_id', $this->organisation->id)
+            ->where('status', 1)
+            ->whereNotNull('joining_date')
+            ->whereDate('joining_date', '<=', '2021-06-07')
+            ->count();
         $nextOrgId = max(
             (int) Organisation::withTrashed()->max('id'),
             (int) Employee::query()->max('organisation_id'),
@@ -304,6 +310,8 @@ test('employees:generate-codes dry-runs by default, omits inactive employees, re
         $ymExisting = $createEmployee('YM Existing Code', 'T-9022-'.fake()->uuid(), $this->organisation->id, 'YMEMP20210607000001', '2021-06-07');
         $yaInactive = $createEmployee('YA Inactive Code', 'T-9026-'.fake()->uuid(), $yaOrg->id, 'YA001', '2021-01-01', 0);
         $yaExisting = $createEmployee('YA Existing Code', 'T-9023-'.fake()->uuid(), $yaOrg->id, 'OLD-YA-99', '2022-02-03');
+        $yaEarlier = $createEmployee('YA Earlier Joiner', 'T-9027-'.fake()->uuid(), $yaOrg->id, null, '2020-01-15');
+        $yaNullJoining = $createEmployee('YA Null Joiner', 'T-9028-'.fake()->uuid(), $yaOrg->id, null, null);
         $ymsNull = $createEmployee('YMS Null Code', 'T-9024-'.fake()->uuid(), $ymsOrg->id, '', '2023-03-04');
         $skippedNoOrg = $createEmployee('No Org Employee', 'T-9025-'.fake()->uuid(), null, 'KEEP-ME', null);
 
@@ -315,6 +323,8 @@ test('employees:generate-codes dry-runs by default, omits inactive employees, re
             ->and($ymExisting->fresh()->employee_code)->toBe('YMEMP20210607000001')
             ->and($yaInactive->fresh()->employee_code)->toBe('YA001')
             ->and($yaExisting->fresh()->employee_code)->toBe('OLD-YA-99')
+            ->and($yaEarlier->fresh()->employee_code)->toBeNull()
+            ->and($yaNullJoining->fresh()->employee_code)->toBeNull()
             ->and($ymsNull->fresh()->employee_code)->toBe('')
             ->and($skippedNoOrg->fresh()->employee_code)->toBe('KEEP-ME')
             ->and(Storage::disk('local')->files('employee-import-logs'))->toBe([]);
@@ -322,20 +332,24 @@ test('employees:generate-codes dry-runs by default, omits inactive employees, re
         $this->artisan('employees:generate-codes', ['--force' => true])
             ->assertExitCode(0);
 
-        $expectedYm1 = 'YM'.str_pad((string) ($existingYmCount + 1), 3, '0', STR_PAD_LEFT);
-        $expectedYm2 = 'YM'.str_pad((string) ($existingYmCount + 2), 3, '0', STR_PAD_LEFT);
+        $expectedYmDated = 'YM'.str_pad((string) ($existingYmBeforeDateCount + 1), 3, '0', STR_PAD_LEFT);
+        $expectedYmNull = 'YM'.str_pad((string) ($existingYmCount + 2), 3, '0', STR_PAD_LEFT);
 
         $ymNullFresh = $ymNull->fresh();
         $ymExistingFresh = $ymExisting->fresh();
         $yaInactiveFresh = $yaInactive->fresh();
         $yaExistingFresh = $yaExisting->fresh();
+        $yaEarlierFresh = $yaEarlier->fresh();
+        $yaNullJoiningFresh = $yaNullJoining->fresh();
         $ymsNullFresh = $ymsNull->fresh();
         $skippedFresh = $skippedNoOrg->fresh();
 
-        expect($ymNullFresh->employee_code)->toBe($expectedYm1)
-            ->and($ymExistingFresh->employee_code)->toBe($expectedYm2)
+        expect($ymExistingFresh->employee_code)->toBe($expectedYmDated)
+            ->and($ymNullFresh->employee_code)->toBe($expectedYmNull)
             ->and($yaInactiveFresh->employee_code)->toBe('YA001')
-            ->and($yaExistingFresh->employee_code)->toBe('YA002')
+            ->and($yaEarlierFresh->employee_code)->toBe('YA002')
+            ->and($yaExistingFresh->employee_code)->toBe('YA003')
+            ->and($yaNullJoiningFresh->employee_code)->toBe('YA004')
             ->and($ymsNullFresh->employee_code)->toBe('YMS001')
             ->and($skippedFresh->employee_code)->toBe('KEEP-ME')
             ->and($ymExistingFresh->emp_num)->toBe($ymExisting->emp_num)
@@ -354,11 +368,13 @@ test('employees:generate-codes dry-runs by default, omits inactive employees, re
         expect($log['file_name'])->toBe('Employee code generation (employees:generate-codes)')
             ->and($log['status'])->toBe('completed_with_errors')
             ->and($recordsByEmployeeId->has($yaInactive->id))->toBeFalse()
-            ->and($recordsByEmployeeId[$ymNull->id]['action'])->toBe('updated')
-            ->and($recordsByEmployeeId[$ymNull->id]['changes']['Employee Code'])->toBe(['old' => null, 'new' => $expectedYm1])
             ->and($recordsByEmployeeId[$ymExisting->id]['action'])->toBe('updated')
-            ->and($recordsByEmployeeId[$ymExisting->id]['changes']['Employee Code'])->toBe(['old' => 'YMEMP20210607000001', 'new' => $expectedYm2])
-            ->and($recordsByEmployeeId[$yaExisting->id]['changes']['Employee Code'])->toBe(['old' => 'OLD-YA-99', 'new' => 'YA002'])
+            ->and($recordsByEmployeeId[$ymExisting->id]['changes']['Employee Code'])->toBe(['old' => 'YMEMP20210607000001', 'new' => $expectedYmDated])
+            ->and($recordsByEmployeeId[$ymNull->id]['action'])->toBe('updated')
+            ->and($recordsByEmployeeId[$ymNull->id]['changes']['Employee Code'])->toBe(['old' => null, 'new' => $expectedYmNull])
+            ->and($recordsByEmployeeId[$yaEarlier->id]['changes']['Employee Code'])->toBe(['old' => null, 'new' => 'YA002'])
+            ->and($recordsByEmployeeId[$yaExisting->id]['changes']['Employee Code'])->toBe(['old' => 'OLD-YA-99', 'new' => 'YA003'])
+            ->and($recordsByEmployeeId[$yaNullJoining->id]['changes']['Employee Code'])->toBe(['old' => null, 'new' => 'YA004'])
             ->and($recordsByEmployeeId[$ymsNull->id]['changes']['Employee Code'])->toBe(['old' => '', 'new' => 'YMS001'])
             ->and(collect($log['errors'])->pluck('employee_id'))->toContain($skippedNoOrg->id);
 

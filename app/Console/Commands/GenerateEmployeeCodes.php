@@ -24,8 +24,8 @@ class GenerateEmployeeCodes extends Command
         $employees = Employee::query()
             ->with('user:id,name')
             ->where('status', 1)
-            ->orderBy('id')
-            ->get(['id', 'user_id', 'emp_num', 'organisation_id', 'employee_code']);
+            ->orderByRaw('joining_date IS NULL ASC, joining_date ASC, id ASC')
+            ->get(['id', 'user_id', 'emp_num', 'organisation_id', 'joining_date', 'employee_code']);
 
         /** @var array<int, string|null> $prefixesByOrgId */
         $prefixesByOrgId = [];
@@ -65,7 +65,7 @@ class GenerateEmployeeCodes extends Command
 
             if ($prefix === null) {
                 $message = 'Skipped: missing organisation or short name';
-                $rows[] = [$employee->id, $employee->emp_num, $employee->organisation_id ?? '—', $oldCode ?? '—', '—', $message];
+                $rows[] = [$employee->id, $employee->emp_num, $employee->organisation_id ?? '—', $employee->joining_date?->format('Y-m-d') ?? '—', $oldCode ?? '—', '—', $message];
                 $errors[] = [
                     'field' => 'organisation_id',
                     'row' => null,
@@ -94,7 +94,7 @@ class GenerateEmployeeCodes extends Command
                 $unchangedCount++;
             }
 
-            $rows[] = [$employee->id, $employee->emp_num, $prefix, $oldCode ?? '—', $newCode, $action];
+            $rows[] = [$employee->id, $employee->emp_num, $prefix, $employee->joining_date?->format('Y-m-d') ?? '—', $oldCode ?? '—', $newCode, $action];
             $records[] = [
                 'employee_id' => $employee->id,
                 'employee_number' => $employee->emp_num,
@@ -112,7 +112,7 @@ class GenerateEmployeeCodes extends Command
         }
 
         if ($rows !== []) {
-            $this->table(['ID', 'Emp no.', 'Org', 'Old code', 'New code', 'Result'], $rows);
+            $this->table(['ID', 'Emp no.', 'Org', 'Joining date', 'Old code', 'New code', 'Result'], $rows);
         }
 
         $this->line(sprintf(
