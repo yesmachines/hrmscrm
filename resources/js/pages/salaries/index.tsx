@@ -1,11 +1,28 @@
 import { Head, router } from '@inertiajs/react';
-import { ChevronDown, Download, FileSpreadsheet, UploadCloud } from 'lucide-react';
+import {
+    ChevronDown,
+    Download,
+    FileSpreadsheet,
+    UploadCloud,
+} from 'lucide-react';
 import { useState } from 'react';
-import { money, salaryFields, SalaryNavigation } from '@/components/salary-list';
+import { MonthPicker } from '@/components/month-picker';
+import {
+    money,
+    salaryFields,
+    SalaryNavigation,
+} from '@/components/salary-list';
 import type { Amounts } from '@/components/salary-list';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -15,9 +32,23 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { copyConfirm, copyPreview, importConfirm, importDiscard, importErrors, importPreview as importPreviewRoute, index, template } from '@/routes/salaries';
+import {
+    copyConfirm,
+    copyPreview,
+    importConfirm,
+    importDiscard,
+    importErrors,
+    importPreview as importPreviewRoute,
+    index,
+    template,
+} from '@/routes/salaries';
 
-type PreviewRow = Amounts<number | string> & { employee_id: string; employee_name: string | null; deduction_type: string | null; currency: string };
+type PreviewRow = Amounts<number | string> & {
+    employee_id: string;
+    employee_name: string | null;
+    deduction_type: string | null;
+    currency: string;
+};
 type ImportMode = 'upload' | 'copy';
 
 interface Props {
@@ -31,21 +62,39 @@ interface Props {
     currencies: string[];
     defaultCurrency: string;
     canManageSalaryStatus: boolean;
-    importPreview: { total_rows: number; valid_rows: PreviewRow[]; invalid_rows: { row: number; error: string }[] } | null;
+    importPreview: {
+        total_rows: number;
+        valid_rows: PreviewRow[];
+        invalid_rows: { row: number; error: string }[];
+    } | null;
     importToken: string | null;
     importExpired: boolean;
     errors?: Record<string, string>;
 }
 
-const templateUrl = (month: string, format: 'csv' | 'xlsx') => template.url({ query: { month, format } });
+const templateUrl = (month: string, format: 'csv' | 'xlsx') =>
+    template.url({ query: { month, format } });
 
 const totalCardStyles = {
-    gross_salary: 'border-purple-200/60 from-purple-500/5 to-purple-500/15 text-purple-800 dark:border-purple-900/50 dark:text-purple-300',
-    total_deductions: 'border-rose-200/60 from-rose-500/5 to-rose-500/15 text-rose-800 dark:border-rose-900/50 dark:text-rose-300',
-    net_salary: 'border-teal-200/60 from-teal-500/5 to-teal-500/15 text-teal-800 dark:border-teal-900/50 dark:text-teal-300',
+    gross_salary:
+        'border-purple-200/60 from-purple-500/5 to-purple-500/15 text-purple-800 dark:border-purple-900/50 dark:text-purple-300',
+    total_deductions:
+        'border-rose-200/60 from-rose-500/5 to-rose-500/15 text-rose-800 dark:border-rose-900/50 dark:text-rose-300',
+    net_salary:
+        'border-teal-200/60 from-teal-500/5 to-teal-500/15 text-teal-800 dark:border-teal-900/50 dark:text-teal-300',
 };
 
-export default function SalariesIndex({ month, summary, currencies, defaultCurrency, canManageSalaryStatus, importPreview, importToken, importExpired, errors }: Props) {
+export default function SalariesIndex({
+    month,
+    summary,
+    currencies,
+    defaultCurrency,
+    canManageSalaryStatus,
+    importPreview,
+    importToken,
+    importExpired,
+    errors,
+}: Props) {
     const [open, setOpen] = useState(false);
     const [targetMonth, setTargetMonth] = useState(month);
     const [mode, setMode] = useState<ImportMode>('upload');
@@ -75,17 +124,27 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
         setBusy(true);
 
         try {
-            const response = await fetch(copyPreview.url({ query: { month: targetMonth } }), { headers: { Accept: 'application/json' } });
+            const response = await fetch(
+                copyPreview.url({ query: { month: targetMonth } }),
+                { headers: { Accept: 'application/json' } },
+            );
 
             if (!response.ok) {
-                throw new Error('Could not load previous month salaries. Try again.');
+                throw new Error(
+                    'Could not load previous month salaries. Try again.',
+                );
             }
 
-            const { records }: { records: PreviewRow[] } = await response.json();
+            const { records }: { records: PreviewRow[] } =
+                await response.json();
             setCopyRows(records);
             setSelected(records.map(({ employee_id }) => employee_id));
         } catch (failure) {
-            setError(failure instanceof Error ? failure.message : 'Could not load previous month salaries.');
+            setError(
+                failure instanceof Error
+                    ? failure.message
+                    : 'Could not load previous month salaries.',
+            );
         } finally {
             setBusy(false);
         }
@@ -103,11 +162,12 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
         const options = {
             preserveScroll: true,
             onStart: () => {
-               setBusy(true);
-               setError('');
-           },
+                setBusy(true);
+                setError('');
+            },
             onSuccess: () => setOpen(false),
-            onError: (issues: Record<string, string>) => setError(Object.values(issues).join(' ')),
+            onError: (issues: Record<string, string>) =>
+                setError(Object.values(issues).join(' ')),
             onFinish: () => setBusy(false),
         };
 
@@ -116,11 +176,15 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
             data.set('month', targetMonth);
             router.post(importPreviewRoute.url(), data, options);
         } else {
-            router.post(copyConfirm.url(), {
-                month: targetMonth,
-                employee_ids: selected,
-                status: canManageSalaryStatus ? Number(salaryStatus) : 0,
-            }, options);
+            router.post(
+                copyConfirm.url(),
+                {
+                    month: targetMonth,
+                    employee_ids: selected,
+                    status: canManageSalaryStatus ? Number(salaryStatus) : 0,
+                },
+                options,
+            );
         }
     };
 
@@ -131,12 +195,26 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
     };
 
     const cards = [
-        { label: 'Active employees', values: [String(summary.total_employees)], style: 'border-blue-200/60 from-blue-500/5 to-blue-500/15 text-blue-800 dark:border-blue-900/50 dark:text-blue-300' },
-        { label: 'Salary entered', values: [String(summary.salary_entered)], style: 'border-emerald-200/60 from-emerald-500/5 to-emerald-500/15 text-emerald-800 dark:border-emerald-900/50 dark:text-emerald-300' },
-        { label: 'Salary pending', values: [String(summary.salary_pending)], style: 'border-amber-200/60 from-amber-500/5 to-amber-500/15 text-amber-800 dark:border-amber-900/50 dark:text-amber-300' },
+        {
+            label: 'Active employees',
+            values: [String(summary.total_employees)],
+            style: 'border-blue-200/60 from-blue-500/5 to-blue-500/15 text-blue-800 dark:border-blue-900/50 dark:text-blue-300',
+        },
+        {
+            label: 'Salary entered',
+            values: [String(summary.salary_entered)],
+            style: 'border-emerald-200/60 from-emerald-500/5 to-emerald-500/15 text-emerald-800 dark:border-emerald-900/50 dark:text-emerald-300',
+        },
+        {
+            label: 'Salary pending',
+            values: [String(summary.salary_pending)],
+            style: 'border-amber-200/60 from-amber-500/5 to-amber-500/15 text-amber-800 dark:border-amber-900/50 dark:text-amber-300',
+        },
         ...salaryFields.map(({ key, label }) => ({
             label: `Total ${label.toLowerCase()}`,
-            values: Object.entries(summary.totals).map(([currency, totals]) => money(totals[key], currency)),
+            values: Object.entries(summary.totals).map(([currency, totals]) =>
+                money(totals[key], currency),
+            ),
             style: totalCardStyles[key],
         })),
     ];
@@ -147,46 +225,97 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
             <header className="flex flex-wrap items-end justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-semibold">Monthly Salaries</h1>
-                    <p className="mt-1 text-sm text-muted-foreground">Salary overview for {month}.</p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                        Salary overview for {month}.
+                    </p>
                 </div>
-                <form className="flex items-end gap-2" key={month} onSubmit={(event) => {
-                    event.preventDefault();
-                    const selectedMonth = new FormData(event.currentTarget).get('month');
+                <form
+                    className="flex items-end gap-2"
+                    key={month}
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        const selectedMonth = new FormData(
+                            event.currentTarget,
+                        ).get('month');
 
-                    if (typeof selectedMonth === 'string' && selectedMonth !== month) {
-                        router.get(index.url({ query: { month: selectedMonth } }));
-                    }
-                }}>
-                    <label className="grid gap-1 text-sm">
-                        Salary month
-                        <Input defaultValue={month} name="month" required type="month" />
-                    </label>
-                    <Button type="submit" variant="outline">Apply</Button>
+                        if (
+                            typeof selectedMonth === 'string' &&
+                            selectedMonth !== month
+                        ) {
+                            router.get(
+                                index.url({ query: { month: selectedMonth } }),
+                            );
+                        }
+                    }}
+                >
+                    <div className="grid gap-1 text-sm">
+                        <label htmlFor="salary-overview-month">
+                            Salary month
+                        </label>
+                        <MonthPicker
+                            defaultValue={month}
+                            id="salary-overview-month"
+                            name="month"
+                            required
+                        />
+                    </div>
+                    <Button type="submit" variant="outline">
+                        Apply
+                    </Button>
                 </form>
             </header>
             <SalaryNavigation current="overview" month={month} />
 
-            <section aria-label="Monthly salary summary" className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <section
+                aria-label="Monthly salary summary"
+                className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3"
+            >
                 {cards.map(({ label, values, style }) => (
-                    <div className={`min-w-0 rounded-xl border bg-linear-to-br p-5 shadow-sm transition-shadow hover:shadow ${style}`} key={label}>
+                    <div
+                        className={`min-w-0 rounded-xl border bg-linear-to-br p-5 shadow-sm transition-shadow hover:shadow ${style}`}
+                        key={label}
+                    >
                         <p className="text-sm font-medium">{label}</p>
                         <div className="mt-3 space-y-1 text-2xl font-semibold tabular-nums">
-                            {values.map((value) => <p className="wrap-break-word" key={value}>{value}</p>)}
+                            {values.map((value) => (
+                                <p className="wrap-break-word" key={value}>
+                                    {value}
+                                </p>
+                            ))}
                         </div>
                     </div>
                 ))}
             </section>
 
-            <section aria-labelledby="salary-import-heading" className="space-y-5 rounded-xl border bg-card p-4 shadow-sm sm:p-6">
+            <section
+                aria-labelledby="salary-import-heading"
+                className="space-y-5 rounded-xl border bg-card p-4 shadow-sm sm:p-6"
+            >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="max-w-2xl">
-                        <h2 className="font-semibold" id="salary-import-heading">Bulk import</h2>
-                        <p className="mt-1 text-sm text-muted-foreground">Choose a salary month, then upload a file or copy eligible salaries from the previous month.</p>
-                        <p className="mt-2 text-sm text-muted-foreground">Enter the employee number, salary month, gross salary, and net salary. Remarks are optional. Deductions are calculated automatically.</p>
+                        <h2
+                            className="font-semibold"
+                            id="salary-import-heading"
+                        >
+                            Bulk import
+                        </h2>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            Choose a salary month, then upload a file or copy
+                            eligible salaries from the previous month.
+                        </p>
+                        <p className="mt-2 text-sm text-muted-foreground">
+                            Enter the employee number, salary month, gross
+                            salary, and net salary. Remarks are optional.
+                            Deductions are calculated automatically.
+                        </p>
                     </div>
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <Button className="gap-2 shadow-2xs" type="button" variant="outline">
+                            <Button
+                                className="gap-2 shadow-2xs"
+                                type="button"
+                                variant="outline"
+                            >
                                 <FileSpreadsheet className="size-4 text-emerald-600" />
                                 Import &amp; Template
                                 <ChevronDown className="size-3.5 text-muted-foreground" />
@@ -198,9 +327,21 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
                                 Upload or copy salaries
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
-                            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Templates for {month}</DropdownMenuLabel>
-                            <DropdownMenuItem asChild><a href={templateUrl(month, 'xlsx')}><FileSpreadsheet className="size-4 text-emerald-600" /> Excel template (.xlsx)</a></DropdownMenuItem>
-                            <DropdownMenuItem asChild><a href={templateUrl(month, 'csv')}><Download className="size-4" /> CSV template (.csv)</a></DropdownMenuItem>
+                            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+                                Templates for {month}
+                            </DropdownMenuLabel>
+                            <DropdownMenuItem asChild>
+                                <a href={templateUrl(month, 'xlsx')}>
+                                    <FileSpreadsheet className="size-4 text-emerald-600" />{' '}
+                                    Excel template (.xlsx)
+                                </a>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem asChild>
+                                <a href={templateUrl(month, 'csv')}>
+                                    <Download className="size-4" /> CSV template
+                                    (.csv)
+                                </a>
+                            </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
                 </div>
@@ -209,154 +350,463 @@ export default function SalariesIndex({ month, summary, currencies, defaultCurre
                     <div className="space-y-4 rounded-lg border bg-muted/25 p-4 sm:p-5">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <div className="flex flex-wrap items-center gap-2">
-                                <h3 className="mr-1 font-semibold">Import preview</h3>
-                                <Badge variant="secondary">{importPreview.total_rows} total</Badge>
-                                <Badge variant="outline">{importPreview.valid_rows.length} valid</Badge>
-                                <Badge variant={importPreview.invalid_rows.length ? 'destructive' : 'outline'}>{importPreview.invalid_rows.length} invalid</Badge>
+                                <h3 className="mr-1 font-semibold">
+                                    Import preview
+                                </h3>
+                                <Badge variant="secondary">
+                                    {importPreview.total_rows} total
+                                </Badge>
+                                <Badge variant="outline">
+                                    {importPreview.valid_rows.length} valid
+                                </Badge>
+                                <Badge
+                                    variant={
+                                        importPreview.invalid_rows.length
+                                            ? 'destructive'
+                                            : 'outline'
+                                    }
+                                >
+                                    {importPreview.invalid_rows.length} invalid
+                                </Badge>
                             </div>
-                            {importPreview.invalid_rows.length > 0 && importToken && (
-                                <Button asChild size="sm" variant="outline">
-                                    <a href={importErrors.url({ query: { token: importToken } })}><Download className="size-4" /> Download invalid rows</a>
-                                </Button>
-                            )}
+                            {importPreview.invalid_rows.length > 0 &&
+                                importToken && (
+                                    <Button asChild size="sm" variant="outline">
+                                        <a
+                                            href={importErrors.url({
+                                                query: { token: importToken },
+                                            })}
+                                        >
+                                            <Download className="size-4" />{' '}
+                                            Download invalid rows
+                                        </a>
+                                    </Button>
+                                )}
                         </div>
                         {importPreview.valid_rows.length > 0 && (
                             <div className="max-h-60 overflow-auto rounded-md border bg-card">
                                 <table className="w-full min-w-[40rem] text-left text-sm">
-                                    <thead className="sticky top-0 bg-muted"><tr><th className="p-3">Employee</th><th className="p-3">Deduction type</th>{salaryFields.map(({ key, label }) => <th className="p-3" key={key}>{label}</th>)}</tr></thead>
+                                    <thead className="sticky top-0 bg-muted">
+                                        <tr>
+                                            <th className="p-3">Employee</th>
+                                            <th className="p-3">
+                                                Deduction type
+                                            </th>
+                                            {salaryFields.map(
+                                                ({ key, label }) => (
+                                                    <th
+                                                        className="p-3"
+                                                        key={key}
+                                                    >
+                                                        {label}
+                                                    </th>
+                                                ),
+                                            )}
+                                        </tr>
+                                    </thead>
                                     <tbody>
                                         {importPreview.valid_rows.map((row) => (
-                                            <tr className="border-t" key={row.employee_id}>
-                                                <td className="p-3">{row.employee_name ?? 'Employee'} ({row.employee_id})</td>
-                                                <td className="p-3">{row.deduction_type ?? '—'}</td>
-                                                {salaryFields.map(({ key }) => <td className="p-3" key={key}>{money(row[key], row.currency)}</td>)}
+                                            <tr
+                                                className="border-t"
+                                                key={row.employee_id}
+                                            >
+                                                <td className="p-3">
+                                                    {row.employee_name ??
+                                                        'Employee'}{' '}
+                                                    ({row.employee_id})
+                                                </td>
+                                                <td className="p-3">
+                                                    {row.deduction_type ?? '—'}
+                                                </td>
+                                                {salaryFields.map(({ key }) => (
+                                                    <td
+                                                        className="p-3"
+                                                        key={key}
+                                                    >
+                                                        {money(
+                                                            row[key],
+                                                            row.currency,
+                                                        )}
+                                                    </td>
+                                                ))}
                                             </tr>
                                         ))}
                                     </tbody>
                                 </table>
                             </div>
                         )}
-                        {importPreview.valid_rows.length > 0 && (
-                            canManageSalaryStatus ? (
+                        {importPreview.valid_rows.length > 0 &&
+                            (canManageSalaryStatus ? (
                                 <label className="grid w-fit gap-1 text-sm">
                                     Save imported salaries as
-                                    <select className="rounded-md border bg-background px-3 py-2" onChange={(event) => setSalaryStatus(event.target.value)} value={salaryStatus}>
-                                        <option value="0">Draft — requires approval</option>
+                                    <select
+                                        className="rounded-md border bg-background px-3 py-2"
+                                        onChange={(event) =>
+                                            setSalaryStatus(event.target.value)
+                                        }
+                                        value={salaryStatus}
+                                    >
+                                        <option value="0">
+                                            Draft — requires approval
+                                        </option>
                                         <option value="1">Active</option>
                                     </select>
                                 </label>
                             ) : (
-                                <p className="text-sm text-muted-foreground">These salaries will be imported as drafts and require Finance/Admin approval.</p>
-                            )
-                        )}
+                                <p className="text-sm text-muted-foreground">
+                                    These salaries will be imported as drafts
+                                    and require Finance/Admin approval.
+                                </p>
+                            ))}
                         {importPreview.invalid_rows.length > 0 && (
                             <ul className="max-h-48 divide-y overflow-auto rounded-md border bg-card px-4 text-sm">
-                                {importPreview.invalid_rows.map(({ row, error: rowError }) => (
-                                    <li className="flex gap-3 py-2.5" key={row}><span className="shrink-0 font-medium">Row {row}</span><span className="text-destructive">{rowError}</span></li>
-                                ))}
+                                {importPreview.invalid_rows.map(
+                                    ({ row, error: rowError }) => (
+                                        <li
+                                            className="flex gap-3 py-2.5"
+                                            key={row}
+                                        >
+                                            <span className="shrink-0 font-medium">
+                                                Row {row}
+                                            </span>
+                                            <span className="text-destructive">
+                                                {rowError}
+                                            </span>
+                                        </li>
+                                    ),
+                                )}
                             </ul>
                         )}
                         <div className="flex flex-wrap gap-2 border-t pt-4">
-                            {importPreview.valid_rows.length > 0 && importToken && (
-                                <Button disabled={reviewBusy} onClick={() => router.post(importConfirm.url(), {
-                                    token: importToken,
-                                    status: canManageSalaryStatus ? Number(salaryStatus) : 0,
-                                }, reviewOptions)} type="button">Confirm import ({importPreview.valid_rows.length})</Button>
-                            )}
-                            <Button disabled={reviewBusy} onClick={() => router.delete(importDiscard.url(), { ...reviewOptions, data: { month } })} type="button" variant="outline">Discard preview</Button>
+                            {importPreview.valid_rows.length > 0 &&
+                                importToken && (
+                                    <Button
+                                        disabled={reviewBusy}
+                                        onClick={() =>
+                                            router.post(
+                                                importConfirm.url(),
+                                                {
+                                                    token: importToken,
+                                                    status: canManageSalaryStatus
+                                                        ? Number(salaryStatus)
+                                                        : 0,
+                                                },
+                                                reviewOptions,
+                                            )
+                                        }
+                                        type="button"
+                                    >
+                                        Confirm import (
+                                        {importPreview.valid_rows.length})
+                                    </Button>
+                                )}
+                            <Button
+                                disabled={reviewBusy}
+                                onClick={() =>
+                                    router.delete(importDiscard.url(), {
+                                        ...reviewOptions,
+                                        data: { month },
+                                    })
+                                }
+                                type="button"
+                                variant="outline"
+                            >
+                                Discard preview
+                            </Button>
                         </div>
                     </div>
                 )}
-                {importExpired && <p className="text-sm text-destructive" role="alert">This import preview has expired or was discarded. Upload the file again.</p>}
-                {!open && (errors?.file || errors?.token) && <p className="text-sm text-destructive" role="alert">{errors.file ?? errors.token}</p>}
+                {importExpired && (
+                    <p className="text-sm text-destructive" role="alert">
+                        This import preview has expired or was discarded. Upload
+                        the file again.
+                    </p>
+                )}
+                {!open && (errors?.file || errors?.token) && (
+                    <p className="text-sm text-destructive" role="alert">
+                        {errors.file ?? errors.token}
+                    </p>
+                )}
             </section>
 
-            <Dialog open={open} onOpenChange={(nextOpen) => {
-               if (!busy) {
-                   setOpen(nextOpen);
-               }
-           }}>
+            <Dialog
+                open={open}
+                onOpenChange={(nextOpen) => {
+                    if (!busy) {
+                        setOpen(nextOpen);
+                    }
+                }}
+            >
                 <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
                     <DialogHeader>
                         <DialogTitle>Bulk import salaries</DialogTitle>
-                        <DialogDescription>Choose the target month before uploading a file or copying salaries.</DialogDescription>
+                        <DialogDescription>
+                            Choose the target month before uploading a file or
+                            copying salaries.
+                        </DialogDescription>
                     </DialogHeader>
-                    <form className="space-y-4" encType="multipart/form-data" onSubmit={submit}>
-                        <label className="grid gap-1 text-sm">Target salary month
-                            <Input disabled={busy} onChange={(event) => {
-                               setTargetMonth(event.target.value);
-                               resetCopy();
-                           }} required type="month" value={targetMonth} />
-                        </label>
+                    <form
+                        className="space-y-4"
+                        encType="multipart/form-data"
+                        onSubmit={submit}
+                    >
+                        <div className="grid gap-1 text-sm">
+                            <label htmlFor="salary-import-target-month">
+                                Target salary month
+                            </label>
+                            <MonthPicker
+                                className="w-full"
+                                disabled={busy}
+                                id="salary-import-target-month"
+                                onChange={(nextMonth) => {
+                                    setTargetMonth(nextMonth);
+                                    resetCopy();
+                                }}
+                                required
+                                value={targetMonth}
+                            />
+                        </div>
                         {targetMonth && (
-                            <fieldset className="flex flex-wrap gap-3" disabled={busy}>
-                                <legend className="mb-2 text-sm font-medium">How do you want to enter salaries?</legend>
-                                <label className="flex items-center gap-2 rounded-md border p-3 text-sm"><input checked={mode === 'upload'} name="mode" onChange={() => {
-                                   setMode('upload');
-                                   resetCopy();
-                               }} type="radio" /> Upload a file</label>
-                                <label className="flex items-center gap-2 rounded-md border p-3 text-sm"><input checked={mode === 'copy'} name="mode" onChange={() => {
-                                   setMode('copy');
-                                   resetCopy();
-                               }} type="radio" /> Copy previous month</label>
+                            <fieldset
+                                className="flex flex-wrap gap-3"
+                                disabled={busy}
+                            >
+                                <legend className="mb-2 text-sm font-medium">
+                                    How do you want to enter salaries?
+                                </legend>
+                                <label className="flex items-center gap-2 rounded-md border p-3 text-sm">
+                                    <input
+                                        checked={mode === 'upload'}
+                                        name="mode"
+                                        onChange={() => {
+                                            setMode('upload');
+                                            resetCopy();
+                                        }}
+                                        type="radio"
+                                    />{' '}
+                                    Upload a file
+                                </label>
+                                <label className="flex items-center gap-2 rounded-md border p-3 text-sm">
+                                    <input
+                                        checked={mode === 'copy'}
+                                        name="mode"
+                                        onChange={() => {
+                                            setMode('copy');
+                                            resetCopy();
+                                        }}
+                                        type="radio"
+                                    />{' '}
+                                    Copy previous month
+                                </label>
                             </fieldset>
                         )}
                         {targetMonth && mode === 'upload' && (
                             <div className="space-y-3 rounded-lg border border-dashed bg-muted/20 p-4">
-                                <p className="text-sm text-muted-foreground">Upload the completed CSV or Excel template (.xlsx) (up to 5 MB). The selected currency applies to every row. Employee name is for reference; employee ID is used to match records.</p>
+                                <p className="text-sm text-muted-foreground">
+                                    Upload the completed CSV or Excel template
+                                    (.xlsx) (up to 5 MB). The selected currency
+                                    applies to every row. Employee name is for
+                                    reference; employee ID is used to match
+                                    records.
+                                </p>
                                 <div className="flex flex-wrap gap-2">
-                                    <Button asChild size="sm" variant="outline"><a href={templateUrl(targetMonth, 'xlsx')}>Excel template</a></Button>
-                                    <Button asChild size="sm" variant="outline"><a href={templateUrl(targetMonth, 'csv')}>CSV template</a></Button>
+                                    <Button asChild size="sm" variant="outline">
+                                        <a
+                                            href={templateUrl(
+                                                targetMonth,
+                                                'xlsx',
+                                            )}
+                                        >
+                                            Excel template
+                                        </a>
+                                    </Button>
+                                    <Button asChild size="sm" variant="outline">
+                                        <a
+                                            href={templateUrl(
+                                                targetMonth,
+                                                'csv',
+                                            )}
+                                        >
+                                            CSV template
+                                        </a>
+                                    </Button>
                                 </div>
-                                <label className="grid w-fit gap-1 text-sm">Currency
-                                    <select className="w-28 rounded-md border bg-background px-3 py-2" defaultValue={defaultCurrency} name="currency">
-                                        {currencies.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
+                                <label className="grid w-fit gap-1 text-sm">
+                                    Currency
+                                    <select
+                                        className="w-28 rounded-md border bg-background px-3 py-2"
+                                        defaultValue={defaultCurrency}
+                                        name="currency"
+                                    >
+                                        {currencies.map((currency) => (
+                                            <option
+                                                key={currency}
+                                                value={currency}
+                                            >
+                                                {currency}
+                                            </option>
+                                        ))}
                                     </select>
                                 </label>
-                                <label className="grid gap-1 text-sm">Salary file<Input accept=".csv,.txt,.xls,.xlsx" name="file" required type="file" /></label>
+                                <label className="grid gap-1 text-sm">
+                                    Salary file
+                                    <Input
+                                        accept=".csv,.txt,.xls,.xlsx"
+                                        name="file"
+                                        required
+                                        type="file"
+                                    />
+                                </label>
                             </div>
                         )}
-                        {mode === 'copy' && copyRows && (
-                            copyRows.length === 0 ? <p className="text-sm text-muted-foreground">No eligible salaries in the previous month to copy into {targetMonth}.</p> : (
+                        {mode === 'copy' &&
+                            copyRows &&
+                            (copyRows.length === 0 ? (
+                                <p className="text-sm text-muted-foreground">
+                                    No eligible salaries in the previous month
+                                    to copy into {targetMonth}.
+                                </p>
+                            ) : (
                                 <div className="space-y-2 rounded-lg border p-3">
                                     <label className="flex items-center gap-2 pb-1 text-sm font-medium">
-                                        <input checked={selected.length === copyRows.length} disabled={busy} onChange={(event) => setSelected(event.target.checked ? copyRows.map(({ employee_id }) => employee_id) : [])} type="checkbox" />
+                                        <input
+                                            checked={
+                                                selected.length ===
+                                                copyRows.length
+                                            }
+                                            disabled={busy}
+                                            onChange={(event) =>
+                                                setSelected(
+                                                    event.target.checked
+                                                        ? copyRows.map(
+                                                              ({
+                                                                  employee_id,
+                                                              }) => employee_id,
+                                                          )
+                                                        : [],
+                                                )
+                                            }
+                                            type="checkbox"
+                                        />
                                         Select all ({selected.length} selected)
                                     </label>
                                     <div className="max-h-56 divide-y overflow-auto">
                                         {copyRows.map((row) => (
-                                            <label className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm" key={row.employee_id}>
+                                            <label
+                                                className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
+                                                key={row.employee_id}
+                                            >
                                                 <span className="flex items-center gap-2">
-                                                    <input checked={selected.includes(row.employee_id)} disabled={busy} onChange={(event) => setSelected((codes) => event.target.checked ? [...codes, row.employee_id] : codes.filter((code) => code !== row.employee_id))} type="checkbox" />
-                                                    {row.employee_name ?? 'Employee'} ({row.employee_id})
+                                                    <input
+                                                        checked={selected.includes(
+                                                            row.employee_id,
+                                                        )}
+                                                        disabled={busy}
+                                                        onChange={(event) =>
+                                                            setSelected(
+                                                                (codes) =>
+                                                                    event.target
+                                                                        .checked
+                                                                        ? [
+                                                                              ...codes,
+                                                                              row.employee_id,
+                                                                          ]
+                                                                        : codes.filter(
+                                                                              (
+                                                                                  code,
+                                                                              ) =>
+                                                                                  code !==
+                                                                                  row.employee_id,
+                                                                          ),
+                                                            )
+                                                        }
+                                                        type="checkbox"
+                                                    />
+                                                    {row.employee_name ??
+                                                        'Employee'}{' '}
+                                                    ({row.employee_id})
                                                 </span>
                                                 <span className="text-right text-xs text-muted-foreground">
-                                                    {salaryFields.map(({ key, label }) => <span className="block" key={key}>{label}: {money(row[key], row.currency)}</span>)}
+                                                    {salaryFields.map(
+                                                        ({ key, label }) => (
+                                                            <span
+                                                                className="block"
+                                                                key={key}
+                                                            >
+                                                                {label}:{' '}
+                                                                {money(
+                                                                    row[key],
+                                                                    row.currency,
+                                                                )}
+                                                            </span>
+                                                        ),
+                                                    )}
                                                 </span>
                                             </label>
                                         ))}
                                     </div>
                                 </div>
-                            )
-                        )}
-                        {mode === 'copy' && copyRows && copyRows.length > 0 && (
-                            canManageSalaryStatus ? (
+                            ))}
+                        {mode === 'copy' &&
+                            copyRows &&
+                            copyRows.length > 0 &&
+                            (canManageSalaryStatus ? (
                                 <label className="grid w-fit gap-1 text-sm">
                                     Save copied salaries as
-                                    <select className="rounded-md border bg-background px-3 py-2" disabled={busy} onChange={(event) => setSalaryStatus(event.target.value)} value={salaryStatus}>
-                                        <option value="0">Draft — requires approval</option>
+                                    <select
+                                        className="rounded-md border bg-background px-3 py-2"
+                                        disabled={busy}
+                                        onChange={(event) =>
+                                            setSalaryStatus(event.target.value)
+                                        }
+                                        value={salaryStatus}
+                                    >
+                                        <option value="0">
+                                            Draft — requires approval
+                                        </option>
                                         <option value="1">Active</option>
                                     </select>
                                 </label>
                             ) : (
-                                <p className="text-sm text-muted-foreground">Copied salaries will be saved as drafts and require Finance/Admin approval.</p>
-                            )
+                                <p className="text-sm text-muted-foreground">
+                                    Copied salaries will be saved as drafts and
+                                    require Finance/Admin approval.
+                                </p>
+                            ))}
+                        {error && (
+                            <p
+                                className="text-sm text-destructive"
+                                role="alert"
+                            >
+                                {error}
+                            </p>
                         )}
-                        {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
                         <DialogFooter>
-                            <Button disabled={busy} onClick={() => setOpen(false)} type="button" variant="outline">Cancel</Button>
-                            <Button disabled={busy || !targetMonth || (mode === 'copy' && copyRows !== null && selected.length === 0)} type="submit">
-                                {busy ? 'Working...' : mode === 'upload' ? 'Preview import' : copyRows === null ? 'Review previous month' : `Copy selected (${selected.length})`}
+                            <Button
+                                disabled={busy}
+                                onClick={() => setOpen(false)}
+                                type="button"
+                                variant="outline"
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                disabled={
+                                    busy ||
+                                    !targetMonth ||
+                                    (mode === 'copy' &&
+                                        copyRows !== null &&
+                                        selected.length === 0)
+                                }
+                                type="submit"
+                            >
+                                {busy
+                                    ? 'Working...'
+                                    : mode === 'upload'
+                                      ? 'Preview import'
+                                      : copyRows === null
+                                        ? 'Review previous month'
+                                        : `Copy selected (${selected.length})`}
                             </Button>
                         </DialogFooter>
                     </form>
