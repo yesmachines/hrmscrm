@@ -1,4 +1,4 @@
-import { ChevronDown, X } from 'lucide-react';
+import { Check, ChevronDown, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,8 +19,18 @@ interface Props {
 }
 
 export default function EmployeeCombobox({
-    options, value, defaultValue = '', onChange, id, name, placeholder = 'Search and select an employee...',
-    label = 'Employee', noMatchesMessage = 'No matching employees.', required = false, disabled = false, className,
+    options,
+    value,
+    defaultValue = '',
+    onChange,
+    id,
+    name,
+    placeholder = 'Search and select an employee...',
+    label = 'Employee',
+    noMatchesMessage = 'No matching employees.',
+    required = false,
+    disabled = false,
+    className,
 }: Props) {
     const listId = useId();
     const inputRef = useRef<HTMLInputElement>(null);
@@ -30,16 +40,40 @@ export default function EmployeeCombobox({
     const [query, setQuery] = useState('');
     const [highlighted, setHighlighted] = useState(0);
     const selected = value ?? localValue;
-    const selectedLabel = options.find((option) => option.value === selected)?.label ?? selected;
+    const selectedLabel =
+        options.find((option) => option.value === selected)?.label ?? selected;
     const search = query.trim().toLowerCase();
-    const matches = options.filter((option) => option.label.toLowerCase().includes(search));
-    const activeIndex = matches[highlighted] && !matches[highlighted].disabled
-        ? highlighted
-        : matches.findIndex((option) => !option.disabled);
+    const matches = options.filter((option) =>
+        option.label.toLowerCase().includes(search),
+    );
+    const activeIndex =
+        matches[highlighted] && !matches[highlighted].disabled
+            ? highlighted
+            : matches.findIndex((option) => !option.disabled);
 
     useEffect(() => {
-        inputRef.current?.setCustomValidity(required && !selected ? 'Select an employee from the list.' : '');
+        inputRef.current?.setCustomValidity(
+            required && !selected ? 'Select an employee from the list.' : '',
+        );
     }, [required, selected]);
+
+    const openDropdown = () => {
+        const selectedIndex = matches.findIndex(
+            (option) => option.value === selected && !option.disabled,
+        );
+        const nextIndex = selectedIndex >= 0 ? selectedIndex : 0;
+
+        setHighlighted(nextIndex);
+        setOpen(true);
+
+        if (selectedIndex >= 0) {
+            requestAnimationFrame(() => {
+                listRef.current?.children
+                    .item(selectedIndex)
+                    ?.scrollIntoView({ block: 'nearest' });
+            });
+        }
+    };
 
     const close = () => {
         setOpen(false);
@@ -59,9 +93,20 @@ export default function EmployeeCombobox({
 
     return (
         <div className={`relative min-w-0 ${className ?? ''}`}>
-            {name && <input disabled={disabled} name={name} type="hidden" value={selected} />}
+            {name && (
+                <input
+                    disabled={disabled}
+                    name={name}
+                    type="hidden"
+                    value={selected}
+                />
+            )}
             <Input
-                aria-activedescendant={open && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
+                aria-activedescendant={
+                    open && activeIndex >= 0
+                        ? `${listId}-${activeIndex}`
+                        : undefined
+                }
                 aria-autocomplete="list"
                 aria-controls={open ? listId : undefined}
                 aria-expanded={open}
@@ -78,24 +123,40 @@ export default function EmployeeCombobox({
                     setOpen(true);
                     listRef.current?.scrollTo({ top: 0 });
                 }}
-                onClick={() => setOpen(true)}
-                onFocus={() => setOpen(true)}
+                onClick={openDropdown}
+                onFocus={openDropdown}
                 onKeyDown={(event) => {
                     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                         event.preventDefault();
-                        setOpen(true);
+
+                        if (!open) {
+                            openDropdown();
+
+                            return;
+                        }
+
                         const step = event.key === 'ArrowDown' ? 1 : -1;
 
-                        if (open && activeIndex >= 0) {
-                            for (let next = activeIndex + step; next >= 0 && next < matches.length; next += step) {
+                        if (activeIndex >= 0) {
+                            for (
+                                let next = activeIndex + step;
+                                next >= 0 && next < matches.length;
+                                next += step
+                            ) {
                                 if (!matches[next].disabled) {
                                     setHighlighted(next);
-                                    listRef.current?.children.item(next)?.scrollIntoView({ block: 'nearest' });
+                                    listRef.current?.children
+                                        .item(next)
+                                        ?.scrollIntoView({ block: 'nearest' });
                                     break;
                                 }
                             }
                         }
-                    } else if (open && event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                    } else if (
+                        open &&
+                        event.key === 'Enter' &&
+                        !event.nativeEvent.isComposing
+                    ) {
                         event.preventDefault();
                         const match = matches[activeIndex];
 
@@ -108,25 +169,43 @@ export default function EmployeeCombobox({
                         close();
                     }
                 }}
-                placeholder={placeholder}
+                placeholder={
+                    open && selectedLabel ? selectedLabel : placeholder
+                }
                 ref={inputRef}
                 role="combobox"
                 value={open ? query : selectedLabel}
             />
             {selected && !disabled && (
-                <Button aria-label={`Clear ${label.toLowerCase()}`} className="absolute top-1/2 right-7 size-7 -translate-y-1/2" onClick={() => choose('')} size="icon" type="button" variant="ghost">
+                <Button
+                    aria-label={`Clear ${label.toLowerCase()}`}
+                    className="absolute top-1/2 right-7 size-7 -translate-y-1/2"
+                    onClick={() => choose('')}
+                    size="icon"
+                    type="button"
+                    variant="ghost"
+                >
                     <X className="size-4" />
                 </Button>
             )}
-            <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <ChevronDown
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
+            />
             {open && !disabled && (
                 <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover text-popover-foreground shadow-md">
-                    <div aria-label={`${label} options`} className="max-h-60 overflow-y-auto p-1" id={listId} ref={listRef} role="listbox">
+                    <div
+                        aria-label={`${label} options`}
+                        className="max-h-60 overflow-y-auto p-1"
+                        id={listId}
+                        ref={listRef}
+                        role="listbox"
+                    >
                         {matches.map((option, index) => (
                             <button
                                 aria-disabled={option.disabled}
                                 aria-selected={selected === option.value}
-                                className={`w-full rounded-sm px-3 py-2 text-left text-sm disabled:opacity-50 ${index === activeIndex ? 'bg-accent text-accent-foreground' : ''}`}
+                                className={`flex w-full items-center justify-between gap-2 rounded-sm px-3 py-2 text-left text-sm disabled:opacity-50 ${index === activeIndex ? 'bg-accent text-accent-foreground' : ''} ${selected === option.value ? 'font-medium text-primary' : ''}`}
                                 disabled={option.disabled}
                                 id={`${listId}-${index}`}
                                 key={option.value}
@@ -141,11 +220,21 @@ export default function EmployeeCombobox({
                                 tabIndex={-1}
                                 type="button"
                             >
-                                {option.label}
+                                <span className="truncate">{option.label}</span>
+                                {selected === option.value && (
+                                    <Check className="size-4 shrink-0 text-primary" />
+                                )}
                             </button>
                         ))}
                     </div>
-                    {matches.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground" role="status">{noMatchesMessage}</p>}
+                    {matches.length === 0 && (
+                        <p
+                            className="px-3 py-2 text-sm text-muted-foreground"
+                            role="status"
+                        >
+                            {noMatchesMessage}
+                        </p>
+                    )}
                 </div>
             )}
         </div>

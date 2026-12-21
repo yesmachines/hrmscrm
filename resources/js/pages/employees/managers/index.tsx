@@ -14,19 +14,15 @@ import {
     Users,
     X,
 } from 'lucide-react';
-import { FormEvent, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
+import { useMemo, useState } from 'react';
 import EmployeeController from '@/actions/App/Http/Controllers/Employees/EmployeeController';
 import EmployeeManagerController from '@/actions/App/Http/Controllers/Employees/EmployeeManagerController';
 import { DeleteConfirmDialog } from '@/components/delete-confirm-dialog';
 import EmployeeCombobox from '@/components/employee-combobox';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     Dialog,
     DialogContent,
@@ -55,31 +51,40 @@ type DepartmentOption = {
     code?: string | null;
 };
 
+type RelatedEmployeeInfo = {
+    id: number;
+    user_id: number;
+    emp_num: string;
+    employee_code?: string | null;
+    designation: string;
+    division?: string | null;
+    image_url?: string | null;
+    user?: {
+        id: number;
+        name: string;
+        email: string;
+    } | null;
+    department?: DepartmentOption | null;
+};
+
 type ReportingManagerMapping = {
     id: number;
     employee_id: number;
     manager_id: number;
     department_id: number | null;
     priority: number;
-    manager?: {
-        id: number;
-        user_id: number;
-        emp_num: string;
-        employee_code?: string | null;
-        designation: string;
-        division?: string | null;
-        image_url?: string | null;
-        user?: {
-            id: number;
-            name: string;
-            email: string;
-        } | null;
-    } | null;
-    department?: {
-        id: number;
-        name: string;
-        code?: string | null;
-    } | null;
+    manager?: RelatedEmployeeInfo | null;
+    department?: DepartmentOption | null;
+};
+
+type ReportingSubordinateMapping = {
+    id: number;
+    employee_id: number;
+    manager_id: number;
+    department_id: number | null;
+    priority: number;
+    employee?: RelatedEmployeeInfo | null;
+    department?: DepartmentOption | null;
 };
 
 type EmployeeRow = {
@@ -95,16 +100,30 @@ type EmployeeRow = {
         name: string;
         email: string;
     } | null;
-    department?: {
-        id: number;
-        name: string;
-        code?: string | null;
-    } | null;
+    department?: DepartmentOption | null;
     reporting_managers: ReportingManagerMapping[];
 };
 
-type PaginatedEmployees = {
-    data: EmployeeRow[];
+type ManagerRow = {
+    id: number;
+    user_id: number;
+    emp_num: string;
+    employee_code?: string | null;
+    designation: string;
+    division?: string | null;
+    image_url?: string | null;
+    user?: {
+        id: number;
+        name: string;
+        email: string;
+    } | null;
+    department?: DepartmentOption | null;
+    reporting_subordinates: ReportingSubordinateMapping[];
+    active_subordinates_count?: number;
+};
+
+type Paginated<T> = {
+    data: T[];
     links: { url: string | null; label: string; active: boolean }[];
     total: number;
     from: number | null;
@@ -112,7 +131,8 @@ type PaginatedEmployees = {
 };
 
 type PageProps = {
-    employees: PaginatedEmployees;
+    employees: Paginated<EmployeeRow> | null;
+    managers: Paginated<ManagerRow> | null;
     allEmployees: EmployeeSummary[];
     departments: DepartmentOption[];
     filters: {
@@ -132,14 +152,73 @@ type PageProps = {
 };
 
 function getInitials(name?: string | null): string {
-    if (!name) return 'EM';
+    if (!name) {
+        return 'EM';
+    }
+
     const parts = name.trim().split(/\s+/);
-    if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+
+    if (parts.length === 1) {
+        return parts[0].substring(0, 2).toUpperCase();
+    }
+
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function DepartmentBadge({
+    department,
+}: {
+    department?: DepartmentOption | null;
+}) {
+    if (!department) {
+        return (
+            <span className="text-xs text-muted-foreground italic">
+                Default / Direct
+            </span>
+        );
+    }
+
+    return (
+        <span className="inline-flex items-center gap-1.5 rounded-md bg-secondary/80 px-2 py-0.5 text-xs font-medium text-secondary-foreground">
+            <Building2 className="h-3 w-3 text-muted-foreground" />
+            {department.name}
+            {department.code && (
+                <span className="text-muted-foreground">
+                    ({department.code})
+                </span>
+            )}
+        </span>
+    );
+}
+
+function PriorityBadge({ priority }: { priority: number }) {
+    if (priority === 1) {
+        return (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400">
+                <CheckCircle2 className="h-3 w-3" />
+                Priority 1 (Primary)
+            </span>
+        );
+    }
+
+    if (priority === 2) {
+        return (
+            <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700 dark:bg-blue-950/40 dark:text-blue-400">
+                Priority 2 (Secondary)
+            </span>
+        );
+    }
+
+    return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+            Priority {priority}
+        </span>
+    );
 }
 
 export default function EmployeeManagersIndex({
     employees,
+    managers,
     allEmployees = [],
     departments = [],
     filters,
@@ -149,18 +228,25 @@ export default function EmployeeManagersIndex({
     const [departmentFilter, setDepartmentFilter] = useState(
         filters.department_id || '',
     );
-    const [managerFilter, setManagerFilter] = useState(filters.manager_id || '');
-    const [priorityFilter, setPriorityFilter] = useState(filters.priority || '');
+    const [managerFilter, setManagerFilter] = useState(
+        filters.manager_id || '',
+    );
+    const [priorityFilter, setPriorityFilter] = useState(
+        filters.priority || '',
+    );
     const currentTab = filters.tab || 'all';
+    const isManagersView = currentTab === 'managers';
 
     const [isAssignOpen, setIsAssignOpen] = useState(false);
     const [selectedEmployeeForAssign, setSelectedEmployeeForAssign] =
         useState<EmployeeRow | null>(null);
+    const [selectedManagerForAssign, setSelectedManagerForAssign] =
+        useState<ManagerRow | null>(null);
 
-    const [editingMapping, setEditingMapping] =
-        useState<{ mapping: ReportingManagerMapping; employeeName: string } | null>(
-            null,
-        );
+    const [editingMapping, setEditingMapping] = useState<{
+        mapping: ReportingManagerMapping | ReportingSubordinateMapping;
+        employeeName: string;
+    } | null>(null);
 
     // Assign Form
     const assignForm = useForm({
@@ -225,6 +311,9 @@ export default function EmployeeManagersIndex({
         Boolean(priorityFilter);
 
     const openAssignForEmployee = (employee?: EmployeeRow) => {
+        assignForm.clearErrors();
+        setSelectedManagerForAssign(null);
+
         if (employee) {
             setSelectedEmployeeForAssign(employee);
             // Default priority: if employee already has managers, default to next priority
@@ -246,13 +335,30 @@ export default function EmployeeManagersIndex({
                 priority: 1,
             });
         }
+
+        setIsAssignOpen(true);
+    };
+
+    const openAssignForManager = (manager: ManagerRow) => {
+        assignForm.clearErrors();
+        setSelectedEmployeeForAssign(null);
+        setSelectedManagerForAssign(manager);
+        assignForm.setData({
+            employee_id: '',
+            manager_id: String(manager.id),
+            department_id: manager.department?.id
+                ? String(manager.department.id)
+                : '',
+            priority: 1,
+        });
         setIsAssignOpen(true);
     };
 
     const openEditModal = (
-        mapping: ReportingManagerMapping,
+        mapping: ReportingManagerMapping | ReportingSubordinateMapping,
         employeeName: string,
     ) => {
+        editForm.clearErrors();
         setEditingMapping({ mapping, employeeName });
         editForm.setData({
             manager_id: String(mapping.manager_id),
@@ -271,13 +377,18 @@ export default function EmployeeManagersIndex({
                 setIsAssignOpen(false);
                 assignForm.reset();
                 setSelectedEmployeeForAssign(null);
+                setSelectedManagerForAssign(null);
             },
         });
     };
 
     const submitEdit = (e: FormEvent) => {
         e.preventDefault();
-        if (!editingMapping) return;
+
+        if (!editingMapping) {
+            return;
+        }
+
         editForm.put(
             EmployeeManagerController.update.url(editingMapping.mapping.id),
             {
@@ -289,22 +400,69 @@ export default function EmployeeManagersIndex({
         );
     };
 
-    // Filter available managers so an employee cannot report to themselves
+    // Filter available employees/managers so an employee cannot report to themselves
+    const availableEmployeesForAssign = useMemo(() => {
+        const mgrId = Number(assignForm.data.manager_id);
+
+        if (!mgrId) {
+            return allEmployees;
+        }
+
+        return allEmployees.filter((e) => e.id !== mgrId);
+    }, [allEmployees, assignForm.data.manager_id]);
+
     const availableManagersForAssign = useMemo(() => {
         const empId = Number(assignForm.data.employee_id);
-        if (!empId) return allEmployees;
+
+        if (!empId) {
+            return allEmployees;
+        }
+
         return allEmployees.filter((e) => e.id !== empId);
     }, [allEmployees, assignForm.data.employee_id]);
 
     const availableManagersForEdit = useMemo(() => {
-        if (!editingMapping) return allEmployees;
-        return allEmployees.filter(
+        if (!editingMapping) {
+            return allEmployees;
+        }
+
+        const filtered = allEmployees.filter(
             (e) => e.id !== editingMapping.mapping.employee_id,
         );
+
+        const currentManager =
+            'manager' in editingMapping.mapping
+                ? editingMapping.mapping.manager
+                : null;
+
+        if (
+            currentManager &&
+            currentManager.id !== editingMapping.mapping.employee_id &&
+            !filtered.some((e) => e.id === currentManager.id)
+        ) {
+            return [
+                {
+                    id: currentManager.id,
+                    name:
+                        currentManager.user?.name ??
+                        `Emp #${currentManager.emp_num}`,
+                    email: currentManager.user?.email,
+                    emp_num: currentManager.emp_num,
+                    employee_code: currentManager.employee_code,
+                    designation: currentManager.designation,
+                    image_url: currentManager.image_url,
+                },
+                ...filtered,
+            ];
+        }
+
+        return filtered;
     }, [allEmployees, editingMapping]);
 
     const employeeList = employees?.data ?? [];
-    const paginationLinks = employees?.links ?? [];
+    const managerList = managers?.data ?? [];
+    const activePaginator = isManagersView ? managers : employees;
+    const paginationLinks = activePaginator?.links ?? [];
 
     return (
         <>
@@ -323,7 +481,9 @@ export default function EmployeeManagersIndex({
                                     Assign Employees to Manager
                                 </h1>
                                 <p className="text-sm text-muted-foreground">
-                                    Assign employees to reporting managers, select department hierarchies, and define priority levels.
+                                    Assign employees to reporting managers,
+                                    select department hierarchies, and define
+                                    priority levels.
                                 </p>
                             </div>
                         </div>
@@ -344,14 +504,14 @@ export default function EmployeeManagersIndex({
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <Card
                         onClick={() => handleTabChange('all')}
-                        className={`cursor-pointer transition-all border-border/80 shadow-xs hover:border-primary/50 ${
+                        className={`cursor-pointer border-border/80 shadow-xs transition-all hover:border-primary/50 ${
                             currentTab === 'all'
-                                ? 'ring-2 ring-primary/20 bg-primary/5'
+                                ? 'bg-primary/5 ring-2 ring-primary/20'
                                 : ''
                         }`}
                     >
                         <CardHeader className="flex flex-row items-center justify-between pb-2">
-                            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                            <CardTitle className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
                                 Total Employees
                             </CardTitle>
                             <Users className="h-4 w-4 text-primary" />
@@ -360,22 +520,23 @@ export default function EmployeeManagersIndex({
                             <div className="text-2xl font-bold">
                                 {stats.total_employees}
                             </div>
-                            <p className="text-xs text-muted-foreground mt-1">
-                                {stats.total_assignments} active reporting connections
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                {stats.total_assignments} active reporting
+                                connections
                             </p>
                         </CardContent>
                     </Card>
 
                     <Card
                         onClick={() => handleTabChange('assigned')}
-                        className={`cursor-pointer transition-all border-border/80 shadow-xs hover:border-emerald-500/50 ${
+                        className={`cursor-pointer border-border/80 shadow-xs transition-all hover:border-emerald-500/50 ${
                             currentTab === 'assigned'
-                                ? 'ring-2 ring-emerald-500/20 bg-emerald-50/20 dark:bg-emerald-950/20'
+                                ? 'bg-emerald-50/20 ring-2 ring-emerald-500/20 dark:bg-emerald-950/20'
                                 : ''
                         }`}
                     >
                         <CardHeader className="flex flex-row items-center justify-between pb-2">
-                            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                            <CardTitle className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
                                 Assigned Employees
                             </CardTitle>
                             <UserCheck className="h-4 w-4 text-emerald-600" />
@@ -384,7 +545,7 @@ export default function EmployeeManagersIndex({
                             <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
                                 {stats.assigned_employees}
                             </div>
-                            <p className="text-xs text-muted-foreground mt-1">
+                            <p className="mt-1 text-xs text-muted-foreground">
                                 Reporting to {stats.active_managers} managers
                             </p>
                         </CardContent>
@@ -392,14 +553,14 @@ export default function EmployeeManagersIndex({
 
                     <Card
                         onClick={() => handleTabChange('unassigned')}
-                        className={`cursor-pointer transition-all border-border/80 shadow-xs hover:border-amber-500/50 ${
+                        className={`cursor-pointer border-border/80 shadow-xs transition-all hover:border-amber-500/50 ${
                             currentTab === 'unassigned'
-                                ? 'ring-2 ring-amber-500/20 bg-amber-50/20 dark:bg-amber-950/20'
+                                ? 'bg-amber-50/20 ring-2 ring-amber-500/20 dark:bg-amber-950/20'
                                 : ''
                         }`}
                     >
                         <CardHeader className="flex flex-row items-center justify-between pb-2">
-                            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                            <CardTitle className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
                                 Unassigned Employees
                             </CardTitle>
                             <UserMinus className="h-4 w-4 text-amber-600" />
@@ -408,24 +569,31 @@ export default function EmployeeManagersIndex({
                             <div className="text-2xl font-bold text-amber-600 dark:text-amber-400">
                                 {stats.unassigned_employees}
                             </div>
-                            <p className="text-xs text-muted-foreground mt-1">
+                            <p className="mt-1 text-xs text-muted-foreground">
                                 Awaiting manager assignment
                             </p>
                         </CardContent>
                     </Card>
 
-                    <Card className="border-border/80 shadow-xs">
+                    <Card
+                        onClick={() => handleTabChange('managers')}
+                        className={`cursor-pointer border-border/80 shadow-xs transition-all hover:border-blue-500/50 ${
+                            currentTab === 'managers'
+                                ? 'bg-blue-50/20 ring-2 ring-blue-500/20 dark:bg-blue-950/20'
+                                : ''
+                        }`}
+                    >
                         <CardHeader className="flex flex-row items-center justify-between pb-2">
-                            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                            <CardTitle className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
                                 Active Managers
                             </CardTitle>
                             <Shield className="h-4 w-4 text-blue-600" />
                         </CardHeader>
                         <CardContent>
-                            <div className="text-2xl font-bold">
+                            <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">
                                 {stats.active_managers}
                             </div>
-                            <p className="text-xs text-muted-foreground mt-1">
+                            <p className="mt-1 text-xs text-muted-foreground">
                                 Leading reporting departments
                             </p>
                         </CardContent>
@@ -435,7 +603,7 @@ export default function EmployeeManagersIndex({
                 {/* Tabs & Filter Bar */}
                 <div className="space-y-3">
                     {/* View Tabs */}
-                    <div className="flex items-center gap-2 border-b border-border/80 pb-2">
+                    <div className="flex flex-wrap items-center gap-2 border-b border-border/80 pb-2">
                         <button
                             type="button"
                             onClick={() => handleTabChange('all')}
@@ -474,6 +642,25 @@ export default function EmployeeManagersIndex({
                             <UserMinus className="h-3.5 w-3.5 text-amber-300" />
                             Unassigned ({stats.unassigned_employees})
                         </button>
+
+                        <button
+                            type="button"
+                            onClick={() => handleTabChange('managers')}
+                            className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                                currentTab === 'managers'
+                                    ? 'bg-blue-600 text-white'
+                                    : 'text-muted-foreground hover:bg-muted'
+                            }`}
+                        >
+                            <Shield
+                                className={`h-3.5 w-3.5 ${
+                                    currentTab === 'managers'
+                                        ? 'text-blue-100'
+                                        : 'text-blue-600'
+                                }`}
+                            />
+                            Active Managers ({stats.active_managers})
+                        </button>
                     </div>
 
                     {/* Filter and Search Bar */}
@@ -483,11 +670,11 @@ export default function EmployeeManagersIndex({
                             className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
                         >
                             <div className="relative flex-1">
-                                <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                                <Search className="absolute top-2.5 left-3 h-4 w-4 text-muted-foreground" />
                                 <Input
                                     type="text"
                                     placeholder="Search by employee name, manager name, designation, or department..."
-                                    className="pl-9 bg-background"
+                                    className="bg-background pl-9"
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
                                 />
@@ -499,12 +686,13 @@ export default function EmployeeManagersIndex({
                                     onChange={(e) =>
                                         setDepartmentFilter(e.target.value)
                                     }
-                                    className="h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-ring"
+                                    className="h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground focus:ring-1 focus:ring-ring focus:outline-hidden"
                                 >
                                     <option value="">All Departments</option>
                                     {departments.map((d) => (
                                         <option key={d.id} value={d.id}>
-                                            {d.name} {d.code ? `(${d.code})` : ''}
+                                            {d.name}{' '}
+                                            {d.code ? `(${d.code})` : ''}
                                         </option>
                                     ))}
                                 </select>
@@ -514,15 +702,23 @@ export default function EmployeeManagersIndex({
                                     onChange={(e) =>
                                         setPriorityFilter(e.target.value)
                                     }
-                                    className="h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-ring"
+                                    className="h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground focus:ring-1 focus:ring-ring focus:outline-hidden"
                                 >
                                     <option value="">All Priorities</option>
-                                    <option value="1">Priority 1 (Primary)</option>
-                                    <option value="2">Priority 2 (Secondary)</option>
+                                    <option value="1">
+                                        Priority 1 (Primary)
+                                    </option>
+                                    <option value="2">
+                                        Priority 2 (Secondary)
+                                    </option>
                                     <option value="3">Priority 3</option>
                                 </select>
 
-                                <Button type="submit" size="sm" variant="secondary">
+                                <Button
+                                    type="submit"
+                                    size="sm"
+                                    variant="secondary"
+                                >
                                     <Filter className="mr-1.5 h-3.5 w-3.5" />
                                     Filter
                                 </Button>
@@ -545,55 +741,360 @@ export default function EmployeeManagersIndex({
                 </div>
 
                 {/* Employees & Manager Assignments Table */}
-                <div className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+                <div className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs">
                     <div className="overflow-x-auto">
-                        <table className="w-full text-left text-sm">
-                            <thead className="border-b border-border/70 bg-muted/40 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                                <tr>
-                                    <th className="px-6 py-3.5">Employee</th>
-                                    <th className="px-6 py-3.5">Reporting Manager</th>
-                                    <th className="px-6 py-3.5">Reporting Department</th>
-                                    <th className="px-6 py-3.5">Priority</th>
-                                    <th className="px-6 py-3.5 text-right">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y border-border/60">
-                                {employeeList.length === 0 ? (
+                        {isManagersView ? (
+                            <table className="w-full text-left text-sm">
+                                <thead className="border-b border-border/70 bg-muted/40 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
                                     <tr>
-                                        <td
-                                            colSpan={5}
-                                            className="px-6 py-12 text-center text-sm text-muted-foreground"
-                                        >
-                                            <div className="flex flex-col items-center justify-center gap-2">
-                                                <Users className="h-8 w-8 text-muted-foreground/50" />
-                                                <p className="font-medium text-foreground">
-                                                    No employees found
-                                                </p>
-                                                <p className="text-xs text-muted-foreground">
-                                                    {hasActiveFilters
-                                                        ? 'Try clearing search filters or broadening criteria.'
-                                                        : 'No employees matched the selected view.'}
-                                                </p>
-                                            </div>
-                                        </td>
+                                        <th className="px-6 py-3.5">
+                                            Reporting Manager
+                                        </th>
+                                        <th className="px-6 py-3.5">
+                                            Employees Under Manager
+                                        </th>
+                                        <th className="px-6 py-3.5">
+                                            Reporting Department
+                                        </th>
+                                        <th className="px-6 py-3.5">
+                                            Priority
+                                        </th>
+                                        <th className="px-6 py-3.5 text-right">
+                                            Actions
+                                        </th>
                                     </tr>
+                                </thead>
+                                {managerList.length === 0 ? (
+                                    <tbody>
+                                        <tr>
+                                            <td
+                                                colSpan={5}
+                                                className="px-6 py-12 text-center text-sm text-muted-foreground"
+                                            >
+                                                <div className="flex flex-col items-center justify-center gap-2">
+                                                    <Shield className="h-8 w-8 text-muted-foreground/50" />
+                                                    <p className="font-medium text-foreground">
+                                                        No active managers found
+                                                    </p>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {hasActiveFilters
+                                                            ? 'Try clearing search filters or broadening criteria.'
+                                                            : 'Assign employees to managers to see reporting teams here.'}
+                                                    </p>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                ) : (
+                                    managerList.map((mgr) => {
+                                        const mgrName =
+                                            mgr.user?.name ??
+                                            `Emp #${mgr.emp_num}`;
+                                        const subordinates =
+                                            mgr.reporting_subordinates ?? [];
+
+                                        if (subordinates.length === 0) {
+                                            return null;
+                                        }
+
+                                        return (
+                                            <tbody
+                                                key={mgr.id}
+                                                className="border-b border-border/70 last:border-b-0"
+                                            >
+                                                {subordinates.map((m, idx) => {
+                                                    const subName =
+                                                        m.employee?.user
+                                                            ?.name ??
+                                                        `Emp #${m.employee?.emp_num ?? m.employee_id}`;
+
+                                                    return (
+                                                        <tr
+                                                            key={m.id}
+                                                            className={`transition-colors hover:bg-muted/30 ${
+                                                                idx > 0
+                                                                    ? 'border-t border-border/40'
+                                                                    : ''
+                                                            }`}
+                                                        >
+                                                            {idx === 0 && (
+                                                                <td
+                                                                    rowSpan={
+                                                                        subordinates.length
+                                                                    }
+                                                                    className="border-r border-border/50 bg-muted/10 px-6 py-4 align-top"
+                                                                >
+                                                                    <div className="flex flex-col gap-3">
+                                                                        <div className="flex items-start gap-3">
+                                                                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-500/10 text-xs font-bold text-blue-600 dark:text-blue-400">
+                                                                                {getInitials(
+                                                                                    mgrName,
+                                                                                )}
+                                                                            </div>
+                                                                            <div className="min-w-0">
+                                                                                <Link
+                                                                                    href={EmployeeController.show.url(
+                                                                                        mgr.id,
+                                                                                    )}
+                                                                                    className="font-medium text-foreground hover:underline"
+                                                                                >
+                                                                                    {
+                                                                                        mgrName
+                                                                                    }
+                                                                                </Link>
+                                                                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                                                                                    <span>
+                                                                                        {mgr.designation ||
+                                                                                            'Manager'}
+                                                                                    </span>
+                                                                                    <span>
+                                                                                        •
+                                                                                    </span>
+                                                                                    <span>
+                                                                                        #
+                                                                                        {
+                                                                                            mgr.emp_num
+                                                                                        }
+                                                                                    </span>
+                                                                                    {mgr.department && (
+                                                                                        <>
+                                                                                            <span>
+                                                                                                •
+                                                                                            </span>
+                                                                                            <span className="font-medium text-foreground/80">
+                                                                                                {
+                                                                                                    mgr
+                                                                                                        .department
+                                                                                                        .name
+                                                                                                }
+                                                                                            </span>
+                                                                                        </>
+                                                                                    )}
+                                                                                </div>
+                                                                            </div>
+                                                                        </div>
+
+                                                                        <div className="flex flex-wrap items-center gap-2 pl-12">
+                                                                            <Badge
+                                                                                variant="secondary"
+                                                                                className="text-[11px] font-semibold"
+                                                                            >
+                                                                                <Users className="mr-1 h-3 w-3" />
+                                                                                {
+                                                                                    subordinates.length
+                                                                                }{' '}
+                                                                                {subordinates.length ===
+                                                                                1
+                                                                                    ? 'employee'
+                                                                                    : 'employees'}
+                                                                            </Badge>
+                                                                            <Button
+                                                                                type="button"
+                                                                                variant="ghost"
+                                                                                size="sm"
+                                                                                className="h-6 px-2 text-[11px] text-primary hover:text-primary"
+                                                                                onClick={() =>
+                                                                                    openAssignForManager(
+                                                                                        mgr,
+                                                                                    )
+                                                                                }
+                                                                            >
+                                                                                <UserPlus className="mr-1 h-3 w-3" />
+                                                                                Add
+                                                                                Employee
+                                                                            </Button>
+                                                                        </div>
+                                                                    </div>
+                                                                </td>
+                                                            )}
+
+                                                            {/* Subordinate Employee */}
+                                                            <td className="px-6 py-3.5">
+                                                                <div className="flex items-center gap-2.5">
+                                                                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-bold text-primary">
+                                                                        {getInitials(
+                                                                            subName,
+                                                                        )}
+                                                                    </div>
+                                                                    <div>
+                                                                        <Link
+                                                                            href={EmployeeController.show.url(
+                                                                                m.employee_id,
+                                                                            )}
+                                                                            className="text-xs font-medium text-foreground hover:underline"
+                                                                        >
+                                                                            {
+                                                                                subName
+                                                                            }
+                                                                        </Link>
+                                                                        <span className="block text-[11px] text-muted-foreground">
+                                                                            {m
+                                                                                .employee
+                                                                                ?.designation ??
+                                                                                'Employee'}{' '}
+                                                                            (#
+                                                                            {
+                                                                                m
+                                                                                    .employee
+                                                                                    ?.emp_num
+                                                                            }
+                                                                            )
+                                                                            {m
+                                                                                .employee
+                                                                                ?.department && (
+                                                                                <>
+                                                                                    {' '}
+                                                                                    •{' '}
+                                                                                    {
+                                                                                        m
+                                                                                            .employee
+                                                                                            .department
+                                                                                            .name
+                                                                                    }
+                                                                                </>
+                                                                            )}
+                                                                        </span>
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+
+                                                            {/* Reporting Department */}
+                                                            <td className="px-6 py-3.5">
+                                                                <DepartmentBadge
+                                                                    department={
+                                                                        m.department
+                                                                    }
+                                                                />
+                                                            </td>
+
+                                                            {/* Priority */}
+                                                            <td className="px-6 py-3.5">
+                                                                <PriorityBadge
+                                                                    priority={
+                                                                        m.priority
+                                                                    }
+                                                                />
+                                                            </td>
+
+                                                            {/* Actions */}
+                                                            <td className="px-6 py-3.5 text-right">
+                                                                <div className="flex items-center justify-end gap-1">
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="icon"
+                                                                        className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                                                                        onClick={() =>
+                                                                            openEditModal(
+                                                                                m,
+                                                                                subName,
+                                                                            )
+                                                                        }
+                                                                        title="Edit manager, department or priority"
+                                                                    >
+                                                                        <Pencil className="h-3.5 w-3.5" />
+                                                                    </Button>
+
+                                                                    <DeleteConfirmDialog
+                                                                        title="Remove Manager Assignment?"
+                                                                        description={`Are you sure you want to remove ${subName} from reporting to ${mgrName}?`}
+                                                                        confirmLabel="Remove Assignment"
+                                                                        form={{
+                                                                            action: EmployeeManagerController.destroy.url(
+                                                                                m.id,
+                                                                            ),
+                                                                            method: 'delete',
+                                                                        }}
+                                                                        trigger={
+                                                                            <Button
+                                                                                variant="ghost"
+                                                                                size="icon"
+                                                                                className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                                                                                title="Remove assignment"
+                                                                            >
+                                                                                <Trash2 className="h-3.5 w-3.5" />
+                                                                            </Button>
+                                                                        }
+                                                                    />
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
+                                        );
+                                    })
+                                )}
+                            </table>
+                        ) : (
+                            <table className="w-full text-left text-sm">
+                                <thead className="border-b border-border/70 bg-muted/40 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                                    <tr>
+                                        <th className="px-6 py-3.5">
+                                            Employee
+                                        </th>
+                                        <th className="px-6 py-3.5">
+                                            Reporting Manager
+                                        </th>
+                                        <th className="px-6 py-3.5">
+                                            Reporting Department
+                                        </th>
+                                        <th className="px-6 py-3.5">
+                                            Priority
+                                        </th>
+                                        <th className="px-6 py-3.5 text-right">
+                                            Actions
+                                        </th>
+                                    </tr>
+                                </thead>
+                                {employeeList.length === 0 ? (
+                                    <tbody>
+                                        <tr>
+                                            <td
+                                                colSpan={5}
+                                                className="px-6 py-12 text-center text-sm text-muted-foreground"
+                                            >
+                                                <div className="flex flex-col items-center justify-center gap-2">
+                                                    <Users className="h-8 w-8 text-muted-foreground/50" />
+                                                    <p className="font-medium text-foreground">
+                                                        No employees found
+                                                    </p>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {hasActiveFilters
+                                                            ? 'Try clearing search filters or broadening criteria.'
+                                                            : 'No employees matched the selected view.'}
+                                                    </p>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
                                 ) : (
                                     employeeList.map((emp) => {
                                         const empName =
-                                            emp.user?.name ?? `Emp #${emp.emp_num}`;
-                                        const mappings = emp.reporting_managers ?? [];
+                                            emp.user?.name ??
+                                            `Emp #${emp.emp_num}`;
+                                        const mappings =
+                                            emp.reporting_managers ?? [];
                                         const isAssigned = mappings.length > 0;
 
-                                        return (
-                                            <tr
-                                                key={emp.id}
-                                                className="transition-colors hover:bg-muted/30"
+                                        const employeeCell = (
+                                            <td
+                                                rowSpan={
+                                                    isAssigned
+                                                        ? mappings.length
+                                                        : 1
+                                                }
+                                                className={`px-6 py-4 align-top ${
+                                                    isAssigned
+                                                        ? 'border-r border-border/50 bg-muted/10'
+                                                        : ''
+                                                }`}
                                             >
-                                                {/* Employee Info */}
-                                                <td className="px-6 py-4">
+                                                <div className="flex flex-col gap-2.5">
                                                     <div className="flex items-center gap-3">
                                                         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
-                                                            {getInitials(empName)}
+                                                            {getInitials(
+                                                                empName,
+                                                            )}
                                                         </div>
                                                         <div>
                                                             <Link
@@ -604,19 +1105,24 @@ export default function EmployeeManagersIndex({
                                                             >
                                                                 {empName}
                                                             </Link>
-                                                            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                                                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                                                                 <span>
                                                                     {emp.designation ||
                                                                         'Employee'}
                                                                 </span>
                                                                 <span>•</span>
                                                                 <span>
-                                                                    #{emp.emp_num}
+                                                                    #
+                                                                    {
+                                                                        emp.emp_num
+                                                                    }
                                                                 </span>
                                                                 {emp.department && (
                                                                     <>
-                                                                        <span>•</span>
-                                                                        <span className="text-foreground/80 font-medium">
+                                                                        <span>
+                                                                            •
+                                                                        </span>
+                                                                        <span className="font-medium text-foreground/80">
                                                                             {
                                                                                 emp
                                                                                     .department
@@ -628,132 +1134,54 @@ export default function EmployeeManagersIndex({
                                                             </div>
                                                         </div>
                                                     </div>
-                                                </td>
 
-                                                {/* Reporting Manager(s) */}
-                                                <td className="px-6 py-4">
-                                                    {!isAssigned ? (
-                                                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
-                                                            <UserMinus className="h-3 w-3" />
-                                                            Not Assigned
-                                                        </span>
-                                                    ) : (
-                                                        <div className="space-y-2">
-                                                            {mappings.map((m) => {
-                                                                const mgrName =
-                                                                    m.manager?.user
-                                                                        ?.name ??
-                                                                    `Emp #${m.manager?.emp_num ?? m.manager_id}`;
-                                                                return (
-                                                                    <div
-                                                                        key={m.id}
-                                                                        className="flex items-center gap-2"
-                                                                    >
-                                                                        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-500/10 text-[10px] font-bold text-blue-600 dark:text-blue-400">
-                                                                            {getInitials(
-                                                                                mgrName,
-                                                                            )}
-                                                                        </div>
-                                                                        <div>
-                                                                            <Link
-                                                                                href={EmployeeController.show.url(
-                                                                                    m.manager_id,
-                                                                                )}
-                                                                                className="font-medium text-foreground hover:underline text-xs"
-                                                                            >
-                                                                                {mgrName}
-                                                                            </Link>
-                                                                            <span className="text-[11px] text-muted-foreground block">
-                                                                                {m.manager
-                                                                                    ?.designation ??
-                                                                                    'Manager'}{' '}
-                                                                                (#{m.manager?.emp_num})
-                                                                            </span>
-                                                                        </div>
-                                                                    </div>
-                                                                );
-                                                            })}
+                                                    {isAssigned && (
+                                                        <div className="pl-12">
+                                                            <Button
+                                                                type="button"
+                                                                variant="ghost"
+                                                                size="sm"
+                                                                className="h-6 px-2 text-[11px] text-primary hover:text-primary"
+                                                                onClick={() =>
+                                                                    openAssignForEmployee(
+                                                                        emp,
+                                                                    )
+                                                                }
+                                                            >
+                                                                <UserPlus className="mr-1 h-3 w-3" />
+                                                                Add Manager
+                                                            </Button>
                                                         </div>
                                                     )}
-                                                </td>
+                                                </div>
+                                            </td>
+                                        );
 
-                                                {/* Reporting Department */}
-                                                <td className="px-6 py-4">
-                                                    {!isAssigned ? (
-                                                        <span className="text-xs text-muted-foreground italic">
-                                                            -
-                                                        </span>
-                                                    ) : (
-                                                        <div className="space-y-1.5">
-                                                            {mappings.map((m) => (
-                                                                <div key={m.id}>
-                                                                    {m.department ? (
-                                                                        <span className="inline-flex items-center gap-1.5 rounded-md bg-secondary/80 px-2 py-0.5 text-xs font-medium text-secondary-foreground">
-                                                                            <Building2 className="h-3 w-3 text-muted-foreground" />
-                                                                            {
-                                                                                m
-                                                                                    .department
-                                                                                    .name
-                                                                            }
-                                                                            {m
-                                                                                .department
-                                                                                .code && (
-                                                                                <span className="text-muted-foreground">
-                                                                                    (
-                                                                                    {
-                                                                                        m
-                                                                                            .department
-                                                                                            .code
-                                                                                    }
-                                                                                    )
-                                                                                </span>
-                                                                            )}
-                                                                        </span>
-                                                                    ) : (
-                                                                        <span className="text-xs text-muted-foreground italic">
-                                                                            Default / Direct
-                                                                        </span>
-                                                                    )}
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    )}
-                                                </td>
-
-                                                {/* Priority */}
-                                                <td className="px-6 py-4">
-                                                    {!isAssigned ? (
-                                                        <span className="text-xs text-muted-foreground italic">
-                                                            -
-                                                        </span>
-                                                    ) : (
-                                                        <div className="space-y-1.5">
-                                                            {mappings.map((m) => (
-                                                                <div key={m.id}>
-                                                                    {m.priority === 1 ? (
-                                                                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400">
-                                                                            <CheckCircle2 className="h-3 w-3" />
-                                                                            Priority 1 (Primary)
-                                                                        </span>
-                                                                    ) : m.priority === 2 ? (
-                                                                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700 dark:bg-blue-950/40 dark:text-blue-400">
-                                                                            Priority 2 (Secondary)
-                                                                        </span>
-                                                                    ) : (
-                                                                        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-                                                                            Priority {m.priority}
-                                                                        </span>
-                                                                    )}
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    )}
-                                                </td>
-
-                                                {/* Actions */}
-                                                <td className="px-6 py-4 text-right">
-                                                    <div className="flex items-center justify-end gap-1.5">
-                                                        {!isAssigned ? (
+                                        if (!isAssigned) {
+                                            return (
+                                                <tbody
+                                                    key={emp.id}
+                                                    className="border-b border-border/70 last:border-b-0"
+                                                >
+                                                    <tr className="transition-colors hover:bg-muted/30">
+                                                        {employeeCell}
+                                                        <td className="px-6 py-4">
+                                                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
+                                                                <UserMinus className="h-3 w-3" />
+                                                                Not Assigned
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-6 py-4">
+                                                            <span className="text-xs text-muted-foreground italic">
+                                                                -
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-6 py-4">
+                                                            <span className="text-xs text-muted-foreground italic">
+                                                                -
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-6 py-4 text-right">
                                                             <Button
                                                                 size="sm"
                                                                 variant="default"
@@ -767,86 +1195,157 @@ export default function EmployeeManagersIndex({
                                                                 <Plus className="h-3.5 w-3.5" />
                                                                 Assign Manager
                                                             </Button>
-                                                        ) : (
-                                                            <>
-                                                                {/* Edit primary manager */}
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                    className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                                                                    onClick={() =>
-                                                                        openEditModal(
-                                                                            mappings[0],
-                                                                            empName,
-                                                                        )
-                                                                    }
-                                                                    title="Edit manager, department or priority"
-                                                                >
-                                                                    <Pencil className="h-3.5 w-3.5" />
-                                                                </Button>
+                                                        </td>
+                                                    </tr>
+                                                </tbody>
+                                            );
+                                        }
 
-                                                                {/* Add another manager (e.g. secondary) */}
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                    className="h-8 w-8 text-muted-foreground hover:text-primary"
-                                                                    onClick={() =>
-                                                                        openAssignForEmployee(
-                                                                            emp,
-                                                                        )
-                                                                    }
-                                                                    title="Add secondary manager"
-                                                                >
-                                                                    <UserPlus className="h-3.5 w-3.5" />
-                                                                </Button>
+                                        return (
+                                            <tbody
+                                                key={emp.id}
+                                                className="border-b border-border/70 last:border-b-0"
+                                            >
+                                                {mappings.map((m, idx) => {
+                                                    const mgrName =
+                                                        m.manager?.user?.name ??
+                                                        `Emp #${m.manager?.emp_num ?? m.manager_id}`;
 
-                                                                {/* Remove mapping */}
-                                                                <DeleteConfirmDialog
-                                                                    title="Remove Manager Assignment?"
-                                                                    description={`Are you sure you want to remove the reporting manager assignment for ${empName}?`}
-                                                                    confirmLabel="Remove Assignment"
-                                                                    form={{
-                                                                        action: EmployeeManagerController.destroy.url(
-                                                                            mappings[0]
-                                                                                .id,
-                                                                        ),
-                                                                        method: 'delete',
-                                                                    }}
-                                                                >
+                                                    return (
+                                                        <tr
+                                                            key={m.id}
+                                                            className={`transition-colors hover:bg-muted/30 ${
+                                                                idx > 0
+                                                                    ? 'border-t border-border/40'
+                                                                    : ''
+                                                            }`}
+                                                        >
+                                                            {idx === 0 &&
+                                                                employeeCell}
+
+                                                            {/* Reporting Manager */}
+                                                            <td className="px-6 py-3.5">
+                                                                <div className="flex items-center gap-2">
+                                                                    <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-500/10 text-[10px] font-bold text-blue-600 dark:text-blue-400">
+                                                                        {getInitials(
+                                                                            mgrName,
+                                                                        )}
+                                                                    </div>
+                                                                    <div>
+                                                                        <Link
+                                                                            href={EmployeeController.show.url(
+                                                                                m.manager_id,
+                                                                            )}
+                                                                            className="text-xs font-medium text-foreground hover:underline"
+                                                                        >
+                                                                            {
+                                                                                mgrName
+                                                                            }
+                                                                        </Link>
+                                                                        <span className="block text-[11px] text-muted-foreground">
+                                                                            {m
+                                                                                .manager
+                                                                                ?.designation ??
+                                                                                'Manager'}{' '}
+                                                                            (#
+                                                                            {
+                                                                                m
+                                                                                    .manager
+                                                                                    ?.emp_num
+                                                                            }
+                                                                            )
+                                                                        </span>
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+
+                                                            {/* Reporting Department */}
+                                                            <td className="px-6 py-3.5">
+                                                                <DepartmentBadge
+                                                                    department={
+                                                                        m.department
+                                                                    }
+                                                                />
+                                                            </td>
+
+                                                            {/* Priority */}
+                                                            <td className="px-6 py-3.5">
+                                                                <PriorityBadge
+                                                                    priority={
+                                                                        m.priority
+                                                                    }
+                                                                />
+                                                            </td>
+
+                                                            {/* Actions */}
+                                                            <td className="px-6 py-3.5 text-right">
+                                                                <div className="flex items-center justify-end gap-1">
                                                                     <Button
                                                                         variant="ghost"
                                                                         size="icon"
-                                                                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                                                                        title="Delete assignment"
+                                                                        className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                                                                        onClick={() =>
+                                                                            openEditModal(
+                                                                                m,
+                                                                                empName,
+                                                                            )
+                                                                        }
+                                                                        title="Edit manager, department or priority"
                                                                     >
-                                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                                        <Pencil className="h-3.5 w-3.5" />
                                                                     </Button>
-                                                                </DeleteConfirmDialog>
-                                                            </>
-                                                        )}
-                                                    </div>
-                                                </td>
-                                            </tr>
+
+                                                                    <DeleteConfirmDialog
+                                                                        title="Remove Manager Assignment?"
+                                                                        description={`Are you sure you want to remove ${mgrName} as reporting manager for ${empName}?`}
+                                                                        confirmLabel="Remove Assignment"
+                                                                        form={{
+                                                                            action: EmployeeManagerController.destroy.url(
+                                                                                m.id,
+                                                                            ),
+                                                                            method: 'delete',
+                                                                        }}
+                                                                        trigger={
+                                                                            <Button
+                                                                                variant="ghost"
+                                                                                size="icon"
+                                                                                className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                                                                                title="Delete assignment"
+                                                                            >
+                                                                                <Trash2 className="h-3.5 w-3.5" />
+                                                                            </Button>
+                                                                        }
+                                                                    />
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
                                         );
                                     })
                                 )}
-                            </tbody>
-                        </table>
+                            </table>
+                        )}
                     </div>
 
                     {/* Pagination */}
-                    {paginationLinks.length > 3 && (
+                    {activePaginator && paginationLinks.length > 3 && (
                         <div className="flex items-center justify-between border-t border-border/70 px-6 py-3.5">
                             <p className="text-xs text-muted-foreground">
-                                Showing {employees.from ?? 0} to{' '}
-                                {employees.to ?? 0} of {employees.total} employees
+                                Showing {activePaginator.from ?? 0} to{' '}
+                                {activePaginator.to ?? 0} of{' '}
+                                {activePaginator.total}{' '}
+                                {isManagersView ? 'managers' : 'employees'}
                             </p>
                             <div className="flex items-center gap-1">
                                 {paginationLinks.map((link, index) => (
                                     <Link
                                         key={index}
                                         href={link.url || '#'}
-                                        dangerouslySetInnerHTML={{ __html: link.label }}
+                                        dangerouslySetInnerHTML={{
+                                            __html: link.label,
+                                        }}
                                         className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
                                             link.active
                                                 ? 'bg-primary text-primary-foreground'
@@ -864,16 +1363,22 @@ export default function EmployeeManagersIndex({
 
             {/* Assign Manager Modal */}
             <Dialog open={isAssignOpen} onOpenChange={setIsAssignOpen}>
-                <DialogContent className="sm:max-w-[500px]">
+                <DialogContent
+                    className="sm:max-w-[500px]"
+                    onOpenAutoFocus={(e) => e.preventDefault()}
+                >
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             <UserCheck className="h-5 w-5 text-primary" />
                             {selectedEmployeeForAssign
                                 ? `Assign Manager to ${selectedEmployeeForAssign.user?.name ?? `Emp #${selectedEmployeeForAssign.emp_num}`}`
-                                : 'Assign Employee to Manager'}
+                                : selectedManagerForAssign
+                                  ? `Assign Employee to ${selectedManagerForAssign.user?.name ?? `Emp #${selectedManagerForAssign.emp_num}`}`
+                                  : 'Assign Employee to Manager'}
                         </DialogTitle>
                         <DialogDescription>
-                            Select the reporting manager, department, and priority level.
+                            Select the reporting manager, department, and
+                            priority level.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -881,17 +1386,24 @@ export default function EmployeeManagersIndex({
                         {/* Employee Selector (Locked if opened from row, or dropdown) */}
                         <div className="space-y-1.5">
                             <Label htmlFor="assign-employee">
-                                Employee <span className="text-destructive">*</span>
+                                Employee{' '}
+                                <span className="text-destructive">*</span>
                             </Label>
                             {selectedEmployeeForAssign ? (
                                 <div className="flex items-center justify-between rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
                                     <div>
                                         <span className="font-semibold text-foreground">
-                                            {selectedEmployeeForAssign.user?.name}
+                                            {
+                                                selectedEmployeeForAssign.user
+                                                    ?.name
+                                            }
                                         </span>
-                                        <span className="text-muted-foreground ml-2">
+                                        <span className="ml-2 text-muted-foreground">
                                             (
-                                            {selectedEmployeeForAssign.designation} - #
+                                            {
+                                                selectedEmployeeForAssign.designation
+                                            }{' '}
+                                            - #
                                             {selectedEmployeeForAssign.emp_num})
                                         </span>
                                     </div>
@@ -912,8 +1424,15 @@ export default function EmployeeManagersIndex({
                                     id="assign-employee"
                                     required
                                     value={assignForm.data.employee_id}
-                                    onChange={(value) => assignForm.setData('employee_id', value)}
-                                    options={allEmployees.map((employee) => ({ value: String(employee.id), label: `${employee.name} (${employee.designation} - #${employee.emp_num})` }))}
+                                    onChange={(value) =>
+                                        assignForm.setData('employee_id', value)
+                                    }
+                                    options={availableEmployeesForAssign.map(
+                                        (employee) => ({
+                                            value: String(employee.id),
+                                            label: `${employee.name} (${employee.designation} - #${employee.emp_num})`,
+                                        }),
+                                    )}
                                 />
                             )}
                             {assignForm.errors.employee_id && (
@@ -926,17 +1445,56 @@ export default function EmployeeManagersIndex({
                         {/* Manager Select */}
                         <div className="space-y-1.5">
                             <Label htmlFor="assign-manager">
-                                Reporting Manager <span className="text-destructive">*</span>
+                                Reporting Manager{' '}
+                                <span className="text-destructive">*</span>
                             </Label>
-                            <EmployeeCombobox
-                                id="assign-manager"
-                                label="Reporting manager"
-                                placeholder="Search and select a manager..."
-                                required
-                                value={assignForm.data.manager_id}
-                                onChange={(value) => assignForm.setData('manager_id', value)}
-                                options={availableManagersForAssign.map((manager) => ({ value: String(manager.id), label: `${manager.name} (${manager.designation} - #${manager.emp_num})` }))}
-                            />
+                            {selectedManagerForAssign ? (
+                                <div className="flex items-center justify-between rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
+                                    <div>
+                                        <span className="font-semibold text-foreground">
+                                            {selectedManagerForAssign.user
+                                                ?.name ??
+                                                `Emp #${selectedManagerForAssign.emp_num}`}
+                                        </span>
+                                        <span className="ml-2 text-muted-foreground">
+                                            (
+                                            {
+                                                selectedManagerForAssign.designation
+                                            }{' '}
+                                            - #
+                                            {selectedManagerForAssign.emp_num})
+                                        </span>
+                                    </div>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-6 text-[11px] text-muted-foreground"
+                                        onClick={() =>
+                                            setSelectedManagerForAssign(null)
+                                        }
+                                    >
+                                        Change
+                                    </Button>
+                                </div>
+                            ) : (
+                                <EmployeeCombobox
+                                    id="assign-manager"
+                                    label="Reporting manager"
+                                    placeholder="Search and select a manager..."
+                                    required
+                                    value={assignForm.data.manager_id}
+                                    onChange={(value) =>
+                                        assignForm.setData('manager_id', value)
+                                    }
+                                    options={availableManagersForAssign.map(
+                                        (manager) => ({
+                                            value: String(manager.id),
+                                            label: `${manager.name} (${manager.designation} - #${manager.emp_num})`,
+                                        }),
+                                    )}
+                                />
+                            )}
                             {assignForm.errors.manager_id && (
                                 <p className="text-xs text-destructive">
                                     {assignForm.errors.manager_id}
@@ -961,9 +1519,11 @@ export default function EmployeeManagersIndex({
                                         e.target.value,
                                     )
                                 }
-                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-ring"
+                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs text-foreground focus:ring-1 focus:ring-ring focus:outline-hidden"
                             >
-                                <option value="">Default / Same as Employee</option>
+                                <option value="">
+                                    Default / Same as Employee
+                                </option>
                                 {departments.map((d) => (
                                     <option key={d.id} value={d.id}>
                                         {d.name} {d.code ? `(${d.code})` : ''}
@@ -979,7 +1539,9 @@ export default function EmployeeManagersIndex({
 
                         {/* Priority Select */}
                         <div className="space-y-1.5">
-                            <Label htmlFor="assign-priority">Priority Level</Label>
+                            <Label htmlFor="assign-priority">
+                                Priority Level
+                            </Label>
                             <select
                                 id="assign-priority"
                                 value={assignForm.data.priority}
@@ -989,7 +1551,7 @@ export default function EmployeeManagersIndex({
                                         Number(e.target.value),
                                     )
                                 }
-                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-ring"
+                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs text-foreground focus:ring-1 focus:ring-ring focus:outline-hidden"
                             >
                                 <option value={1}>1</option>
                                 <option value={2}>2</option>
@@ -1012,7 +1574,10 @@ export default function EmployeeManagersIndex({
                             >
                                 Cancel
                             </Button>
-                            <Button type="submit" disabled={assignForm.processing}>
+                            <Button
+                                type="submit"
+                                disabled={assignForm.processing}
+                            >
                                 {assignForm.processing
                                     ? 'Assigning...'
                                     : 'Assign Manager'}
@@ -1026,17 +1591,23 @@ export default function EmployeeManagersIndex({
             <Dialog
                 open={Boolean(editingMapping)}
                 onOpenChange={(open) => {
-                    if (!open) setEditingMapping(null);
+                    if (!open) {
+                        setEditingMapping(null);
+                    }
                 }}
             >
-                <DialogContent className="sm:max-w-[500px]">
+                <DialogContent
+                    className="sm:max-w-[500px]"
+                    onOpenAutoFocus={(e) => e.preventDefault()}
+                >
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             <Pencil className="h-5 w-5 text-primary" />
                             Edit Manager Assignment
                         </DialogTitle>
                         <DialogDescription>
-                            Update reporting manager, department, or priority for{' '}
+                            Update reporting manager, department, or priority
+                            for{' '}
                             <span className="font-semibold text-foreground">
                                 {editingMapping?.employeeName}
                             </span>
@@ -1048,7 +1619,8 @@ export default function EmployeeManagersIndex({
                         {/* Manager Select */}
                         <div className="space-y-1.5">
                             <Label htmlFor="edit-manager">
-                                Reporting Manager <span className="text-destructive">*</span>
+                                Reporting Manager{' '}
+                                <span className="text-destructive">*</span>
                             </Label>
                             <EmployeeCombobox
                                 id="edit-manager"
@@ -1056,8 +1628,15 @@ export default function EmployeeManagersIndex({
                                 placeholder="Search and select a manager..."
                                 required
                                 value={editForm.data.manager_id}
-                                onChange={(value) => editForm.setData('manager_id', value)}
-                                options={availableManagersForEdit.map((manager) => ({ value: String(manager.id), label: `${manager.name} (${manager.designation} - #${manager.emp_num})` }))}
+                                onChange={(value) =>
+                                    editForm.setData('manager_id', value)
+                                }
+                                options={availableManagersForEdit.map(
+                                    (manager) => ({
+                                        value: String(manager.id),
+                                        label: `${manager.name} (${manager.designation} - #${manager.emp_num})`,
+                                    }),
+                                )}
                             />
                             {editForm.errors.manager_id && (
                                 <p className="text-xs text-destructive">
@@ -1083,9 +1662,11 @@ export default function EmployeeManagersIndex({
                                         e.target.value,
                                     )
                                 }
-                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-ring"
+                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs text-foreground focus:ring-1 focus:ring-ring focus:outline-hidden"
                             >
-                                <option value="">Default / Same as Employee</option>
+                                <option value="">
+                                    Default / Same as Employee
+                                </option>
                                 {departments.map((d) => (
                                     <option key={d.id} value={d.id}>
                                         {d.name} {d.code ? `(${d.code})` : ''}
@@ -1101,7 +1682,9 @@ export default function EmployeeManagersIndex({
 
                         {/* Priority Select */}
                         <div className="space-y-1.5">
-                            <Label htmlFor="edit-priority">Priority Level</Label>
+                            <Label htmlFor="edit-priority">
+                                Priority Level
+                            </Label>
                             <select
                                 id="edit-priority"
                                 value={editForm.data.priority}
@@ -1111,7 +1694,7 @@ export default function EmployeeManagersIndex({
                                         Number(e.target.value),
                                     )
                                 }
-                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-ring"
+                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs text-foreground focus:ring-1 focus:ring-ring focus:outline-hidden"
                             >
                                 <option value={1}>1</option>
                                 <option value={2}>2</option>
@@ -1134,8 +1717,13 @@ export default function EmployeeManagersIndex({
                             >
                                 Cancel
                             </Button>
-                            <Button type="submit" disabled={editForm.processing}>
-                                {editForm.processing ? 'Saving...' : 'Save Changes'}
+                            <Button
+                                type="submit"
+                                disabled={editForm.processing}
+                            >
+                                {editForm.processing
+                                    ? 'Saving...'
+                                    : 'Save Changes'}
                             </Button>
                         </DialogFooter>
                     </form>
