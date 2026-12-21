@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\V1\RewardController;
 use App\Http\Controllers\Api\V1\SalaryController;
 use App\Http\Controllers\Api\V1\SocialController;
 use App\Http\Controllers\Api\V1\VisitController;
+use App\Http\Controllers\Api\V1\WalletController;
 use App\Http\Controllers\Api\V1\WorkFromHomeController;
 use Illuminate\Support\Facades\Route;
 
@@ -30,6 +31,7 @@ Route::prefix('v1')->group(function () {
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('dashboard', [DashboardController::class, 'index'])->name('api.v1.dashboard');
+        Route::get('wallet', [WalletController::class, 'index'])->name('api.v1.wallet');
         Route::get('home', [HomeController::class, 'index'])->name('api.v1.home');
         Route::get('me', [AuthController::class, 'me'])->name('api.v1.me');
         Route::post('logout', [AuthController::class, 'logout'])->name('api.v1.logout');

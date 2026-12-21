@@ -36,6 +36,7 @@ use App\Http\Controllers\Rewards\RewardController;
 use App\Http\Controllers\Salaries\MonthlySalaryController;
 use App\Http\Controllers\SocialController;
 use App\Http\Controllers\Visits\VisitController as VisitWebController;
+use App\Http\Controllers\Wallets\WalletController;
 use App\Http\Middleware\EnsureHrmsLoginRole;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -223,6 +224,9 @@ Route::middleware(['auth', EnsureHrmsLoginRole::class])->group(function () {
     Route::get('salaries/comparison', [MonthlySalaryController::class, 'comparison'])->name('salaries.comparison');
     Route::get('salaries/changes', [MonthlySalaryController::class, 'changes'])->name('salaries.changes');
     Route::resource('salaries', MonthlySalaryController::class)->only(['index', 'store', 'update', 'destroy']);
+
+    // Wallets
+    Route::get('wallets/average-earnings', [WalletController::class, 'index'])->name('wallets.average-earnings');
 
     // Socials Module (Moderation)
     Route::get('socials/moderation', [SocialController::class, 'moderation'])->name('socials.moderation');

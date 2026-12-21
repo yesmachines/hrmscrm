@@ -87,19 +87,68 @@ function NavGroupItem({ item }: { item: NavItem }) {
 
                 <CollapsibleContent>
                     <SidebarMenuSub>
-                        {item.items?.map((subItem) => (
-                            <SidebarMenuSubItem key={subItem.title}>
-                                <SidebarMenuSubButton
+                        {item.items?.map((subItem) =>
+                            subItem.items?.length ? (
+                                <Collapsible
+                                    key={subItem.title}
                                     asChild
-                                    isActive={isCurrentOrParentUrl(subItem.href)}
+                                    defaultOpen={hasActiveChild(
+                                        subItem.items,
+                                        isCurrentOrParentUrl,
+                                    )}
+                                    className="group/subcollapsible"
                                 >
-                                    <Link href={subItem.href} prefetch>
-                                        {subItem.icon && <subItem.icon />}
-                                        <span>{subItem.title}</span>
-                                    </Link>
-                                </SidebarMenuSubButton>
-                            </SidebarMenuSubItem>
-                        ))}
+                                    <SidebarMenuSubItem>
+                                        <CollapsibleTrigger asChild>
+                                            <SidebarMenuSubButton
+                                                className="cursor-pointer"
+                                                isActive={hasActiveChild(
+                                                    subItem.items,
+                                                    isCurrentOrParentUrl,
+                                                )}
+                                            >
+                                                {subItem.icon && <subItem.icon />}
+                                                <span>{subItem.title}</span>
+                                                <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/subcollapsible:rotate-90" />
+                                            </SidebarMenuSubButton>
+                                        </CollapsibleTrigger>
+                                        <CollapsibleContent>
+                                            <SidebarMenuSub className="mr-0 pr-0">
+                                                {subItem.items.map((nestedItem) => (
+                                                    <SidebarMenuSubItem key={nestedItem.title}>
+                                                        <SidebarMenuSubButton
+                                                            asChild
+                                                            isActive={isCurrentOrParentUrl(
+                                                                nestedItem.href,
+                                                            )}
+                                                        >
+                                                            <Link href={nestedItem.href} prefetch>
+                                                                {nestedItem.icon && (
+                                                                    <nestedItem.icon />
+                                                                )}
+                                                                <span>{nestedItem.title}</span>
+                                                            </Link>
+                                                        </SidebarMenuSubButton>
+                                                    </SidebarMenuSubItem>
+                                                ))}
+                                            </SidebarMenuSub>
+                                        </CollapsibleContent>
+                                    </SidebarMenuSubItem>
+                                </Collapsible>
+                            ) : (
+                                <SidebarMenuSubItem key={subItem.title}>
+                                    <SidebarMenuSubButton
+                                        asChild
+                                        isActive={isCurrentOrParentUrl(subItem.href)}
+                                    >
+                                        <Link href={subItem.href} prefetch>
+                                            {subItem.icon && <subItem.icon />}
+                                            <span>{subItem.title}</span>
+                                        </Link>
+                                    </SidebarMenuSubButton>
+                                </SidebarMenuSubItem>
+                            ),
+                        )}
                     </SidebarMenuSub>
                 </CollapsibleContent>
             </SidebarMenuItem>

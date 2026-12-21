@@ -21,8 +21,10 @@ import {
     MapPin,
     Shield,
     Tags,
+    TrendingUp,
     UserCheck,
     Users,
+    Wallet,
 } from 'lucide-react';
 import { index as designationsIndex } from '@/actions/App/Http/Controllers/Designation/DesignationController';
 import { index as documentCategoriesIndex } from '@/actions/App/Http/Controllers/Documents/DocumentCategoryController';
@@ -248,43 +250,55 @@ const mainNavItems: NavItem[] = [
         ],
     },
     {
-        title: 'Rewards',
-        icon: Award,
-        href: '/rewards',
+        title: 'Wallets',
+        icon: Wallet,
+        href: '/wallets/average-earnings',
         items: [
             {
-                title: 'Reward Claims',
-                href: '/rewards',
+                title: 'Net Average Earnings',
+                href: '/wallets/average-earnings',
+                icon: TrendingUp,
+            },
+            {
+                title: 'Salaries',
+                href: '/salaries',
+                icon: DollarSign,
+            },
+            {
+                title: 'Rewards',
                 icon: Award,
+                href: '/rewards',
+                items: [
+                    {
+                        title: 'Reward Claims',
+                        href: '/rewards',
+                        icon: Award,
+                    },
+                    {
+                        title: 'Reward Categories',
+                        href: '/reward-categories',
+                        icon: FolderTree,
+                    },
+                ],
             },
             {
-                title: 'Reward Categories',
-                href: '/reward-categories',
-                icon: FolderTree,
-            },
-        ],
-    },
-    {
-        title: 'Benefits',
-        icon: Briefcase,
-        href: '/benefit-requests',
-        items: [
-            {
-                title: 'Benefit Requests',
+                title: 'Benefits',
+                icon: Briefcase,
                 href: '/benefit-requests',
-                icon: Inbox,
-            },
-            {
-                title: 'Benefit Types',
-                href: '/benefit-types',
-                icon: FolderTree,
+                items: [
+                    {
+                        title: 'Benefit Requests',
+                        href: '/benefit-requests',
+                        icon: Inbox,
+                    },
+                    {
+                        title: 'Benefit Types',
+                        href: '/benefit-types',
+                        icon: FolderTree,
+                    },
+                ],
             },
         ],
-    },
-    {
-        title: 'Salaries',
-        icon: DollarSign,
-        href: '/salaries',
     },
     {
         title: 'Socials Moderation',
