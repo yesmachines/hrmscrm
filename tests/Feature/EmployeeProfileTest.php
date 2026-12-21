@@ -4,6 +4,8 @@ use App\Models\EmployeeProfile;
 use App\Models\Organisation;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User as SalesCrmUser;
+use App\Services\EmployeeCodeGenerator;
+use App\Services\EmployeeImportLogFileService;
 use App\Support\SalesCrmRoles;
 use Illuminate\Contracts\Validation\UncompromisedVerifier;
 use Illuminate\Http\UploadedFile;
@@ -155,7 +157,7 @@ test('authenticated users can create an employee across salescrm and hrms', func
     expect($employee)->not->toBeNull()
         ->and($employee->user_id)->toBe($crmUser->id)
         ->and($employee->designation)->toBe('Engineer')
-        ->and($employee->employee_code)->toBe('YMEMP20200102'.str_pad((string) $employee->id, 6, '0', STR_PAD_LEFT));
+        ->and($employee->employee_code)->toMatch('/^YM\d{3,}$/');
 
     $this->assertDatabaseHas('employee_profiles', [
         'employee_id' => $employee->id,
@@ -241,35 +243,189 @@ test('employee creation requires an organisation and joining date', function () 
         ->assertSessionHasErrors(['organisation_id', 'joining_date']);
 });
 
-test('employees:generate-codes dry-runs by default and fills only missing employee codes when forced', function () {
-    $this->codeBackfillEmail = 'code.backfill.'.fake()->uuid().'@example.com';
-    $this->codeBackfillEmpNum = 'T-9021-'.fake()->uuid();
-    $user = SalesCrmUser::query()->create([
-        'name' => 'Code Backfill Employee',
-        'email' => $this->codeBackfillEmail,
-        'password' => 'Password123!',
-        'email_verified_at' => now(),
-    ]);
+test('employees:generate-codes dry-runs by default, replaces null and existing codes in ORG001 format, preserves all other fields, and writes an import-style log file', function () {
+    Storage::fake('local');
 
-    $employee = Employee::query()->create([
-        'user_id' => $user->id,
-        'emp_num' => $this->codeBackfillEmpNum,
-        'organisation_id' => $this->organisation->id,
-        'joining_date' => '2021-06-07',
-        'designation' => 'Engineer',
-        'division' => '',
-    ]);
+    $sales = DB::connection('salescrm');
+    $sales->beginTransaction();
 
-    $this->artisan('employees:generate-codes')
-        ->expectsOutputToContain('Dry run only')
-        ->assertExitCode(0);
-    expect($employee->fresh()->employee_code)->toBeNull();
+    try {
+        $existingYmCount = Employee::query()->where('organisation_id', $this->organisation->id)->count();
+        $nextOrgId = max(
+            (int) Organisation::withTrashed()->max('id'),
+            (int) Employee::query()->max('organisation_id'),
+        ) + 1;
 
-    $this->artisan('employees:generate-codes', ['--force' => true])
-        ->assertExitCode(0);
+        $yaOrg = new Organisation([
+            'org_name' => 'Yes Automations Test',
+            'short_name' => 'YA',
+            'status' => 1,
+        ]);
+        $yaOrg->id = $nextOrgId;
+        $yaOrg->save();
 
-    expect($employee->fresh()->employee_code)
-        ->toBe('YMEMP20210607'.str_pad((string) $employee->id, 6, '0', STR_PAD_LEFT));
+        $ymsOrg = new Organisation([
+            'org_name' => 'Yes Machinery Saudi Test',
+            'short_name' => 'YMS',
+            'status' => 1,
+        ]);
+        $ymsOrg->id = $nextOrgId + 1;
+        $ymsOrg->save();
+
+        $createEmployee = function (string $name, string $empNum, ?int $orgId, ?string $existingCode, ?string $joiningDate) use ($sales): Employee {
+            $user = SalesCrmUser::query()->create([
+                'name' => $name,
+                'email' => fake()->unique()->safeEmail(),
+                'password' => 'Password123!',
+                'email_verified_at' => now(),
+            ]);
+
+            $employee = Employee::query()->create([
+                'user_id' => $user->id,
+                'emp_num' => $empNum,
+                'organisation_id' => $orgId,
+                'employee_code' => $existingCode,
+                'joining_date' => $joiningDate,
+                'designation' => 'Engineer',
+                'division' => 'ops',
+            ]);
+
+            $sales->table('employees')
+                ->where('id', $employee->id)
+                ->update(['updated_at' => '2024-01-01 00:00:00']);
+
+            return $employee->fresh();
+        };
+
+        $ymNull = $createEmployee('YM Null Code', 'T-9021-'.fake()->uuid(), $this->organisation->id, null, null);
+        $ymExisting = $createEmployee('YM Existing Code', 'T-9022-'.fake()->uuid(), $this->organisation->id, 'YMEMP20210607000001', '2021-06-07');
+        $yaExisting = $createEmployee('YA Existing Code', 'T-9023-'.fake()->uuid(), $yaOrg->id, 'OLD-YA-99', '2022-02-03');
+        $ymsNull = $createEmployee('YMS Null Code', 'T-9024-'.fake()->uuid(), $ymsOrg->id, '', '2023-03-04');
+        $skippedNoOrg = $createEmployee('No Org Employee', 'T-9025-'.fake()->uuid(), null, 'KEEP-ME', null);
+
+        $this->artisan('employees:generate-codes')
+            ->expectsOutputToContain('Dry run only')
+            ->assertExitCode(0);
+
+        expect($ymNull->fresh()->employee_code)->toBeNull()
+            ->and($ymExisting->fresh()->employee_code)->toBe('YMEMP20210607000001')
+            ->and($yaExisting->fresh()->employee_code)->toBe('OLD-YA-99')
+            ->and($ymsNull->fresh()->employee_code)->toBe('')
+            ->and($skippedNoOrg->fresh()->employee_code)->toBe('KEEP-ME')
+            ->and(Storage::disk('local')->files('employee-import-logs'))->toBe([]);
+
+        $this->artisan('employees:generate-codes', ['--force' => true])
+            ->assertExitCode(0);
+
+        $expectedYm1 = 'YM'.str_pad((string) ($existingYmCount + 1), 3, '0', STR_PAD_LEFT);
+        $expectedYm2 = 'YM'.str_pad((string) ($existingYmCount + 2), 3, '0', STR_PAD_LEFT);
+
+        $ymNullFresh = $ymNull->fresh();
+        $ymExistingFresh = $ymExisting->fresh();
+        $yaExistingFresh = $yaExisting->fresh();
+        $ymsNullFresh = $ymsNull->fresh();
+        $skippedFresh = $skippedNoOrg->fresh();
+
+        expect($ymNullFresh->employee_code)->toBe($expectedYm1)
+            ->and($ymExistingFresh->employee_code)->toBe($expectedYm2)
+            ->and($yaExistingFresh->employee_code)->toBe('YA001')
+            ->and($ymsNullFresh->employee_code)->toBe('YMS001')
+            ->and($skippedFresh->employee_code)->toBe('KEEP-ME')
+            ->and($ymExistingFresh->emp_num)->toBe($ymExisting->emp_num)
+            ->and($ymExistingFresh->designation)->toBe('Engineer')
+            ->and($ymExistingFresh->division)->toBe('ops')
+            ->and($ymExistingFresh->joining_date?->format('Y-m-d'))->toBe('2021-06-07')
+            ->and($ymExistingFresh->updated_at?->format('Y-m-d H:i:s'))->toBe('2024-01-01 00:00:00')
+            ->and($ymNullFresh->updated_at?->format('Y-m-d H:i:s'))->toBe('2024-01-01 00:00:00');
+
+        $logFiles = Storage::disk('local')->files('employee-import-logs');
+        expect($logFiles)->toHaveCount(1);
+
+        $log = json_decode(Storage::disk('local')->get($logFiles[0]), true, flags: JSON_THROW_ON_ERROR);
+        $recordsByEmployeeId = collect($log['records'])->keyBy('employee_id');
+
+        expect($log['file_name'])->toBe('Employee code generation (employees:generate-codes)')
+            ->and($log['status'])->toBe('completed_with_errors')
+            ->and($recordsByEmployeeId[$ymNull->id]['action'])->toBe('updated')
+            ->and($recordsByEmployeeId[$ymNull->id]['changes']['Employee Code'])->toBe(['old' => null, 'new' => $expectedYm1])
+            ->and($recordsByEmployeeId[$ymExisting->id]['action'])->toBe('updated')
+            ->and($recordsByEmployeeId[$ymExisting->id]['changes']['Employee Code'])->toBe(['old' => 'YMEMP20210607000001', 'new' => $expectedYm2])
+            ->and($recordsByEmployeeId[$yaExisting->id]['changes']['Employee Code'])->toBe(['old' => 'OLD-YA-99', 'new' => 'YA001'])
+            ->and($recordsByEmployeeId[$ymsNull->id]['changes']['Employee Code'])->toBe(['old' => '', 'new' => 'YMS001'])
+            ->and(collect($log['errors'])->pluck('employee_id'))->toContain($skippedNoOrg->id);
+
+        $batches = app(EmployeeImportLogFileService::class)->all('YA Existing Code');
+        expect($batches)->toHaveCount(1)
+            ->and($batches[0]['file_name'])->toBe('Employee code generation (employees:generate-codes)')
+            ->and($batches[0]['summary']['updated'])->toBeGreaterThanOrEqual(4);
+    } finally {
+        $sales->rollBack();
+    }
+});
+
+test('EmployeeCodeGenerator generates sequential ORG001 codes per organisation without prefix overlap', function () {
+    $sales = DB::connection('salescrm');
+    $sales->beginTransaction();
+
+    try {
+        $nextOrgId = max(
+            (int) Organisation::withTrashed()->max('id'),
+            (int) Employee::query()->max('organisation_id'),
+        ) + 1;
+
+        $ymOrg = new Organisation(['org_name' => 'YM Isolated', 'short_name' => 'YM', 'status' => 1]);
+        $ymOrg->id = $nextOrgId;
+        $ymOrg->save();
+
+        $ymsOrg = new Organisation(['org_name' => 'YMS Isolated', 'short_name' => 'YMS', 'status' => 1]);
+        $ymsOrg->id = $nextOrgId + 1;
+        $ymsOrg->save();
+
+        $yaOrg = new Organisation(['org_name' => 'YA Isolated', 'short_name' => 'YA', 'status' => 1]);
+        $yaOrg->id = $nextOrgId + 2;
+        $yaOrg->save();
+
+        // Ensure clean prefix baseline for YM, YMS, YA within this rolled-back transaction.
+        $sales->table('employees')->whereNotNull('employee_code')->update(['employee_code' => null]);
+
+        $generator = app(EmployeeCodeGenerator::class);
+
+        $makeEmployee = function (int $orgId): Employee {
+            $user = SalesCrmUser::query()->create([
+                'name' => 'Seq Test',
+                'email' => fake()->unique()->safeEmail(),
+                'password' => 'Password123!',
+                'email_verified_at' => now(),
+            ]);
+
+            return Employee::query()->create([
+                'user_id' => $user->id,
+                'emp_num' => 'SEQ-'.fake()->unique()->numerify('#####'),
+                'organisation_id' => $orgId,
+                'designation' => 'Engineer',
+                'division' => '',
+            ]);
+        };
+
+        $yms1 = $makeEmployee($ymsOrg->id);
+        $yms1->update(['employee_code' => $generator->generate($yms1)]);
+
+        $ym1 = $makeEmployee($ymOrg->id);
+        $ym1->update(['employee_code' => $generator->generate($ym1)]);
+
+        $ym2 = $makeEmployee($ymOrg->id);
+        $ym2->update(['employee_code' => $generator->generate($ym2)]);
+
+        $ya1 = $makeEmployee($yaOrg->id);
+        $ya1->update(['employee_code' => $generator->generate($ya1)]);
+
+        expect($yms1->fresh()->employee_code)->toBe('YMS001')
+            ->and($ym1->fresh()->employee_code)->toBe('YM001')
+            ->and($ym2->fresh()->employee_code)->toBe('YM002')
+            ->and($ya1->fresh()->employee_code)->toBe('YA001');
+    } finally {
+        $sales->rollBack();
+    }
 });
 
 test('employee full names reject numbers and special characters', function () {

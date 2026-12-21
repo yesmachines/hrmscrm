@@ -70,7 +70,7 @@ class CreateEmployee
 
             $employeeCode = $this->employeeCodeGenerator->generate($employee);
             if ($employeeCode === null) {
-                throw new \LogicException('A joining date and organisation with a valid short name are required to generate an employee code.');
+                throw new \LogicException('An organisation with a valid short name is required to generate an employee code.');
             }
             $employee->update(['employee_code' => $employeeCode]);
 

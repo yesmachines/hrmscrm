@@ -8,13 +8,13 @@ use Illuminate\Support\Str;
 
 class EmployeeCodeGenerator
 {
-    public function generate(Employee $employee): ?string
+    public function prefixForOrganisation(?int $organisationId): ?string
     {
-        if ($employee->organisation_id === null || $employee->joining_date === null) {
+        if ($organisationId === null) {
             return null;
         }
 
-        $organisation = Organisation::query()->find($employee->organisation_id);
+        $organisation = Organisation::query()->find($organisationId);
         if ($organisation === null) {
             return null;
         }
@@ -24,18 +24,44 @@ class EmployeeCodeGenerator
             return null;
         }
 
-        $baseCode = substr($prefix, 0, 238)
-            .'EMP'
-            .$employee->joining_date->format('Ymd')
-            .str_pad((string) $employee->getKey(), 6, '0', STR_PAD_LEFT);
-        $code = $baseCode;
-        $suffix = 1;
+        return substr($prefix, 0, 240);
+    }
+
+    public function formatCode(string $prefix, int $sequence): string
+    {
+        return $prefix.str_pad((string) $sequence, 3, '0', STR_PAD_LEFT);
+    }
+
+    public function generate(Employee $employee): ?string
+    {
+        $prefix = $this->prefixForOrganisation($employee->organisation_id);
+        if ($prefix === null) {
+            return null;
+        }
+
+        $existingCodes = Employee::query()
+            ->whereNotNull('employee_code')
+            ->where('employee_code', 'like', $prefix.'%')
+            ->when($employee->getKey() !== null, fn ($query) => $query->where('id', '<>', $employee->getKey()))
+            ->pluck('employee_code');
+
+        $pattern = '/^'.preg_quote($prefix, '/').'(\d+)$/';
+        $maxSequence = 0;
+
+        foreach ($existingCodes as $existingCode) {
+            if (preg_match($pattern, (string) $existingCode, $matches) === 1) {
+                $maxSequence = max($maxSequence, (int) $matches[1]);
+            }
+        }
+
+        $sequence = $maxSequence + 1;
+        $code = $this->formatCode($prefix, $sequence);
 
         while (Employee::query()
             ->where('employee_code', $code)
-            ->where('id', '<>', $employee->getKey())
+            ->when($employee->getKey() !== null, fn ($query) => $query->where('id', '<>', $employee->getKey()))
             ->exists()) {
-            $code = $baseCode.$suffix++;
+            $code = $this->formatCode($prefix, ++$sequence);
         }
 
         return $code;

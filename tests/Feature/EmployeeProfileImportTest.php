@@ -201,7 +201,8 @@ test('hr previews duplicates and approves the import of only new employees and p
     $employee = Employee::query()->where('emp_num', $new)->sole();
     $user = $employee->user()->sole();
     expect($employee->phone)->toBe("+97155{$suffix}")
-        ->and($employee->employee_code)->toBe($organisation->short_name.'EMP20200101'.str_pad((string) $employee->id, 6, '0', STR_PAD_LEFT))
+        ->and($employee->employee_code)->toBe($organisation->short_name.'001')
+        ->and(Employee::query()->where('emp_num', $other)->sole()->employee_code)->toBe($organisation->short_name.'002')
         ->and($employee->designation)->toBe('')
         ->and($employee->designation_id)->toBeNull()
         ->and($employee->organisation_id)->toBe($organisation->id)
