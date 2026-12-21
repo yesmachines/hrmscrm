@@ -10,6 +10,7 @@ use App\Services\BenefitEligibilityService;
 use Database\Seeders\BenefitTypeSeeder;
 use Database\Seeders\DependentBenefitRelationshipsSeeder;
 use Database\Seeders\ServiceAnniversaryGiftBenefitTypeSeeder;
+use Database\Seeders\WillingToWorkAllowanceBenefitTypeSeeder;
 use Illuminate\Support\Str;
 
 test('the targeted relationship seeder preserves existing settings and ignores unrelated benefits', function () {
@@ -55,8 +56,8 @@ test('seeds universally eligible benefits for every organisation without overwri
             ->where('organisation_id', $organisation->id)
             ->get();
 
-        expect($benefitTypes)->toHaveCount(10)
-            ->and($benefitTypes->where('applies_to', 'employee'))->toHaveCount(4)
+        expect($benefitTypes)->toHaveCount(11)
+            ->and($benefitTypes->where('applies_to', 'employee'))->toHaveCount(5)
             ->and($benefitTypes->where('applies_to', 'dependent'))->toHaveCount(6);
 
         foreach ($benefitTypes as $benefitType) {
@@ -89,17 +90,17 @@ test('seeds universally eligible benefits for every organisation without overwri
             'marital_status' => $index === 0 ? 'single' : 'married',
         ]);
 
-        expect(app(BenefitEligibilityService::class)->eligibleTypesFor($employee))->toHaveCount(4);
+        expect(app(BenefitEligibilityService::class)->eligibleTypesFor($employee))->toHaveCount(5);
     }
 
-    expect(BenefitType::query()->distinct()->count('code'))->toBe(20);
+    expect(BenefitType::query()->distinct()->count('code'))->toBe(22);
 
     $benefitType = BenefitType::query()->firstOrFail();
     $benefitType->update(['name' => 'HR configured benefit']);
 
     $this->seed(BenefitTypeSeeder::class);
 
-    expect(BenefitType::query()->count())->toBe(20)
+    expect(BenefitType::query()->count())->toBe(22)
         ->and($benefitType->fresh()->name)->toBe('HR configured benefit');
 });
 
@@ -124,7 +125,7 @@ test('removes unused placeholder benefits and deactivates placeholders with exis
 
     expect(BenefitType::query()->find($unusedPlaceholder->id))->toBeNull()
         ->and($usedPlaceholder->fresh()->status)->toBe(0)
-        ->and(BenefitType::query()->where('organisation_id', $organisation->id)->count())->toBe(11);
+        ->and(BenefitType::query()->where('organisation_id', $organisation->id)->count())->toBe(12);
 });
 
 test('the targeted seeder adds only the service anniversary type to active organisations', function () {
@@ -145,6 +146,32 @@ test('the targeted seeder adds only the service anniversary type to active organ
 
     $added = BenefitType::query()->where('organisation_id', $active->id)->sole();
     expect($added->name)->toBe('Service Anniversary Gift')
+        ->and($added->applies_to)->toBe('employee')
+        ->and($added->status)->toBe(1)
+        ->and(BenefitType::query()->where('organisation_id', $inactive->id)->count())->toBe(0)
+        ->and(BenefitType::query()->where('organisation_id', $alreadyConfigured->id)->sole()->id)->toBe($existing->id)
+        ->and($existing->fresh()->claim_count)->toBe(2);
+});
+
+test('the targeted seeder adds only the willing to work allowance type to active organisations', function () {
+    $organisations = collect([1, 0, 1])->map(fn (int $status): Organisation => Organisation::query()->create([
+        'org_name' => 'Willing Organisation '.Str::random(6),
+        'short_name' => 'WIL-'.Str::upper(Str::random(5)),
+        'status' => $status,
+    ]));
+    [$active, $inactive, $alreadyConfigured] = $organisations->all();
+    $existing = BenefitType::factory()->create([
+        'organisation_id' => $alreadyConfigured->id,
+        'name' => 'WILLING TO WORK ALLOWANCE',
+        'claim_count' => 2,
+    ]);
+
+    $this->seed(WillingToWorkAllowanceBenefitTypeSeeder::class);
+    $this->seed(WillingToWorkAllowanceBenefitTypeSeeder::class);
+
+    $added = BenefitType::query()->where('organisation_id', $active->id)->sole();
+    expect($added->name)->toBe('Willing to Work Allowance')
+        ->and($added->code)->toBe('ALL-WILLING-TO-WORK-ALLOWANCE-'.$active->id)
         ->and($added->applies_to)->toBe('employee')
         ->and($added->status)->toBe(1)
         ->and(BenefitType::query()->where('organisation_id', $inactive->id)->count())->toBe(0)
