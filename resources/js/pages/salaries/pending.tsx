@@ -131,10 +131,8 @@ function PendingPage({
                             value={filterMonth}
                         />
                     </div>
-                    <Button type="submit" variant="outline">
-                        Apply filter
-                    </Button>
-                    <Button asChild type="button" variant="ghost">
+                    <Button type="submit">Apply filter</Button>
+                    <Button asChild type="button" variant="outline">
                         <Link href={pending.url()}>Show all drafts</Link>
                     </Button>
                 </form>

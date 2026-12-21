@@ -4,6 +4,7 @@ use App\Models\EmployeeProfile;
 use App\Models\Organisation;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User as SalesCrmUser;
+use App\Services\EmployeeImportLogFileService;
 use App\Support\SalesCrmRoles;
 use Illuminate\Contracts\Validation\UncompromisedVerifier;
 use Illuminate\Http\UploadedFile;
@@ -241,116 +242,133 @@ test('employee creation requires an organisation and joining date', function () 
         ->assertSessionHasErrors(['organisation_id', 'joining_date']);
 });
 
-test('employees:generate-codes dry-runs by default, replaces null and existing codes in ORG001 format, preserves all other fields, and writes an import-style log file', function () {
+test('employees:generate-codes dry-runs by default, omits inactive employees, replaces active null and existing codes in ORG001 format, preserves all other fields, and writes an import-style log file', function () {
     Storage::fake('local');
 
     $sales = DB::connection('salescrm');
     $sales->beginTransaction();
-    $this->beforeApplicationDestroyed(fn () => $sales->rollBack());
 
-    $existingYmCount = Employee::query()->where('organisation_id', $this->organisation->id)->count();
-    $nextOrgId = max(
-        (int) Organisation::withTrashed()->max('id'),
-        (int) Employee::query()->max('organisation_id'),
-    ) + 1;
+    try {
+        $existingYmCount = Employee::query()
+            ->where('organisation_id', $this->organisation->id)
+            ->where('status', 1)
+            ->count();
+        $nextOrgId = max(
+            (int) Organisation::withTrashed()->max('id'),
+            (int) Employee::query()->max('organisation_id'),
+        ) + 1;
 
-    $yaOrg = new Organisation([
-        'org_name' => 'Yes Automations Test',
-        'short_name' => 'YA',
-        'status' => 1,
-    ]);
-    $yaOrg->id = $nextOrgId;
-    $yaOrg->save();
-
-    $ymsOrg = new Organisation([
-        'org_name' => 'Yes Machinery Saudi Test',
-        'short_name' => 'YMS',
-        'status' => 1,
-    ]);
-    $ymsOrg->id = $nextOrgId + 1;
-    $ymsOrg->save();
-
-    $createEmployee = function (string $name, string $empNum, ?int $orgId, ?string $existingCode, ?string $joiningDate) use ($sales): Employee {
-        $user = SalesCrmUser::query()->create([
-            'name' => $name,
-            'email' => fake()->unique()->safeEmail(),
-            'password' => 'Password123!',
-            'email_verified_at' => now(),
+        $yaOrg = new Organisation([
+            'org_name' => 'Yes Automations Test',
+            'short_name' => 'YA',
+            'status' => 1,
         ]);
+        $yaOrg->id = $nextOrgId;
+        $yaOrg->save();
 
-        $employee = Employee::query()->create([
-            'user_id' => $user->id,
-            'emp_num' => $empNum,
-            'organisation_id' => $orgId,
-            'employee_code' => $existingCode,
-            'joining_date' => $joiningDate,
-            'designation' => 'Engineer',
-            'division' => 'ops',
+        $ymsOrg = new Organisation([
+            'org_name' => 'Yes Machinery Saudi Test',
+            'short_name' => 'YMS',
+            'status' => 1,
         ]);
+        $ymsOrg->id = $nextOrgId + 1;
+        $ymsOrg->save();
 
-        $sales->table('employees')
-            ->where('id', $employee->id)
-            ->update(['updated_at' => '2024-01-01 00:00:00']);
+        $createEmployee = function (string $name, string $empNum, ?int $orgId, ?string $existingCode, ?string $joiningDate, int $status = 1) use ($sales): Employee {
+            $user = SalesCrmUser::query()->create([
+                'name' => $name,
+                'email' => fake()->unique()->safeEmail(),
+                'password' => 'Password123!',
+                'email_verified_at' => now(),
+            ]);
 
-        return $employee->fresh();
-    };
+            $employee = Employee::query()->create([
+                'user_id' => $user->id,
+                'emp_num' => $empNum,
+                'organisation_id' => $orgId,
+                'employee_code' => $existingCode,
+                'joining_date' => $joiningDate,
+                'designation' => 'Engineer',
+                'division' => 'ops',
+                'status' => $status,
+            ]);
 
-    $ymNull = $createEmployee('YM Null Code', 'T-9021-'.fake()->uuid(), $this->organisation->id, null, null);
-    $ymExisting = $createEmployee('YM Existing Code', 'T-9022-'.fake()->uuid(), $this->organisation->id, 'YMEMP20210607000001', '2021-06-07');
-    $yaExisting = $createEmployee('YA Existing Code', 'T-9023-'.fake()->uuid(), $yaOrg->id, 'OLD-YA-99', '2022-02-03');
-    $ymsNull = $createEmployee('YMS Null Code', 'T-9024-'.fake()->uuid(), $ymsOrg->id, '', '2023-03-04');
-    $skippedNoOrg = $createEmployee('No Org Employee', 'T-9025-'.fake()->uuid(), null, 'KEEP-ME', null);
+            $sales->table('employees')
+                ->where('id', $employee->id)
+                ->update(['updated_at' => '2024-01-01 00:00:00']);
 
-    $this->artisan('employees:generate-codes')
-        ->expectsOutputToContain('Dry run only')
-        ->assertExitCode(0);
+            return $employee->fresh();
+        };
 
-    expect($ymNull->fresh()->employee_code)->toBeNull()
-        ->and($ymExisting->fresh()->employee_code)->toBe('YMEMP20210607000001')
-        ->and($yaExisting->fresh()->employee_code)->toBe('OLD-YA-99')
-        ->and($ymsNull->fresh()->employee_code)->toBe('')
-        ->and($skippedNoOrg->fresh()->employee_code)->toBe('KEEP-ME')
-        ->and(Storage::disk('local')->files('employee-import-logs'))->toBe([]);
+        $ymNull = $createEmployee('YM Null Code', 'T-9021-'.fake()->uuid(), $this->organisation->id, null, null);
+        $ymExisting = $createEmployee('YM Existing Code', 'T-9022-'.fake()->uuid(), $this->organisation->id, 'YMEMP20210607000001', '2021-06-07');
+        $yaInactive = $createEmployee('YA Inactive Code', 'T-9026-'.fake()->uuid(), $yaOrg->id, 'YA001', '2021-01-01', 0);
+        $yaExisting = $createEmployee('YA Existing Code', 'T-9023-'.fake()->uuid(), $yaOrg->id, 'OLD-YA-99', '2022-02-03');
+        $ymsNull = $createEmployee('YMS Null Code', 'T-9024-'.fake()->uuid(), $ymsOrg->id, '', '2023-03-04');
+        $skippedNoOrg = $createEmployee('No Org Employee', 'T-9025-'.fake()->uuid(), null, 'KEEP-ME', null);
 
-    $this->artisan('employees:generate-codes', ['--force' => true])
-        ->assertExitCode(0);
+        $this->artisan('employees:generate-codes')
+            ->expectsOutputToContain('Dry run only')
+            ->assertExitCode(0);
 
-    $expectedYm1 = 'YM'.str_pad((string) ($existingYmCount + 1), 3, '0', STR_PAD_LEFT);
-    $expectedYm2 = 'YM'.str_pad((string) ($existingYmCount + 2), 3, '0', STR_PAD_LEFT);
+        expect($ymNull->fresh()->employee_code)->toBeNull()
+            ->and($ymExisting->fresh()->employee_code)->toBe('YMEMP20210607000001')
+            ->and($yaInactive->fresh()->employee_code)->toBe('YA001')
+            ->and($yaExisting->fresh()->employee_code)->toBe('OLD-YA-99')
+            ->and($ymsNull->fresh()->employee_code)->toBe('')
+            ->and($skippedNoOrg->fresh()->employee_code)->toBe('KEEP-ME')
+            ->and(Storage::disk('local')->files('employee-import-logs'))->toBe([]);
 
-    $ymNullFresh = $ymNull->fresh();
-    $ymExistingFresh = $ymExisting->fresh();
-    $yaExistingFresh = $yaExisting->fresh();
-    $ymsNullFresh = $ymsNull->fresh();
-    $skippedFresh = $skippedNoOrg->fresh();
+        $this->artisan('employees:generate-codes', ['--force' => true])
+            ->assertExitCode(0);
 
-    expect($ymNullFresh->employee_code)->toBe($expectedYm1)
-        ->and($ymExistingFresh->employee_code)->toBe($expectedYm2)
-        ->and($yaExistingFresh->employee_code)->toBe('YA001')
-        ->and($ymsNullFresh->employee_code)->toBe('YMS001')
-        ->and($skippedFresh->employee_code)->toBe('KEEP-ME')
-        ->and($ymExistingFresh->emp_num)->toBe($ymExisting->emp_num)
-        ->and($ymExistingFresh->designation)->toBe('Engineer')
-        ->and($ymExistingFresh->division)->toBe('ops')
-        ->and($ymExistingFresh->joining_date?->format('Y-m-d'))->toBe('2021-06-07')
-        ->and($ymExistingFresh->updated_at?->format('Y-m-d H:i:s'))->toBe('2024-01-01 00:00:00')
-        ->and($ymNullFresh->updated_at?->format('Y-m-d H:i:s'))->toBe('2024-01-01 00:00:00');
+        $expectedYm1 = 'YM'.str_pad((string) ($existingYmCount + 1), 3, '0', STR_PAD_LEFT);
+        $expectedYm2 = 'YM'.str_pad((string) ($existingYmCount + 2), 3, '0', STR_PAD_LEFT);
 
-    $logFiles = Storage::disk('local')->files('employee-import-logs');
-    expect($logFiles)->toHaveCount(1);
+        $ymNullFresh = $ymNull->fresh();
+        $ymExistingFresh = $ymExisting->fresh();
+        $yaInactiveFresh = $yaInactive->fresh();
+        $yaExistingFresh = $yaExisting->fresh();
+        $ymsNullFresh = $ymsNull->fresh();
+        $skippedFresh = $skippedNoOrg->fresh();
 
-    $log = json_decode(Storage::disk('local')->get($logFiles[0]), true, flags: JSON_THROW_ON_ERROR);
-    $recordsByEmployeeId = collect($log['records'])->keyBy('employee_id');
+        expect($ymNullFresh->employee_code)->toBe($expectedYm1)
+            ->and($ymExistingFresh->employee_code)->toBe($expectedYm2)
+            ->and($yaInactiveFresh->employee_code)->toBe('YA001')
+            ->and($yaExistingFresh->employee_code)->toBe('YA002')
+            ->and($ymsNullFresh->employee_code)->toBe('YMS001')
+            ->and($skippedFresh->employee_code)->toBe('KEEP-ME')
+            ->and($ymExistingFresh->emp_num)->toBe($ymExisting->emp_num)
+            ->and($ymExistingFresh->designation)->toBe('Engineer')
+            ->and($ymExistingFresh->division)->toBe('ops')
+            ->and($ymExistingFresh->joining_date?->format('Y-m-d'))->toBe('2021-06-07')
+            ->and($ymExistingFresh->updated_at?->format('Y-m-d H:i:s'))->toBe('2024-01-01 00:00:00')
+            ->and($ymNullFresh->updated_at?->format('Y-m-d H:i:s'))->toBe('2024-01-01 00:00:00');
 
-    expect($log['file_name'])->toBe('Employee code generation (employees:generate-codes)')
-        ->and($log['status'])->toBe('completed_with_errors')
-        ->and($recordsByEmployeeId[$ymNull->id]['action'])->toBe('updated')
-        ->and($recordsByEmployeeId[$ymNull->id]['changes']['Employee Code'])->toBe(['old' => null, 'new' => $expectedYm1])
-        ->and($recordsByEmployeeId[$ymExisting->id]['action'])->toBe('updated')
-        ->and($recordsByEmployeeId[$ymExisting->id]['changes']['Employee Code'])->toBe(['old' => 'YMEMP20210607000001', 'new' => $expectedYm2])
-        ->and($recordsByEmployeeId[$yaExisting->id]['changes']['Employee Code'])->toBe(['old' => 'OLD-YA-99', 'new' => 'YA001'])
-        ->and($recordsByEmployeeId[$ymsNull->id]['changes']['Employee Code'])->toBe(['old' => '', 'new' => 'YMS001'])
-        ->and(collect($log['errors'])->pluck('employee_id'))->toContain($skippedNoOrg->id);
+        $logFiles = Storage::disk('local')->files('employee-import-logs');
+        expect($logFiles)->toHaveCount(1);
+
+        $log = json_decode(Storage::disk('local')->get($logFiles[0]), true, flags: JSON_THROW_ON_ERROR);
+        $recordsByEmployeeId = collect($log['records'])->keyBy('employee_id');
+
+        expect($log['file_name'])->toBe('Employee code generation (employees:generate-codes)')
+            ->and($log['status'])->toBe('completed_with_errors')
+            ->and($recordsByEmployeeId->has($yaInactive->id))->toBeFalse()
+            ->and($recordsByEmployeeId[$ymNull->id]['action'])->toBe('updated')
+            ->and($recordsByEmployeeId[$ymNull->id]['changes']['Employee Code'])->toBe(['old' => null, 'new' => $expectedYm1])
+            ->and($recordsByEmployeeId[$ymExisting->id]['action'])->toBe('updated')
+            ->and($recordsByEmployeeId[$ymExisting->id]['changes']['Employee Code'])->toBe(['old' => 'YMEMP20210607000001', 'new' => $expectedYm2])
+            ->and($recordsByEmployeeId[$yaExisting->id]['changes']['Employee Code'])->toBe(['old' => 'OLD-YA-99', 'new' => 'YA002'])
+            ->and($recordsByEmployeeId[$ymsNull->id]['changes']['Employee Code'])->toBe(['old' => '', 'new' => 'YMS001'])
+            ->and(collect($log['errors'])->pluck('employee_id'))->toContain($skippedNoOrg->id);
+
+        $batches = app(EmployeeImportLogFileService::class)->all('YA Existing Code');
+        expect($batches)->toHaveCount(1)
+            ->and($batches[0]['file_name'])->toBe('Employee code generation (employees:generate-codes)')
+            ->and($batches[0]['summary']['updated'])->toBeGreaterThanOrEqual(4);
+    } finally {
+        $sales->rollBack();
+    }
 });
 
 test('employee full names reject numbers and special characters', function () {

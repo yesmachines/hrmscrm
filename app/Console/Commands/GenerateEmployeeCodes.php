@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 #[Signature('employees:generate-codes {--force : Apply generated codes (otherwise run a dry run)}')]
-#[Description('Regenerate employee codes for all employees in ORG001 format and write a change log file')]
+#[Description('Regenerate employee codes for active employees in ORG001 format and write a change log file')]
 class GenerateEmployeeCodes extends Command
 {
     public function handle(
@@ -23,13 +23,21 @@ class GenerateEmployeeCodes extends Command
         $startedAt = now()->toIso8601String();
         $employees = Employee::query()
             ->with('user:id,name')
+            ->where('status', 1)
             ->orderBy('id')
             ->get(['id', 'user_id', 'emp_num', 'organisation_id', 'employee_code']);
 
         /** @var array<int, string|null> $prefixesByOrgId */
         $prefixesByOrgId = [];
         /** @var array<string, true> $reservedCodes */
-        $reservedCodes = [];
+        $reservedCodes = Employee::query()
+            ->where('status', '<>', 1)
+            ->whereNotNull('employee_code')
+            ->where('employee_code', '<>', '')
+            ->pluck('employee_code')
+            ->flip()
+            ->map(fn (): bool => true)
+            ->all();
 
         foreach ($employees as $employee) {
             if ($employee->organisation_id !== null && ! array_key_exists($employee->organisation_id, $prefixesByOrgId)) {

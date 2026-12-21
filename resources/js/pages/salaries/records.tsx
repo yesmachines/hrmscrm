@@ -175,15 +175,13 @@ function RecordsPage({
                             value={filterMonth}
                         />
                     </div>
-                    <Button type="submit" variant="outline">
-                        Apply filters
-                    </Button>
+                    <Button type="submit">Apply filters</Button>
                     <Button
                         onClick={() =>
                             router.get(records.url({ query: { month } }))
                         }
                         type="button"
-                        variant="ghost"
+                        variant="outline"
                     >
                         Clear filters
                     </Button>
