@@ -9,6 +9,7 @@ use App\Models\SocialPost;
 use App\Models\SocialPostReaction;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -105,18 +106,7 @@ class SocialController extends Controller
             ]);
 
             if ($request->hasFile('media')) {
-                foreach ($request->file('media') as $index => $file) {
-                    $extension = strtolower($file->getClientOriginalExtension());
-                    $fileType = in_array($extension, ['mp4', 'mov', 'avi']) ? 'video' : 'photo';
-                    $path = $file->store('socials/media', 'public');
-
-                    SocialMedia::create([
-                        'post_id' => $post->id,
-                        'file_type' => $fileType,
-                        'file_path' => $path,
-                        'priority' => $index,
-                    ]);
-                }
+                $this->storeMediaFiles($request->file('media'), (int) $post->id);
             }
             DB::commit();
 
@@ -235,32 +225,14 @@ class SocialController extends Controller
             }
 
             foreach ($toDelete as $mediaItem) {
-                $filePath = $mediaItem->getRawOriginal('file_path');
-                if ($filePath) {
-                    Storage::disk('public')->delete($filePath);
-                }
-                $thumbPath = $mediaItem->getRawOriginal('thumbnail_path');
-                if ($thumbPath) {
-                    Storage::disk('public')->delete($thumbPath);
-                }
+                $this->deleteMediaFiles($mediaItem);
                 $mediaItem->delete();
             }
 
             // Upload new media files if provided
             if ($request->hasFile('media')) {
                 $existingCount = $post->media()->count();
-                foreach ($request->file('media') as $index => $file) {
-                    $extension = strtolower($file->getClientOriginalExtension());
-                    $fileType = in_array($extension, ['mp4', 'mov', 'avi']) ? 'video' : 'photo';
-                    $path = $file->store('socials/media', 'public');
-
-                    SocialMedia::create([
-                        'post_id' => $post->id,
-                        'file_type' => $fileType,
-                        'file_path' => $path,
-                        'priority' => $existingCount + $index,
-                    ]);
-                }
+                $this->storeMediaFiles($request->file('media'), (int) $post->id, $existingCount);
             }
 
             // Update content if provided
@@ -330,14 +302,7 @@ class SocialController extends Controller
             return $this->errorResponse('Cannot remove media because post has no text content. Post must contain content or media.', 422);
         }
 
-        $filePath = $media->getRawOriginal('file_path');
-        if ($filePath) {
-            Storage::disk('public')->delete($filePath);
-        }
-        $thumbPath = $media->getRawOriginal('thumbnail_path');
-        if ($thumbPath) {
-            Storage::disk('public')->delete($thumbPath);
-        }
+        $this->deleteMediaFiles($media);
         $media->delete();
 
         // Re-order remaining priorities
@@ -375,14 +340,7 @@ class SocialController extends Controller
         }
 
         foreach ($post->media as $media) {
-            $raw = $media->getRawOriginal('file_path');
-            if ($raw) {
-                Storage::disk('public')->delete($raw);
-            }
-            $rawThumb = $media->getRawOriginal('thumbnail_path');
-            if ($rawThumb) {
-                Storage::disk('public')->delete($rawThumb);
-            }
+            $this->deleteMediaFiles($media);
         }
 
         $post->delete();
@@ -504,5 +462,42 @@ class SocialController extends Controller
         }
 
         return $this->successResponse(null, 'Reaction removed successfully.');
+    }
+
+    /**
+     * Store uploaded social media files on S3 and create SocialMedia records.
+     *
+     * @param  array<int, UploadedFile>  $files
+     */
+    private function storeMediaFiles(array $files, int $postId, int $startPriority = 0): void
+    {
+        foreach ($files as $index => $file) {
+            $extension = strtolower($file->getClientOriginalExtension());
+            $fileType = in_array($extension, ['mp4', 'mov', 'avi'], true) ? 'video' : 'photo';
+            $path = $file->store('socials/media', 's3');
+
+            SocialMedia::create([
+                'post_id' => $postId,
+                'file_type' => $fileType,
+                'file_path' => $path,
+                'priority' => $startPriority + $index,
+            ]);
+        }
+    }
+
+    /**
+     * Delete a social media record's file and thumbnail from S3.
+     */
+    private function deleteMediaFiles(SocialMedia $media): void
+    {
+        $filePath = $media->getRawOriginal('file_path');
+        if ($filePath) {
+            Storage::disk('s3')->delete($filePath);
+        }
+
+        $thumbPath = $media->getRawOriginal('thumbnail_path');
+        if ($thumbPath) {
+            Storage::disk('s3')->delete($thumbPath);
+        }
     }
 }

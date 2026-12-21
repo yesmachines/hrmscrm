@@ -285,6 +285,7 @@ class RewardBulkImportService
         $failedCount = 0;
         $successRecords = [];
         $errors = [];
+        $nextSequence = $this->nextClaimSequence();
 
         DB::beginTransaction();
 
@@ -320,7 +321,10 @@ class RewardBulkImportService
                 $parsed = $validationResult['data'];
 
                 // Generate unique claim_no
-                $claimNo = 'REW-'.str_pad((string) (Reward::max('id') + 1 + $importedCount), 5, '0', STR_PAD_LEFT);
+                do {
+                    $claimNo = 'REW-'.str_pad((string) $nextSequence, 5, '0', STR_PAD_LEFT);
+                    $nextSequence++;
+                } while (Reward::withTrashed()->where('claim_no', $claimNo)->exists());
 
                 /** @var Reward $reward */
                 $reward = Reward::create([
@@ -509,5 +513,18 @@ class RewardBulkImportService
                 'comments' => $row['comments'] ?? null,
             ],
         ];
+    }
+
+    private function nextClaimSequence(): int
+    {
+        $maxNumber = (int) Reward::withTrashed()->max('id');
+
+        foreach (Reward::withTrashed()->where('claim_no', 'like', 'REW-%')->pluck('claim_no') as $existing) {
+            if (preg_match('/^REW-(\d+)$/', (string) $existing, $matches)) {
+                $maxNumber = max($maxNumber, (int) $matches[1]);
+            }
+        }
+
+        return $maxNumber + 1;
     }
 }

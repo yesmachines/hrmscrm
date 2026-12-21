@@ -2,13 +2,14 @@
 
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User;
+use App\Models\SocialMedia;
 use App\Models\SocialPost;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 
 beforeEach(function () {
-    Storage::fake('public');
+    Storage::fake('s3');
 
     // Create user and employee for authentication
     $this->user = User::factory()->create();
@@ -69,6 +70,10 @@ test('employee can create a post with photo media via api', function () {
     $this->assertDatabaseHas('social_media', [
         'file_type' => 'photo',
     ]);
+
+    $media = SocialMedia::query()->latest('id')->firstOrFail();
+    Storage::disk('s3')->assertExists($media->getRawOriginal('file_path'));
+    expect($media->file_path)->toContain('socials/media/');
 });
 
 test('employee can react to a post via api', function () {
