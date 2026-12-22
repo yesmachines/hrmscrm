@@ -77,6 +77,7 @@ Route::prefix('v1')->group(function () {
         Route::get('documents/types/{document_type}/blank-form', [DocumentController::class, 'blankForm'])->name('api.v1.documents.blank-form');
         Route::get('documents', [DocumentController::class, 'index'])->name('api.v1.documents.index');
         Route::post('documents', [DocumentController::class, 'store'])->name('api.v1.documents.store');
+        Route::get('document-reminders/filters', [DocumentController::class, 'reminderFilters'])->name('api.v1.document-reminders.filters');
         Route::get('document-reminders', [DocumentController::class, 'reminders'])->name('api.v1.document-reminders.index');
         Route::get('documents/policies', [DocumentController::class, 'policies'])->name('api.v1.documents.policies');
         Route::get('documents/letters', [DocumentController::class, 'letters'])->name('api.v1.documents.letters');
@@ -249,6 +250,7 @@ Route::middleware(['auth:sanctum', 'role:hr,admin,finance'])->prefix('v1/hr')->g
     Route::get('documents', [DocumentController::class, 'hrIndex'])->name('api.v1.hr.documents.index');
     Route::post('documents', [DocumentController::class, 'hrStore'])->name('api.v1.hr.documents.store');
     Route::post('documents/{id}/status', [DocumentController::class, 'updateHrStatus'])->name('api.v1.hr.documents.status');
+    Route::get('document-reminders/filters', [DocumentController::class, 'reminderFilters'])->name('api.v1.hr.document-reminders.filters');
     Route::get('document-reminders', [DocumentController::class, 'hrReminders'])->name('api.v1.hr.document-reminders.index');
     Route::get('documents/policies', [DocumentController::class, 'policies'])->name('api.v1.hr.documents.policies');
     Route::get('documents/letters', [HrLetterRequestController::class, 'index'])->name('api.v1.hr.documents.letters');

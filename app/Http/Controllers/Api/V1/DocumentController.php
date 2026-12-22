@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use OpenApi\Attributes as OA;
 
 class DocumentController extends Controller
@@ -290,6 +291,23 @@ class DocumentController extends Controller
     }
 
     #[OA\Get(
+        path: '/api/v1/document-reminders/filters',
+        summary: 'List document reminder filter values and labels',
+        security: [['sanctum' => []]],
+        tags: ['Documents'],
+        responses: [
+            new OA\Response(response: 200, description: 'Document reminder filters fetched successfully'),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+        ]
+    )]
+    public function reminderFilters(EmployeeDocumentReminderService $reminderService): JsonResponse
+    {
+        return $this->successResponse([
+            'filters' => $reminderService->filterOptions(),
+        ], 'Document reminder filters fetched successfully.');
+    }
+
+    #[OA\Get(
         path: '/api/v1/document-reminders',
         summary: 'List authenticated employee documents expiring within 90 days or already expired',
         security: [['sanctum' => []]],
@@ -346,7 +364,7 @@ class DocumentController extends Controller
         ?int $employeeId = null,
     ): JsonResponse {
         $filters = $request->validate([
-            'filter' => ['nullable', 'in:expired,critical,warning'],
+            'filter' => ['nullable', Rule::in($reminderService->filterValues())],
             'search' => ['nullable', 'string', 'max:100'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);

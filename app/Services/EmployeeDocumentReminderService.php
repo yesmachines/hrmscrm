@@ -10,6 +10,35 @@ use Illuminate\Database\Eloquent\Builder;
 
 class EmployeeDocumentReminderService
 {
+    public const FILTERS = [
+        'critical' => 'Urgent (< 30 Days)',
+        'warning' => 'Upcoming (< 90 Days)',
+        'expired' => 'Already Expired',
+    ];
+
+    /**
+     * @return list<array{value: string, label: string}>
+     */
+    public function filterOptions(): array
+    {
+        return array_map(
+            fn (string $value, string $label): array => [
+                'value' => $value,
+                'label' => $label,
+            ],
+            array_keys(self::FILTERS),
+            array_values(self::FILTERS),
+        );
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function filterValues(): array
+    {
+        return array_keys(self::FILTERS);
+    }
+
     public function remindersQuery(?string $filter = null, ?string $search = null, ?int $employeeId = null): Builder
     {
         $today = Carbon::today();

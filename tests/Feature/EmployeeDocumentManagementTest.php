@@ -685,3 +685,38 @@ test('employee document reminders api lists only the authenticated employees exp
         ->assertJsonPath('data.pagination.total', 4)
         ->assertJsonFragment(['id' => $otherDoc->id]);
 });
+
+test('document reminder filters api returns filter options for employee and hr', function () {
+    $user = SalesCrmUser::query()->create([
+        'name' => 'Filter Employee',
+        'email' => 'filter.emp@example.com',
+        'password' => Hash::make('Password123!'),
+    ]);
+
+    $this->getJson(route('api.v1.document-reminders.filters'))->assertUnauthorized();
+    $this->getJson(route('api.v1.hr.document-reminders.filters'))->assertUnauthorized();
+
+    $expectedFilters = [
+        ['value' => 'critical', 'label' => 'Urgent (< 30 Days)'],
+        ['value' => 'warning', 'label' => 'Upcoming (< 90 Days)'],
+        ['value' => 'expired', 'label' => 'Already Expired'],
+    ];
+
+    $this->actingAs($user, 'sanctum')
+        ->getJson(route('api.v1.document-reminders.filters'))
+        ->assertOk()
+        ->assertJsonPath('statusCode', 200)
+        ->assertJsonPath('data.filters', $expectedFilters);
+
+    $this->actingAs($user, 'sanctum')
+        ->getJson(route('api.v1.hr.document-reminders.filters'))
+        ->assertForbidden();
+
+    $hr = createHrmsLoginUser('hr');
+
+    $this->actingAs($hr, 'sanctum')
+        ->getJson(route('api.v1.hr.document-reminders.filters'))
+        ->assertOk()
+        ->assertJsonPath('statusCode', 200)
+        ->assertJsonPath('data.filters', $expectedFilters);
+});
