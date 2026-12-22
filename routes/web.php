@@ -199,7 +199,7 @@ Route::middleware(['auth', EnsureHrmsLoginRole::class])->group(function () {
     Route::get('rewards/{reward}/download-form', [RewardController::class, 'downloadForm'])->name('rewards.download-form');
     Route::get('rewards/{reward}/download-attachment', [RewardController::class, 'downloadAttachment'])->name('rewards.download-attachment');
     Route::post('rewards/{reward}/status', [RewardController::class, 'updateStatus'])->name('rewards.update-status');
-    Route::resource('rewards', RewardController::class)->only(['index', 'store', 'destroy']);
+    Route::resource('rewards', RewardController::class)->only(['index', 'store', 'update', 'destroy']);
     Route::resource('reward-categories', RewardCategoryController::class);
     Route::patch('reward-categories/{reward_category}/status', [RewardCategoryController::class, 'updateStatus'])->name('reward-categories.update-status');
 

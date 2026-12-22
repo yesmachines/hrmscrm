@@ -14,6 +14,8 @@ import {
     Filter,
     FolderTree,
     History,
+    MoreHorizontal,
+    Pencil,
     Plus,
     Printer,
     RefreshCw,
@@ -205,6 +207,22 @@ export default function RewardsIndex({
     const [actionComment, setActionComment] = useState('');
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
+    // Dialog state for Edit Reward Claim
+    const [editDialogOpen, setEditDialogOpen] = useState(false);
+    const [editingReward, setEditingReward] = useState<RewardItem | null>(null);
+    const [editCategoryId, setEditCategoryId] = useState('');
+    const [editSubmittedBy, setEditSubmittedBy] = useState('');
+    const [editAmount, setEditAmount] = useState('');
+    const [editCurrency, setEditCurrency] = useState('AED');
+    const [editOriginalAmount, setEditOriginalAmount] = useState('');
+    const [editOriginalCurrency, setEditOriginalCurrency] = useState('AED');
+    const [editSubmittedDate, setEditSubmittedDate] = useState('');
+    const [editDescription, setEditDescription] = useState('');
+    const [editDocument, setEditDocument] = useState<File | null>(null);
+    const [editComments, setEditComments] = useState('');
+    const [editCommentTouched, setEditCommentTouched] = useState(false);
+    const [isSavingEdit, setIsSavingEdit] = useState(false);
+
     const applyFilters = (newFilters: Props['filters']) => {
         router.get(
             index.url(),
@@ -293,6 +311,86 @@ export default function RewardsIndex({
             },
             onError: () => {
                 setIsSubmitting(false);
+            },
+        });
+    };
+
+    const openEditDialog = (reward: RewardItem) => {
+        const origAmount = String(reward.amount ?? '');
+        const origCurrency = reward.currency || 'AED';
+
+        setEditingReward(reward);
+        setEditCategoryId(String(reward.category_id));
+        setEditSubmittedBy(reward.submitted_by ? String(reward.submitted_by) : 'none');
+        setEditAmount(origAmount);
+        setEditCurrency(origCurrency);
+        setEditOriginalAmount(origAmount);
+        setEditOriginalCurrency(origCurrency);
+        setEditSubmittedDate(reward.submitted_date ? reward.submitted_date.split('T')[0] : '');
+        setEditDescription(reward.description || '');
+        setEditDocument(null);
+        setEditComments('');
+        setEditCommentTouched(false);
+        setEditDialogOpen(true);
+    };
+
+    const syncEditAmountComment = (nextAmount: string, nextCurrency: string) => {
+        if (editCommentTouched) {
+            return;
+        }
+
+        const prevNum = Number(editOriginalAmount);
+        const nextNum = Number(nextAmount);
+        const amountChanged = nextAmount.trim() !== '' && ! Number.isNaN(nextNum) && (prevNum !== nextNum || editOriginalCurrency !== nextCurrency);
+
+        if (amountChanged) {
+            setEditComments(`Previous amount: ${editOriginalCurrency} ${editOriginalAmount} -> New amount: ${nextCurrency} ${nextAmount}`);
+        } else {
+            setEditComments('');
+        }
+    };
+
+    const handleUpdateReward = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!editingReward) {
+            return;
+        }
+
+        setIsSavingEdit(true);
+        const formData = new FormData();
+        formData.append('_method', 'PATCH');
+        formData.append('category_id', editCategoryId);
+
+        if (editSubmittedBy && editSubmittedBy !== 'none') {
+            formData.append('submitted_by', editSubmittedBy);
+        }
+
+        formData.append('amount', editAmount);
+        formData.append('currency', editCurrency);
+
+        if (editSubmittedDate) {
+            formData.append('submitted_date', editSubmittedDate);
+        }
+
+        formData.append('description', editDescription);
+
+        if (editComments.trim()) {
+            formData.append('comments', editComments.trim());
+        }
+
+        if (editDocument) {
+            formData.append('document', editDocument);
+        }
+
+        router.post(`/rewards/${editingReward.id}`, formData, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setIsSavingEdit(false);
+                setEditDialogOpen(false);
+                setEditingReward(null);
+            },
+            onError: () => {
+                setIsSavingEdit(false);
             },
         });
     };
@@ -843,48 +941,59 @@ return;
                                                 )}
                                             </td>
                                             <td className="px-5 py-3.5 text-right">
-                                                <div className="flex items-center justify-end gap-1.5">
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        onClick={() => {
-                                                            setSelectedReward(reward);
-                                                            setActionComment('');
-                                                            setDetailDialogOpen(true);
-                                                        }}
-                                                        className="h-8 px-2 text-xs gap-1"
-                                                        title="View details & approval history"
-                                                    >
-                                                        <Eye className="size-3.5" />
-                                                        View
-                                                    </Button>
-                                                    <a
-                                                        href={`/rewards/${reward.id}/download-form`}
-                                                        target="_blank"
-                                                        rel="noreferrer"
-                                                    >
-                                                        <Button
-                                                            variant="outline"
-                                                            size="sm"
-                                                            className="h-8 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
-                                                            title="Printable / Downloadable Claim Form Voucher"
-                                                        >
-                                                            <Printer className="size-3.5" />
-                                                            Voucher
-                                                        </Button>
-                                                    </a>
-                                                    {reward.status === 'pending' && (
+                                                <DropdownMenu>
+                                                    <DropdownMenuTrigger asChild>
                                                         <Button
                                                             variant="ghost"
                                                             size="sm"
-                                                            onClick={() => handleDeleteReward(reward)}
-                                                            className="h-8 px-2 text-xs text-destructive hover:bg-destructive/10"
-                                                            title="Delete claim"
+                                                            className="h-8 w-8 p-0"
+                                                            title="Actions"
                                                         >
-                                                            <Trash2 className="size-3.5" />
+                                                            <MoreHorizontal className="size-4" />
+                                                            <span className="sr-only">Open actions menu</span>
                                                         </Button>
-                                                    )}
-                                                </div>
+                                                    </DropdownMenuTrigger>
+                                                    <DropdownMenuContent align="end" className="w-44">
+                                                        <DropdownMenuItem
+                                                            onClick={() => {
+                                                                setSelectedReward(reward);
+                                                                setActionComment('');
+                                                                setDetailDialogOpen(true);
+                                                            }}
+                                                        >
+                                                            <Eye className="size-3.5" />
+                                                            View Details
+                                                        </DropdownMenuItem>
+                                                        {isHrOrFinance && (
+                                                            <DropdownMenuItem onClick={() => openEditDialog(reward)}>
+                                                                <Pencil className="size-3.5" />
+                                                                Edit Claim
+                                                            </DropdownMenuItem>
+                                                        )}
+                                                        <DropdownMenuItem asChild>
+                                                            <a
+                                                                href={`/rewards/${reward.id}/download-form`}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                            >
+                                                                <Printer className="size-3.5" />
+                                                                Print Voucher
+                                                            </a>
+                                                        </DropdownMenuItem>
+                                                        {reward.status === 'pending' && (
+                                                            <>
+                                                                <DropdownMenuSeparator />
+                                                                <DropdownMenuItem
+                                                                    variant="destructive"
+                                                                    onClick={() => handleDeleteReward(reward)}
+                                                                >
+                                                                    <Trash2 className="size-3.5" />
+                                                                    Delete Claim
+                                                                </DropdownMenuItem>
+                                                            </>
+                                                        )}
+                                                    </DropdownMenuContent>
+                                                </DropdownMenu>
                                             </td>
                                         </tr>
                                     ))
@@ -1452,6 +1561,174 @@ return;
                                         Upload & Import
                                     </>
                                 )}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Modal: Edit Reward Claim */}
+            <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+                <DialogContent className="max-w-2xl sm:max-w-2xl">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <Pencil className="size-5 text-primary" />
+                            Edit Reward {editingReward?.claim_no}
+                        </DialogTitle>
+                        <DialogDescription>
+                            Update reward details. Changes and comments are logged to the reward history.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={handleUpdateReward} className="space-y-4 pt-2">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <div className="min-w-0 space-y-1.5">
+                                <Label htmlFor="edit_category_id">
+                                    Reward Category <span className="text-destructive">*</span>
+                                </Label>
+                                <Select
+                                    value={editCategoryId}
+                                    onValueChange={setEditCategoryId}
+                                    required
+                                >
+                                    <SelectTrigger className="w-full min-w-0" id="edit_category_id">
+                                        <SelectValue className="min-w-0 truncate" placeholder="Select reward category" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {categories.map((cat) => (
+                                            <SelectItem key={cat.id} value={String(cat.id)}>
+                                                {cat.reward_name} ({cat.short_code})
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+
+                            <div className="min-w-0 space-y-1.5">
+                                <Label htmlFor="edit_submitted_by">Employee (Awarded To)</Label>
+                                <EmployeeCombobox
+                                    id="edit_submitted_by"
+                                    value={editSubmittedBy === 'none' ? '' : editSubmittedBy}
+                                    onChange={(value) => setEditSubmittedBy(value || 'none')}
+                                    options={employees.map((emp) => ({
+                                        value: String(emp.id),
+                                        label: `${emp.user?.name || 'Employee'}${emp.emp_num ? ` (${emp.emp_num})` : ''}${emp.designation ? ` - ${emp.designation}` : ''}`,
+                                    }))}
+                                    placeholder="Select employee"
+                                />
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div className="space-y-1.5">
+                                <Label htmlFor="edit_amount">
+                                    Reward Amount <span className="text-destructive">*</span>
+                                </Label>
+                                <div className="flex">
+                                    <Select
+                                        value={editCurrency}
+                                        onValueChange={(val) => {
+                                            setEditCurrency(val);
+                                            syncEditAmountComment(editAmount, val);
+                                        }}
+                                    >
+                                        <SelectTrigger id="edit_currency" className="w-[95px] rounded-r-none border-r-0 focus:z-10 shrink-0">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="AED">AED</SelectItem>
+                                            <SelectItem value="SAR">SAR</SelectItem>
+                                            <SelectItem value="INR">INR</SelectItem>
+                                            <SelectItem value="USD">USD</SelectItem>
+                                            <SelectItem value="EUR">EUR</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    <Input
+                                        id="edit_amount"
+                                        type="number"
+                                        step="0.01"
+                                        min="0.01"
+                                        value={editAmount}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            setEditAmount(val);
+                                            syncEditAmountComment(val, editCurrency);
+                                        }}
+                                        className="rounded-l-none focus:z-10 flex-1"
+                                        required
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <Label htmlFor="edit_submitted_date">
+                                    Award / Granted Date <span className="text-destructive">*</span>
+                                </Label>
+                                <Input
+                                    id="edit_submitted_date"
+                                    type="date"
+                                    value={editSubmittedDate}
+                                    onChange={(e) => setEditSubmittedDate(e.target.value)}
+                                    required
+                                />
+                            </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="edit_document">Replace Supporting Document (Optional)</Label>
+                            <Input
+                                id="edit_document"
+                                type="file"
+                                accept=".pdf,.png,.jpg,.jpeg,.webp"
+                                className="cursor-pointer file:cursor-pointer text-xs"
+                                onChange={(e) => {
+                                    if (e.target.files && e.target.files[0]) {
+                                        setEditDocument(e.target.files[0]);
+                                    }
+                                }}
+                            />
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="edit_description">
+                                Justification / Nomination Details <span className="text-destructive">*</span>
+                            </Label>
+                            <Textarea
+                                id="edit_description"
+                                rows={2}
+                                value={editDescription}
+                                onChange={(e) => setEditDescription(e.target.value)}
+                                className="resize-none"
+                                required
+                            />
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="edit_comments">Edit History Comment</Label>
+                            <Textarea
+                                id="edit_comments"
+                                rows={2}
+                                placeholder="Auto-filled when amount changes, or type your own comment..."
+                                value={editComments}
+                                onChange={(e) => {
+                                    setEditCommentTouched(true);
+                                    setEditComments(e.target.value);
+                                }}
+                                className="resize-none"
+                            />
+                        </div>
+
+                        <DialogFooter className="pt-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setEditDialogOpen(false)}
+                                disabled={isSavingEdit}
+                            >
+                                Cancel
+                            </Button>
+                            <Button type="submit" disabled={isSavingEdit}>
+                                {isSavingEdit ? 'Saving...' : 'Save Changes'}
                             </Button>
                         </DialogFooter>
                     </form>

@@ -4,6 +4,7 @@ use App\Models\Organisation;
 use App\Models\Reward;
 use App\Models\RewardCategory;
 use App\Models\SalesCrm\Employee;
+use App\Models\SalesCrm\User;
 use App\Support\Xlsx;
 use Database\Seeders\RewardCategorySeeder;
 use Illuminate\Http\UploadedFile;
@@ -874,4 +875,83 @@ test('csv reward import scopes both employee numbers and email addresses', funct
     ]);
 
     expect(Reward::query()->sole()->submitted_by)->toBe($employee->id);
+});
+
+test('hr user can edit a reward claim and log amount changes in approval status history', function () {
+    $hrUser = createHrmsLoginUser('hr');
+    $category = RewardCategory::factory()->create();
+    $employee = Employee::query()->create([
+        'user_id' => createHrmsLoginUser('admin')->id,
+        'emp_num' => 'REW-EDIT-'.uniqid(),
+        'designation' => 'Engineer',
+        'division' => 'Sales',
+        'status' => 1,
+    ]);
+
+    $reward = Reward::query()->create([
+        'category_id' => $category->id,
+        'submitted_by' => $employee->id,
+        'claim_no' => 'REW-2026-9901',
+        'description' => 'Initial reward note',
+        'amount' => 500,
+        'currency' => 'AED',
+        'submitted_date' => '2026-10-15',
+        'status' => 'approved',
+    ]);
+
+    $this->actingAs($hrUser)
+        ->patch(route('rewards.update', $reward), [
+            'category_id' => $category->id,
+            'submitted_by' => $employee->id,
+            'amount' => 750,
+            'currency' => 'AED',
+            'description' => 'Updated reward note',
+            'submitted_date' => '2026-10-15',
+            'comments' => 'Previous amount: AED 500 -> New amount: AED 750',
+        ])
+        ->assertRedirect(route('rewards.index'));
+
+    $reward->refresh();
+    expect((float) $reward->amount)->toBe(750.0)
+        ->and($reward->description)->toBe('Updated reward note')
+        ->and($reward->status)->toBe('approved');
+
+    $history = $reward->approvalStatuses()->latest('id')->first();
+    expect($history)->not->toBeNull()
+        ->and($history->done_by)->toBe($hrUser->id)
+        ->and($history->status)->toBe('approved')
+        ->and($history->comments)->toBe('Previous amount: AED 500 -> New amount: AED 750');
+});
+
+test('non-privileged employee cannot edit a reward claim', function () {
+    $employeeUser = User::factory()->create();
+    $category = RewardCategory::factory()->create();
+    $employee = Employee::query()->create([
+        'user_id' => $employeeUser->id,
+        'emp_num' => 'REW-LOCK-'.uniqid(),
+        'designation' => 'Engineer',
+        'division' => 'Sales',
+        'status' => 1,
+    ]);
+    $reward = Reward::query()->create([
+        'category_id' => $category->id,
+        'submitted_by' => $employee->id,
+        'claim_no' => 'REW-2026-9902',
+        'description' => 'Locked reward',
+        'amount' => 300,
+        'currency' => 'AED',
+        'submitted_date' => '2026-10-15',
+        'status' => 'pending',
+    ]);
+
+    $response = $this->actingAs($employeeUser)
+        ->patch(route('rewards.update', $reward), [
+            'category_id' => $category->id,
+            'amount' => 400,
+            'currency' => 'AED',
+            'description' => 'Attempted edit',
+        ]);
+
+    expect($response->status())->toBe(302)
+        ->and((float) $reward->fresh()->amount)->toBe(300.0);
 });

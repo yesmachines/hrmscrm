@@ -279,6 +279,70 @@ class RewardController extends Controller
     }
 
     /**
+     * Update an existing reward claim and log the change in approval status history.
+     */
+    public function update(Request $request, Reward $reward): RedirectResponse
+    {
+        $user = $request->user();
+        if (! $user || ! SalesCrmRoles::userHasAnyRole((int) $user->id, ['admin', 'hr', 'finance'])) {
+            abort(403, 'Only HR, Finance, and Admin users can edit reward claims.');
+        }
+
+        $validated = $request->validate([
+            'category_id' => ['required', 'exists:reward_categories,id'],
+            'submitted_by' => ['nullable', 'exists:salescrm.employees,id'],
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'currency' => ['nullable', 'string', 'max:10'],
+            'description' => ['required', 'string'],
+            'document' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
+            'submitted_date' => ['nullable', 'date'],
+            'comments' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $previousAmount = number_format((float) $reward->amount, 2, '.', '');
+        $previousCurrency = $reward->currency ?: 'AED';
+        $newAmount = number_format((float) $validated['amount'], 2, '.', '');
+        $newCurrency = $validated['currency'] ?? $previousCurrency;
+
+        $filePath = $reward->document_file;
+        if ($request->hasFile('document')) {
+            if ($filePath && Storage::disk('public')->exists($filePath)) {
+                Storage::disk('public')->delete($filePath);
+            }
+            $filePath = $request->file('document')->store('rewards', 'public');
+        }
+
+        $reward->update([
+            'category_id' => $validated['category_id'],
+            'submitted_by' => $validated['submitted_by'] ?? $reward->submitted_by,
+            'amount' => $validated['amount'],
+            'currency' => $newCurrency,
+            'description' => $validated['description'],
+            'document_file' => $filePath,
+            'submitted_date' => ! empty($validated['submitted_date'])
+                ? Carbon::parse($validated['submitted_date'])
+                : $reward->submitted_date,
+        ]);
+
+        $comment = trim((string) ($validated['comments'] ?? ''));
+        if ($comment === '') {
+            $comment = ($previousAmount !== $newAmount || $previousCurrency !== $newCurrency)
+                ? "Previous amount: {$previousCurrency} {$previousAmount} -> New amount: {$newCurrency} {$newAmount}"
+                : 'Reward claim details updated.';
+        }
+
+        $reward->approvalStatuses()->create([
+            'done_by' => $user->id,
+            'done_on' => now(),
+            'comments' => $comment,
+            'status' => $reward->status,
+        ]);
+
+        return redirect()->route('rewards.index')
+            ->with('success', "Reward claim {$reward->claim_no} updated successfully.");
+    }
+
+    /**
      * Update claim approval status (Approve, Mark as Paid, Reject).
      */
     public function updateStatus(Request $request, Reward $reward): RedirectResponse
