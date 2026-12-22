@@ -34,6 +34,7 @@ Route::prefix('v1')->group(function () {
         Route::get('wallet', [WalletController::class, 'index'])->name('api.v1.wallet');
         Route::get('home', [HomeController::class, 'index'])->name('api.v1.home');
         Route::get('me', [AuthController::class, 'me'])->name('api.v1.me');
+        Route::match(['put', 'patch'], 'me', [AuthController::class, 'updateMe'])->name('api.v1.me.update');
         Route::post('logout', [AuthController::class, 'logout'])->name('api.v1.logout');
 
         // Benefits Endpoints (Employee Mobile App)
@@ -220,6 +221,7 @@ Route::middleware(['auth:sanctum', 'role:hr,admin,finance'])->prefix('v1/hr')->g
     // Employees
     Route::get('employees', [EmployeeController::class, 'index'])->name('api.v1.hr.employees.index');
     Route::get('employees/{id}', [EmployeeController::class, 'show'])->name('api.v1.hr.employees.show');
+    Route::match(['put', 'patch'], 'employees/{id}', [EmployeeController::class, 'update'])->name('api.v1.hr.employees.update');
 
     // Ideas
     Route::get('ideas', [IdeaController::class, 'index'])->name('api.v1.hr.ideas.index');

@@ -9,6 +9,7 @@ use App\Models\EmployeeProfile;
 use App\Models\SalesCrm\Division;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User;
+use App\Support\EmployeeProfileRules;
 use App\Support\UaeMobileNumber;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -225,6 +226,80 @@ class AuthController extends Controller
         }
 
         return $this->successResponse(new UserResource($user));
+    }
+
+    #[OA\Patch(
+        path: '/api/v1/me',
+        summary: 'Update authenticated employee profile',
+        security: [['sanctum' => []]],
+        tags: ['Authentication'],
+        requestBody: new OA\RequestBody(
+            required: false,
+            content: new OA\JsonContent(
+                properties: [
+                    new OA\Property(property: 'name', type: 'string', example: 'John Doe'),
+                    new OA\Property(property: 'personal_email', type: 'string', format: 'email'),
+                    new OA\Property(property: 'personal_mobile', type: 'string', example: '+971501234567'),
+                    new OA\Property(property: 'address_uae', type: 'string'),
+                    new OA\Property(property: 'address_home', type: 'string'),
+                    new OA\Property(property: 'emergency_contact_name', type: 'string'),
+                    new OA\Property(property: 'emergency_relation', type: 'string'),
+                    new OA\Property(property: 'emergency_mobile', type: 'string'),
+                    new OA\Property(property: 'marital_status', type: 'string', enum: ['single', 'married', 'divorced', 'widowed']),
+                    new OA\Property(property: 'blood_group', type: 'string'),
+                ]
+            )
+        ),
+        responses: [
+            new OA\Response(response: 200, description: 'Profile updated successfully'),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+            new OA\Response(response: 404, description: 'Employee record not found'),
+            new OA\Response(response: 422, description: 'Validation error'),
+        ]
+    )]
+    public function updateMe(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $employee = Employee::query()->where('user_id', $user->id)->first();
+
+        if ($employee === null) {
+            return $this->errorResponse('Employee record not found.', 404);
+        }
+
+        $profileRules = collect(EmployeeProfileRules::rules())
+            ->map(fn (array $rules): array => ['sometimes', ...$rules])
+            ->all();
+
+        $validated = $request->validate([
+            ...$profileRules,
+            'name' => ['sometimes', 'string', 'max:255'],
+            'photo' => ['sometimes', 'nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+
+        if (array_key_exists('name', $validated)) {
+            $user->update(['name' => $validated['name']]);
+        }
+
+        if ($request->hasFile('photo')) {
+            $path = $request->file('photo')->store('employees', 'public');
+            $employee->update(['image_url' => $path]);
+        }
+
+        $profileFields = array_keys(EmployeeProfileRules::rules());
+        $profileData = array_intersect_key($validated, array_flip($profileFields));
+
+        if ($profileData !== []) {
+            EmployeeProfile::query()->updateOrCreate(
+                ['employee_id' => $employee->id],
+                $profileData,
+            );
+        }
+
+        $response = $this->me($request);
+        $payload = $response->getData(true);
+
+        return $this->successResponse($payload['data'] ?? null, 'Profile updated successfully.');
     }
 
     #[OA\Post(
