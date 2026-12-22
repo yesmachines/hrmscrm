@@ -21,7 +21,20 @@ export default function EmployeeSalaryHistory({ month, employee, employees, sala
             <SalaryNavigation current="history" month={month} />
             <section className="space-y-4 rounded-lg border bg-card p-4 sm:p-6">
                 <EmployeePicker employees={employees} value={employee} onChange={(code) => router.get(employeeHistory.url({ query: { month, employee: code || null } }))} />
-                {salaries ? <SalaryTable list={salaries} /> : <p className="text-sm text-muted-foreground">Select an employee to see their salary history.</p>}
+                {salaries ? (
+                    <SalaryTable
+                        list={salaries}
+                        onPerPageChange={(per_page) =>
+                            router.get(
+                                employeeHistory.url({ query: { month, employee, per_page } }),
+                                {},
+                                { preserveScroll: true },
+                            )
+                        }
+                    />
+                ) : (
+                    <p className="text-sm text-muted-foreground">Select an employee to see their salary history.</p>
+                )}
             </section>
         </div>
     );

@@ -227,6 +227,7 @@ class MonthlySalaryController extends Controller
         $validated = $request->validate([
             'employee' => ['nullable', 'string', 'max:255'],
             'month' => ['nullable', 'date_format:Y-m'],
+            'per_page' => ['nullable', 'integer', 'in:10,25,50'],
         ]);
         $employee = $validated['employee'] ?? '';
 
@@ -238,7 +239,7 @@ class MonthlySalaryController extends Controller
                 ->active()
                 ->where('employee_id', $employee)
                 ->orderByDesc('salary_month')
-                ->paginate(25)
+                ->paginate((int) ($validated['per_page'] ?? 25))
                 ->withQueryString(),
         ]);
     }
