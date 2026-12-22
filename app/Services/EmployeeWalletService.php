@@ -143,7 +143,7 @@ class EmployeeWalletService
                 'paid_count' => $rewardsPaidCount,
                 'approved_amount' => $rewardsApprovedTotal,
                 'approved_count' => $rewardsApprovedCount,
-                'pending_amount' => $rewardsPendingTotal,
+                'pending_amount' => $rewardsTotal,
                 'pending_count' => $rewardsPendingCount,
             ],
             'benefits' => [
@@ -153,7 +153,7 @@ class EmployeeWalletService
                 'paid_count' => $benefitsPaidCount,
                 'approved_amount' => $benefitsApprovedTotal,
                 'approved_count' => $benefitsApprovedCount,
-                'pending_amount' => $benefitsPendingTotal,
+                'pending_amount' => $benefitsTotal,
                 'pending_count' => $benefitsPendingCount,
             ],
             'net_average_earning' => [
