@@ -144,10 +144,6 @@ export default function LeaveTypesIndex({
                                                                         .organisation
                                                                         ?.name ??
                                                                         `Org #${policy.organisation_id}`}
-                                                                    {policy.annual_limit !==
-                                                                    null
-                                                                        ? ` (${policy.annual_limit}d)`
-                                                                        : ''}
                                                                 </span>
                                                             ),
                                                         )}
@@ -194,11 +190,10 @@ export default function LeaveTypesIndex({
                                 <Link
                                     key={index}
                                     href={link.url}
-                                    className={`rounded-md border px-3 py-1.5 text-sm ${
-                                        link.active
-                                            ? 'border-primary bg-primary text-primary-foreground'
-                                            : 'border-border bg-white text-foreground hover:bg-muted'
-                                    }`}
+                                    className={`rounded-md border px-3 py-1.5 text-sm ${link.active
+                                        ? 'border-primary bg-primary text-primary-foreground'
+                                        : 'border-border bg-white text-foreground hover:bg-muted'
+                                        }`}
                                     dangerouslySetInnerHTML={{
                                         __html: link.label,
                                     }}
