@@ -715,7 +715,25 @@ test('salary records, employee history and changes paginate without dropping the
         $this->get(route($route, [...$filters, 'page' => 2]))->assertInertia(fn ($page) => $page
             ->has("{$prop}.data", 1)
             ->where("{$prop}.current_page", 2));
+        $this->get(route($route, [...$filters, 'per_page' => 10]))->assertInertia(fn ($page) => $page
+            ->has("{$prop}.data", 10)
+            ->where("{$prop}.per_page", 10)
+            ->where("{$prop}.next_page_url", route($route, [...$filters, 'per_page' => 10, 'page' => 2])));
     }
+
+    foreach (range(1, 11) as $index) {
+        MonthlySalary::query()->create([
+            ...$base,
+            'employee_id' => "DRAFT-PAGE-{$index}",
+            'status' => MonthlySalary::STATUS_DRAFT,
+        ]);
+    }
+
+    $this->get(route('salaries.pending', ['month' => '2026-12', 'per_page' => 10]))->assertInertia(fn ($page) => $page
+        ->has('salaries.data', 10)
+        ->where('salaries.per_page', 10)
+        ->where('salaries.total', 11)
+        ->where('salaries.next_page_url', route('salaries.pending', ['month' => '2026-12', 'per_page' => 10, 'page' => 2])));
 });
 
 test('spreadsheet rows with skipped empty cells keep their column positions, and unsupported Excel formats get a clear message', function () {

@@ -22,6 +22,7 @@ interface Props {
         links: PaginationLink[];
         current_page: number;
         last_page: number;
+        per_page?: number;
         total: number;
     };
     batchCounts: Record<string, number>;
@@ -32,7 +33,7 @@ interface Props {
 export default function PendingSalaryDrafts(props: Props) {
     return (
         <PendingPage
-            key={`${props.month ?? 'all'}:${props.salaries.current_page}`}
+            key={`${props.month ?? 'all'}:${props.salaries.current_page}:${props.salaries.per_page ?? 50}`}
             {...props}
         />
     );
@@ -293,14 +294,30 @@ function PendingPage({
                         </tbody>
                     </table>
                 </div>
-                {salaries.links.length > 3 && (
-                    <nav
-                        aria-label="Pending salary drafts pagination"
-                        className="mt-4"
-                    >
-                        <Pagination links={salaries.links} />
-                    </nav>
-                )}
+                <nav
+                    aria-label="Pending salary drafts pagination"
+                    className="mt-4 flex flex-wrap items-center justify-between gap-3"
+                >
+                    <span className="text-sm text-muted-foreground">
+                        {salaries.total} record{salaries.total === 1 ? '' : 's'}
+                    </span>
+                    <Pagination
+                        links={salaries.links}
+                        perPage={salaries.per_page}
+                        onPerPageChange={(per_page) =>
+                            router.get(
+                                pending.url({
+                                    query: {
+                                        month: month || null,
+                                        per_page,
+                                    },
+                                }),
+                                {},
+                                { preserveScroll: true },
+                            )
+                        }
+                    />
+                </nav>
             </section>
         </div>
     );

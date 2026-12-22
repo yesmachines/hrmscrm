@@ -18,6 +18,8 @@ interface Props {
             created_at: string;
         }[];
         links: PaginationLink[];
+        per_page?: number;
+        total?: number;
     };
 }
 
@@ -115,7 +117,30 @@ export default function SalaryChanges({ month, histories }: Props) {
                         })}
                     </ul>
                 )}
-                <Pagination links={histories.links} />
+                <nav
+                    aria-label="Salary changes pagination"
+                    className="mt-4 flex flex-wrap items-center justify-between gap-3"
+                >
+                    {typeof histories.total === 'number' && (
+                        <span className="text-sm text-muted-foreground">
+                            {histories.total} record
+                            {histories.total === 1 ? '' : 's'}
+                        </span>
+                    )}
+                    <Pagination
+                        links={histories.links}
+                        perPage={histories.per_page}
+                        onPerPageChange={(per_page) =>
+                            router.get(
+                                changes.url({
+                                    query: { month, per_page },
+                                }),
+                                {},
+                                { preserveScroll: true },
+                            )
+                        }
+                    />
+                </nav>
             </section>
         </div>
     );

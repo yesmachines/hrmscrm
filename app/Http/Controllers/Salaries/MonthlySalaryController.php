@@ -98,7 +98,11 @@ class MonthlySalaryController extends Controller
 
     public function changes(Request $request): InertiaResponse
     {
-        $month = $request->validate(['month' => ['nullable', 'date_format:Y-m']])['month'] ?? now()->format('Y-m');
+        $validated = $request->validate([
+            'month' => ['nullable', 'date_format:Y-m'],
+            'per_page' => ['nullable', 'integer', 'in:10,25,50'],
+        ]);
+        $month = $validated['month'] ?? now()->format('Y-m');
 
         return Inertia::render('salaries/changes', [
             'month' => $month,
@@ -106,7 +110,7 @@ class MonthlySalaryController extends Controller
                 ->whereIn('monthly_salary_id', MonthlySalary::withTrashed()->forMonth($month.'-01')->select('id'))
                 ->with(['employee:emp_num,user_id', 'employee.user:id,name'])
                 ->latest('id')
-                ->paginate(25, ['id', 'employee_id', 'actor_name', 'action', 'created_at'])
+                ->paginate((int) ($validated['per_page'] ?? 25), ['id', 'employee_id', 'actor_name', 'action', 'created_at'])
                 ->withQueryString(),
         ]);
     }
@@ -153,16 +157,18 @@ class MonthlySalaryController extends Controller
 
     public function pending(Request $request): InertiaResponse
     {
-        $month = $request->validate([
+        $validated = $request->validate([
             'month' => ['nullable', 'date_format:Y-m'],
-        ])['month'] ?? null;
+            'per_page' => ['nullable', 'integer', 'in:10,25,50'],
+        ]);
+        $month = $validated['month'] ?? null;
 
         $salaries = MonthlySalary::query()
             ->draft()
             ->with(['employee:emp_num,user_id', 'employee.user:id,name'])
             ->when($month !== null, fn ($query) => $query->forMonth($month.'-01'))
             ->latest('id')
-            ->paginate(50)
+            ->paginate((int) ($validated['per_page'] ?? 50))
             ->withQueryString();
         $batchIds = $salaries->getCollection()
             ->pluck('import_batch_id')
