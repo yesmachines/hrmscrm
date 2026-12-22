@@ -559,10 +559,7 @@ export default function SalariesIndex({
             >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h2
-                            className="font-semibold"
-                            id="salary-listing-heading"
-                        >
+                        <h2 className="font-semibold" id="salary-listing-heading">
                             Salary records ({month})
                         </h2>
                         <p className="mt-1 text-sm text-muted-foreground">
@@ -589,10 +586,7 @@ export default function SalariesIndex({
                         <Button asChild size="sm" variant="outline">
                             <Link
                                 href={records.url({
-                                    query: {
-                                        month,
-                                        employee: salary.employee_id,
-                                    },
+                                    query: { month, employee: salary.employee_id },
                                 })}
                             >
                                 Manage
@@ -752,10 +746,10 @@ export default function SalariesIndex({
                                                 setSelected(
                                                     event.target.checked
                                                         ? copyRows.map(
-                                                              ({
-                                                                  employee_id,
-                                                              }) => employee_id,
-                                                          )
+                                                            ({
+                                                                employee_id,
+                                                            }) => employee_id,
+                                                        )
                                                         : [],
                                                 )
                                             }
@@ -781,16 +775,16 @@ export default function SalariesIndex({
                                                                     event.target
                                                                         .checked
                                                                         ? [
-                                                                              ...codes,
-                                                                              row.employee_id,
-                                                                          ]
+                                                                            ...codes,
+                                                                            row.employee_id,
+                                                                        ]
                                                                         : codes.filter(
-                                                                              (
-                                                                                  code,
-                                                                              ) =>
-                                                                                  code !==
-                                                                                  row.employee_id,
-                                                                          ),
+                                                                            (
+                                                                                code,
+                                                                            ) =>
+                                                                                code !==
+                                                                                row.employee_id,
+                                                                        ),
                                                             )
                                                         }
                                                         type="checkbox"
@@ -876,10 +870,10 @@ export default function SalariesIndex({
                                 {busy
                                     ? 'Working...'
                                     : mode === 'upload'
-                                      ? 'Preview import'
-                                      : copyRows === null
-                                        ? 'Review previous month'
-                                        : `Copy selected (${selected.length})`}
+                                        ? 'Preview import'
+                                        : copyRows === null
+                                            ? 'Review previous month'
+                                            : `Copy selected (${selected.length})`}
                             </Button>
                         </DialogFooter>
                     </form>
