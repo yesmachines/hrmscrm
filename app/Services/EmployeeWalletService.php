@@ -137,7 +137,7 @@ class EmployeeWalletService
                 'months_count' => $salaries->count(),
             ],
             'rewards' => [
-                'total_amount' => $rewardsTotal,
+                'total_amount' => $rewardsPaidTotal,
                 'claim_count' => $rewardsCount,
                 'paid_amount' => $rewardsPaidTotal,
                 'paid_count' => $rewardsPaidCount,
@@ -147,7 +147,7 @@ class EmployeeWalletService
                 'pending_count' => $rewardsPendingCount,
             ],
             'benefits' => [
-                'total_amount' => $benefitsTotal,
+                'total_amount' => $benefitsPaidTotal,
                 'claim_count' => $benefitsCount,
                 'paid_amount' => $benefitsPaidTotal,
                 'paid_count' => $benefitsPaidCount,
