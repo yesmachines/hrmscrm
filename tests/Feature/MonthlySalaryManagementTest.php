@@ -24,19 +24,37 @@ function createSalaryEmployee(SalesCrmUser $user, string $code): Employee
     ]);
 }
 
-test('hr can create a monthly salary and the server calculates net salary and audit history', function () {
+test('hr can create a monthly salary, net salary is required, and audit history is written', function () {
     $hr = createHrmsLoginUser('hr');
     $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-001');
     $code = '000'.random_int(10000000, 99999999);
     $employee->update(['emp_num' => $code]);
     $this->actingAs($hr);
 
-    $response = $this->post(route('salaries.store'), [
+    $this->post(route('salaries.store'), [
+        'employee_id' => $employee->emp_num,
+        'salary_month' => '2026-12',
+        'gross_salary' => '5000.00',
+        'total_deductions' => '450.25',
+        'currency' => 'AED',
+    ])->assertSessionHasErrors('net_salary');
+
+    $this->post(route('salaries.store'), [
         'employee_id' => $employee->emp_num,
         'salary_month' => '2026-12',
         'gross_salary' => '5000.00',
         'total_deductions' => '450.25',
         'net_salary' => '9999.99',
+        'currency' => 'AED',
+        'remark' => 'Mismatched net with deductions',
+    ])->assertSessionHasErrors('net_salary');
+
+    $response = $this->post(route('salaries.store'), [
+        'employee_id' => $employee->emp_num,
+        'salary_month' => '2026-12',
+        'gross_salary' => '5000.00',
+        'total_deductions' => '450.25',
+        'net_salary' => '4549.75',
         'currency' => 'AED',
         'remark' => 'Monthly salary',
         'remark_visible_to_employee' => true,
@@ -72,6 +90,7 @@ test('finance and admin can choose the status for manually created salaries', fu
         'employee_id' => $draftEmployee->emp_num,
         'salary_month' => '2026-12',
         'gross_salary' => '4000',
+        'net_salary' => '4000',
         'status' => MonthlySalary::STATUS_DRAFT,
     ])->assertRedirect(route('salaries.pending', ['month' => '2026-12']));
 
@@ -80,6 +99,7 @@ test('finance and admin can choose the status for manually created salaries', fu
         'employee_id' => $activeEmployee->emp_num,
         'salary_month' => '2026-12',
         'gross_salary' => '5000',
+        'net_salary' => '5000',
         'status' => MonthlySalary::STATUS_ACTIVE,
     ])->assertRedirect(route('salaries.records', ['month' => '2026-12']));
 
@@ -103,9 +123,61 @@ test('salary entry rejects deductions greater than gross salary', function () {
         'salary_month' => '2026-12',
         'gross_salary' => '1000',
         'total_deductions' => '1000.01',
+        'net_salary' => '0',
     ])->assertSessionHasErrors('total_deductions');
 
     expect(MonthlySalary::query()->count())->toBe(0);
+});
+
+test('manual salary entry and edit save edited net salary when no deductions are given and validate math when deductions are given', function () {
+    $finance = createHrmsLoginUser('finance');
+    $employee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-MANUAL-NET');
+    $this->actingAs($finance);
+
+    $this->post(route('salaries.store'), [
+        'employee_id' => $employee->emp_num,
+        'salary_month' => '2026-12',
+        'gross_salary' => '5000.00',
+        'total_deductions' => null,
+        'net_salary' => '5500.00',
+        'status' => MonthlySalary::STATUS_ACTIVE,
+    ])->assertSessionHasErrors('net_salary');
+
+    $this->post(route('salaries.store'), [
+        'employee_id' => $employee->emp_num,
+        'salary_month' => '2026-12',
+        'gross_salary' => '5000.00',
+        'total_deductions' => '500.00',
+        'net_salary' => '4000.00',
+        'status' => MonthlySalary::STATUS_ACTIVE,
+    ])->assertSessionHasErrors('net_salary');
+
+    $this->post(route('salaries.store'), [
+        'employee_id' => $employee->emp_num,
+        'salary_month' => '2026-12',
+        'gross_salary' => '5000.00',
+        'total_deductions' => null,
+        'net_salary' => '3500.00',
+        'remark' => 'Unpaid leave days',
+        'status' => MonthlySalary::STATUS_ACTIVE,
+    ])->assertRedirect(route('salaries.records', ['month' => '2026-12']));
+
+    $salary = MonthlySalary::query()->sole();
+    expect($salary->gross_salary)->toBe('5000.00')
+        ->and($salary->total_deductions)->toBe('0.00')
+        ->and($salary->net_salary)->toBe('3500.00');
+
+    $this->put(route('salaries.update', $salary), [
+        'employee_id' => $employee->emp_num,
+        'salary_month' => '2026-12',
+        'gross_salary' => '5000.00',
+        'total_deductions' => null,
+        'net_salary' => '3800.00',
+        'remark' => 'Adjusted leave days',
+    ])->assertRedirect(route('salaries.records', ['month' => '2026-12']));
+
+    expect($salary->fresh()?->net_salary)->toBe('3800.00')
+        ->and($salary->fresh()?->total_deductions)->toBe('0.00');
 });
 
 test('salary import preview rejects duplicate and unknown employees and confirms only valid rows', function () {
@@ -145,7 +217,7 @@ test('salary import preview rejects duplicate and unknown employees and confirms
     expect($salary->employee_id)->toBe($employee->emp_num)
         ->and($salary->currency)->toBe('USD')
         ->and($salary->gross_salary)->toBe('6000.00')
-        ->and($salary->total_deductions)->toBe('800.00')
+        ->and($salary->total_deductions)->toBe('0.00')
         ->and($salary->net_salary)->toBe('5200.00')
         ->and($salary->status)->toBe(MonthlySalary::STATUS_DRAFT)
         ->and($salary->import_batch_id)->toBeString();
@@ -409,6 +481,7 @@ test('manual edit works for inactive employees but new entries and imports still
         'salary_month' => '2026-10',
         'gross_salary' => '3200',
         'total_deductions' => '300',
+        'net_salary' => '2900',
     ])->assertRedirect(route('salaries.records', ['month' => '2026-10']));
     expect($salary->fresh()->net_salary)->toBe('2900.00');
 
@@ -416,6 +489,7 @@ test('manual edit works for inactive employees but new entries and imports still
         'employee_id' => $employee->emp_num,
         'salary_month' => '2026-11',
         'gross_salary' => '3000',
+        'net_salary' => '3000',
     ])->assertSessionHasErrors('employee_id');
 
     $preview = app(MonthlySalaryBulkImportService::class)->preview(
@@ -434,10 +508,11 @@ test('adding a duplicate employee and month is rejected, but re-adding after rem
         'employee_id' => $employee->emp_num,
         'salary_month' => '2026-12',
         'gross_salary' => '4000',
+        'net_salary' => '4000',
     ];
 
     $this->post(route('salaries.store'), $payload)->assertSessionHasNoErrors();
-    $this->post(route('salaries.store'), [...$payload, 'gross_salary' => '9999'])
+    $this->post(route('salaries.store'), [...$payload, 'gross_salary' => '9999', 'net_salary' => '9999'])
         ->assertSessionHasErrors('employee_id');
     $first = MonthlySalary::query()->sole();
     expect($first->gross_salary)->toBe('4000.00');
@@ -451,7 +526,7 @@ test('adding a duplicate employee and month is rejected, but re-adding after rem
         ->and($preview['invalid_rows'][0]['error'])->toContain('already exists');
 
     $this->delete(route('salaries.destroy', $first));
-    $this->post(route('salaries.store'), [...$payload, 'gross_salary' => '4500'])->assertSessionHasNoErrors();
+    $this->post(route('salaries.store'), [...$payload, 'gross_salary' => '4500', 'net_salary' => '4500'])->assertSessionHasNoErrors();
 
     $live = MonthlySalary::query()->sole();
     expect($live->id)->not->toBe($first->id)
@@ -512,6 +587,7 @@ test('currency is normalized to upper case, unknown currencies are rejected, and
         'employee_id' => $first->emp_num,
         'salary_month' => '2026-12',
         'gross_salary' => '1000',
+        'net_salary' => '1000',
         'currency' => ' usd ',
         'status' => MonthlySalary::STATUS_ACTIVE,
     ])->assertSessionHasNoErrors();
@@ -519,6 +595,7 @@ test('currency is normalized to upper case, unknown currencies are rejected, and
         'employee_id' => $second->emp_num,
         'salary_month' => '2026-12',
         'gross_salary' => '2000',
+        'net_salary' => '2000',
         'currency' => 'XYZ',
         'status' => MonthlySalary::STATUS_ACTIVE,
     ])->assertSessionHasErrors('currency');
@@ -526,6 +603,7 @@ test('currency is normalized to upper case, unknown currencies are rejected, and
         'employee_id' => $second->emp_num,
         'salary_month' => '2026-12',
         'gross_salary' => '2000',
+        'net_salary' => '2000',
         'status' => MonthlySalary::STATUS_ACTIVE,
     ])->assertSessionHasNoErrors();
 
@@ -545,11 +623,11 @@ test('currency is normalized to upper case, unknown currencies are rejected, and
 
     $sarEmployee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-CUR3');
     $eurEmployee = createSalaryEmployee(createHrmsLoginUser('admin'), 'SAL-CUR4');
-
     $this->post(route('salaries.store'), [
         'employee_id' => $sarEmployee->emp_num,
         'salary_month' => '2026-12',
         'gross_salary' => '1500',
+        'net_salary' => '1500',
         'currency' => 'SAR',
         'status' => MonthlySalary::STATUS_ACTIVE,
     ])->assertSessionHasNoErrors();
@@ -824,8 +902,8 @@ test('imported and created salary amounts are encrypted in the database and decr
     $employee = createSalaryEmployee($employeeUser, 'SAL-ENC');
     $this->actingAs($admin);
 
-    $csv = "emp_num,salary_month,gross_salary,net_salary,remark\n"
-        ."{$employee->emp_num},2026-12,5000,4500,Encrypted import\n";
+    $csv = "emp_num,salary_month,gross_salary,total_deductions,net_salary,remark\n"
+        ."{$employee->emp_num},2026-12,5000,500,4500,Encrypted import\n";
 
     $previewResponse = $this->post(route('salaries.import-preview'), [
         'month' => '2026-12',
@@ -892,4 +970,53 @@ test('imported and created salary amounts are encrypted in the database and decr
 
     expect(Crypt::decryptString((string) $rawDefault?->total_deductions))->toBe('0.00')
         ->and($defaultSalary->fresh()?->total_deductions)->toBe('0.00');
+});
+
+test('import stores given values without auto-calculating deductions and validates math only when deductions are provided', function () {
+    $admin = createHrmsLoginUser('admin');
+    $leaveEmployee = createSalaryEmployee($admin, 'SAL-LEAVE');
+    $mismatchEmployee = createSalaryEmployee($admin, 'SAL-MISMATCH');
+    $missingNetEmployee = createSalaryEmployee($admin, 'SAL-NONET');
+    $overGrossEmployee = createSalaryEmployee($admin, 'SAL-OVER');
+    $this->actingAs($admin);
+
+    $csv = "emp_num,salary_month,gross_salary,total_deductions,net_salary,remark\n"
+        ."{$leaveEmployee->emp_num},2026-12,5000,,3500,Unpaid leave\n"
+        ."{$mismatchEmployee->emp_num},2026-12,5000,500,4000,Mismatch with deduction\n"
+        ."{$missingNetEmployee->emp_num},2026-12,5000,500,,Missing net\n"
+        ."{$overGrossEmployee->emp_num},2026-12,5000,,5500,Net over gross\n";
+
+    $previewResponse = $this->post(route('salaries.import-preview'), [
+        'month' => '2026-12',
+        'currency' => 'AED',
+        'file' => UploadedFile::fake()->createWithContent('option-a.csv', $csv),
+    ]);
+    parse_str((string) parse_url((string) $previewResponse->headers->get('Location'), PHP_URL_QUERY), $query);
+
+    $this->get(route('salaries.index', ['month' => '2026-12', 'import_token' => $query['import_token']]))
+        ->assertInertia(fn ($page) => $page
+            ->has('importPreview.valid_rows', 1)
+            ->where('importPreview.valid_rows.0.employee_id', $leaveEmployee->emp_num)
+            ->where('importPreview.valid_rows.0.total_deductions', 0)
+            ->where('importPreview.valid_rows.0.net_salary', 3500)
+            ->has('importPreview.invalid_rows', 3)
+            ->where('importPreview.invalid_rows.0.error', 'Net salary must equal gross salary minus deductions.')
+            ->where('importPreview.invalid_rows.1.error', 'Net salary must be a non-negative amount.')
+            ->where('importPreview.invalid_rows.2.error', 'Net salary cannot exceed gross salary.'));
+
+    $this->post(route('salaries.import-confirm'), [
+        'token' => $query['import_token'],
+        'status' => MonthlySalary::STATUS_ACTIVE,
+    ])->assertSessionHasNoErrors();
+
+    $salary = MonthlySalary::query()->where('employee_id', $leaveEmployee->emp_num)->sole();
+    expect($salary->gross_salary)->toBe('5000.00')
+        ->and($salary->total_deductions)->toBe('0.00')
+        ->and($salary->net_salary)->toBe('3500.00');
+
+    expect(fn () => app(MonthlySalaryBulkImportService::class)->preview(
+        UploadedFile::fake()->createWithContent('missing-net-col.csv', "emp_num,salary_month,gross_salary,total_deductions\n{$missingNetEmployee->emp_num},2026-12,5000,500\n"),
+        '2026-12',
+        'AED',
+    ))->toThrow(InvalidArgumentException::class, 'Use the template columns');
 });

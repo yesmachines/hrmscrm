@@ -465,16 +465,42 @@ class MonthlySalaryController extends Controller
     {
         $request->merge(['currency' => $this->normalizedCurrency($request->input('currency'))]);
 
-        return $request->validate([
+        $validated = $request->validate([
             'employee_id' => ['required', 'string', 'max:255'],
             'salary_month' => ['required', 'date_format:Y-m'],
             'gross_salary' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99'],
             'total_deductions' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+            'net_salary' => ['required', 'numeric', 'min:0', 'max:9999999999.99'],
             'deduction_type' => ['nullable', 'string', Rule::in(MonthlySalary::DEDUCTION_TYPES)],
             'currency' => ['nullable', Rule::in(config('params.salary.currencies'))],
             'remark' => ['nullable', 'string'],
             'remark_visible_to_employee' => ['nullable', 'boolean'],
         ]);
+
+        $gross = round((float) $validated['gross_salary'], 2);
+        $hasDeductions = isset($validated['total_deductions']) && $validated['total_deductions'] !== '';
+        $deductions = $hasDeductions ? round((float) $validated['total_deductions'], 2) : 0.0;
+        $net = round((float) $validated['net_salary'], 2);
+
+        if ($deductions > $gross) {
+            throw ValidationException::withMessages([
+                'total_deductions' => 'Deductions must be non-negative and cannot exceed gross salary.',
+            ]);
+        }
+
+        if ($net > $gross) {
+            throw ValidationException::withMessages([
+                'net_salary' => 'Net salary cannot exceed gross salary.',
+            ]);
+        }
+
+        if ($hasDeductions && round($gross - $deductions, 2) !== $net) {
+            throw ValidationException::withMessages([
+                'net_salary' => 'Net salary must equal gross salary minus deductions.',
+            ]);
+        }
+
+        return $validated;
     }
 
     private function newSalaryStatus(Request $request): int

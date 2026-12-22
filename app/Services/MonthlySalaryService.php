@@ -79,6 +79,21 @@ class MonthlySalaryService
                 ]);
             }
 
+            if (! array_key_exists('net_salary', $values)
+                || $values['net_salary'] === null
+                || $values['net_salary'] === '') {
+                throw ValidationException::withMessages([
+                    'net_salary' => 'Net salary is required.',
+                ]);
+            }
+
+            $net = round((float) $values['net_salary'], 2);
+            if (! is_finite($net) || $net < 0 || $net > $gross) {
+                throw ValidationException::withMessages([
+                    'net_salary' => 'Net salary must be non-negative and cannot exceed gross salary.',
+                ]);
+            }
+
             $currency = strtoupper(trim((string) ($values['currency'] ?? '')));
             $currency = $currency === '' ? config('params.salary.default_currency') : $currency;
             if (! in_array($currency, config('params.salary.currencies'), true)) {
@@ -96,7 +111,7 @@ class MonthlySalaryService
                 'gross_salary' => $gross,
                 'deduction_type' => $deductionType,
                 'total_deductions' => $deductions,
-                'net_salary' => round($gross - $deductions, 2),
+                'net_salary' => $net,
                 'currency' => $currency,
                 'salary_month' => $month,
                 'remark' => $values['remark'] ?? null,

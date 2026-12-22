@@ -307,8 +307,8 @@ export default function SalariesIndex({
                         </p>
                         <p className="mt-2 text-sm text-muted-foreground">
                             Enter the employee number, salary month, gross
-                            salary, and net salary. Remarks are optional.
-                            Deductions are calculated automatically.
+                            salary, and net salary. Deductions and remarks are
+                            optional.
                         </p>
                     </div>
                     <DropdownMenu>

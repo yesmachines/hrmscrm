@@ -24,7 +24,7 @@ class MonthlySalaryBulkImportService
         'remark',
     ];
 
-    private const REQUIRED_HEADERS = ['emp_num', 'salary_month', 'gross_salary'];
+    private const REQUIRED_HEADERS = ['emp_num', 'salary_month', 'gross_salary', 'net_salary'];
 
     private const TEMPLATE_HEADERS = [
         'EMP ID',
@@ -119,14 +119,9 @@ class MonthlySalaryBulkImportService
             $employee = $employeeMatches->count() === 1 ? $employeeMatches->first() : null;
             $gross = $this->parseAmount($row['gross_salary']);
             $net = $this->parseAmount($row['net_salary']);
-            $deductions = $this->parseAmount($row['total_deductions']);
+            $hasDeductions = $row['total_deductions'] !== '';
+            $deductions = $hasDeductions ? $this->parseAmount($row['total_deductions']) : 0.0;
             $deductionType = strtoupper(trim($row['deduction_type']));
-
-            if ($gross !== null && $deductions === null && $net !== null) {
-                $deductions = round($gross - $net, 2);
-            } elseif ($gross !== null && $net === null && $deductions !== null) {
-                $net = round($gross - $deductions, 2);
-            }
 
             if ($employeeNumber === '') {
                 $error = 'Employee number is required.';
@@ -154,7 +149,9 @@ class MonthlySalaryBulkImportService
                 $error = 'Salary amounts are outside the supported range.';
             } elseif ($deductions > $gross) {
                 $error = 'Deductions cannot exceed gross salary.';
-            } elseif (round($gross - $deductions, 2) !== round($net, 2)) {
+            } elseif ($net > $gross) {
+                $error = 'Net salary cannot exceed gross salary.';
+            } elseif ($hasDeductions && round($gross - $deductions, 2) !== round($net, 2)) {
                 $error = 'Net salary must equal gross salary minus deductions.';
             } elseif (isset($existingEmployeeNumbers[$numberKey])) {
                 $error = "A salary record already exists for employee '{$employeeNumber}' in {$selectedMonth}.";
@@ -167,6 +164,7 @@ class MonthlySalaryBulkImportService
             }
 
             $gross = round($gross, 2);
+            $deductions = round($deductions, 2);
             $net = round($net, 2);
             $validRows[] = [
                 'employee_id' => $employee->emp_num,
@@ -362,8 +360,7 @@ class MonthlySalaryBulkImportService
      */
     private function hasRequiredHeaders(array $headers): bool
     {
-        return array_diff(self::REQUIRED_HEADERS, $headers) === []
-            && (in_array('net_salary', $headers, true) || in_array('total_deductions', $headers, true));
+        return array_diff(self::REQUIRED_HEADERS, $headers) === [];
     }
 
     private function normalizeNumber(string $number): string
