@@ -75,10 +75,11 @@ test('hr can update any employee profile via PATCH /api/v1/hr/employees/{id}', f
         ->assertOk()
         ->assertJsonPath('statusCode', 200)
         ->assertJsonPath('data.employee.name', 'HR Updated Name')
-        ->assertJsonPath('data.employee.profile.address_home', 'Kochi, Kerala')
-        ->assertJsonPath('data.employee.profile.emergency_contact_name', 'Jane Doe');
+        ->assertJsonPath('data.employee.profile.emergency_contact_name', 'Jane Doe')
+        ->assertJsonPath('data.employee.profile.emergency_mobile', '+971559876543');
 
-    expect($targetUser->fresh()->name)->toBe('HR Updated Name');
+    expect($targetUser->fresh()->name)->toBe('HR Updated Name')
+        ->and(EmployeeProfile::query()->where('employee_id', $targetEmployee->id)->value('address_home'))->toBe('Kochi, Kerala');
 });
 
 test('non-hr employee cannot update another employee via hr endpoint', function () {
