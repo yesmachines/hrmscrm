@@ -222,8 +222,11 @@ class BenefitRequestController extends Controller
 
                 return [
                     'id' => $benefitRequest->id,
+                    'benefit_type_id' => $benefitRequest->benefit_type_id,
+                    'employee_id' => $benefitRequest->employee_id,
                     'request_no' => $benefitRequest->request_no,
                     'request_date' => $benefitRequest->request_date->toDateString(),
+                    'remarks' => $benefitRequest->remarks,
                     'status' => $benefitRequest->status,
                     'amount' => $benefitRequest->amount,
                     'currency' => $benefitRequest->currency,
@@ -440,6 +443,61 @@ class BenefitRequestController extends Controller
         ]);
 
         return to_route('benefit-requests.show', $benefit_request);
+    }
+
+    public function update(Request $request, BenefitRequest $benefit_request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'benefit_type_id' => ['required', 'exists:benefit_types,id'],
+            'employee_id' => ['required', 'exists:salescrm.employees,id'],
+            'request_date' => ['required', 'date'],
+            'amount' => ['nullable', 'numeric', 'min:0', 'decimal:0,2', 'max:9999999999.99'],
+            'currency' => ['nullable', 'string', 'max:10'],
+            'remarks' => ['nullable', 'string', 'max:2000'],
+            'comments' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $previousAmount = $benefit_request->amount !== null
+            ? number_format((float) $benefit_request->amount, 2, '.', '')
+            : '0.00';
+        $previousCurrency = $benefit_request->currency ?: 'AED';
+
+        $hasAmount = isset($validated['amount']) && $validated['amount'] !== '';
+        $newAmount = $hasAmount
+            ? number_format((float) $validated['amount'], 2, '.', '')
+            : null;
+        $newCurrency = $validated['currency'] ?: $previousCurrency;
+
+        $benefit_request->update([
+            'benefit_type_id' => $validated['benefit_type_id'],
+            'employee_id' => $validated['employee_id'],
+            'request_date' => $validated['request_date'],
+            'amount' => $hasAmount ? $validated['amount'] : null,
+            'currency' => $hasAmount ? $newCurrency : $benefit_request->currency,
+            'remarks' => $validated['remarks'] ?? null,
+        ]);
+
+        $comment = trim((string) ($validated['comments'] ?? ''));
+        if ($comment === '') {
+            $newAmountDisplay = $newAmount ?? '0.00';
+            $comment = ($previousAmount !== $newAmountDisplay || $previousCurrency !== $newCurrency)
+                ? "Previous amount: {$previousCurrency} {$previousAmount} -> New amount: {$newCurrency} {$newAmountDisplay}"
+                : 'Benefit request details updated.';
+        }
+
+        $benefit_request->approvalStatuses()->create([
+            'done_by' => $this->actorId($request),
+            'done_on' => now(),
+            'comments' => $comment,
+            'status' => $benefit_request->status,
+        ]);
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => __('Benefit request updated.'),
+        ]);
+
+        return back();
     }
 
     public function destroy(BenefitRequest $benefit_request): RedirectResponse

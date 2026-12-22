@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { Eye, FileSpreadsheet, Gift, RefreshCw, Upload, UploadCloud, UserPlus } from 'lucide-react';
+import { Eye, FileSpreadsheet, Gift, MoreHorizontal, Pencil, RefreshCw, Trash2, Upload, UploadCloud, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import ClaimStatusTotals from '@/components/claim-status-totals';
 import type { ClaimStatusTotal } from '@/components/claim-status-totals';
@@ -20,16 +20,27 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import { dashboard } from '@/routes';
 import { destroy, exportMethod, index } from '@/routes/benefit-requests';
 
 type BenefitRequestRow = {
     id: number;
+    benefit_type_id: number;
+    employee_id: number;
     request_no: string;
     request_date: string;
+    remarks: string | null;
     status: string;
     amount: string | null;
     currency: string | null;
@@ -91,6 +102,20 @@ export default function BenefitRequestsIndex({
         date_to: filters.date_to,
     });
     const [importDialogOpen, setImportDialogOpen] = useState(false);
+    const [deleteTarget, setDeleteTarget] = useState<BenefitRequestRow | null>(null);
+    const [editDialogOpen, setEditDialogOpen] = useState(false);
+    const [editingRequest, setEditingRequest] = useState<BenefitRequestRow | null>(null);
+    const [editBenefitTypeId, setEditBenefitTypeId] = useState('');
+    const [editEmployeeId, setEditEmployeeId] = useState('');
+    const [editRequestDate, setEditRequestDate] = useState('');
+    const [editAmount, setEditAmount] = useState('');
+    const [editCurrency, setEditCurrency] = useState('AED');
+    const [editOriginalAmount, setEditOriginalAmount] = useState('');
+    const [editOriginalCurrency, setEditOriginalCurrency] = useState('AED');
+    const [editRemarks, setEditRemarks] = useState('');
+    const [editComments, setEditComments] = useState('');
+    const [editCommentTouched, setEditCommentTouched] = useState(false);
+    const [isSavingEdit, setIsSavingEdit] = useState(false);
     const importForm = useForm<{ organisation_id: string; benefit_type_in_description: boolean; birthday_voucher: boolean; file: File | null }>({
         organisation_id: '',
         benefit_type_in_description: false,
@@ -111,6 +136,76 @@ export default function BenefitRequestsIndex({
             forceFormData: true,
             onSuccess: closeImportDialog,
         });
+    };
+
+    const openEditDialog = (row: BenefitRequestRow) => {
+        const origAmount = row.amount ?? '';
+        const origCurrency = row.currency || 'AED';
+
+        setEditingRequest(row);
+        setEditBenefitTypeId(String(row.benefit_type_id));
+        setEditEmployeeId(String(row.employee_id));
+        setEditRequestDate(row.request_date ? row.request_date.split('T')[0] : '');
+        setEditAmount(origAmount);
+        setEditCurrency(origCurrency);
+        setEditOriginalAmount(origAmount);
+        setEditOriginalCurrency(origCurrency);
+        setEditRemarks(row.remarks ?? '');
+        setEditComments('');
+        setEditCommentTouched(false);
+        setEditDialogOpen(true);
+    };
+
+    const syncEditAmountComment = (nextAmount: string, nextCurrency: string) => {
+        if (editCommentTouched) {
+            return;
+        }
+
+        const prevNum = editOriginalAmount === '' ? 0 : Number(editOriginalAmount);
+        const nextNum = nextAmount.trim() === '' ? 0 : Number(nextAmount);
+        const amountChanged =
+            ! Number.isNaN(nextNum) &&
+            (prevNum !== nextNum || editOriginalCurrency !== nextCurrency || (editOriginalAmount === '' && nextAmount.trim() !== ''));
+
+        if (amountChanged) {
+            const prevDisplay = editOriginalAmount === '' ? '0.00' : editOriginalAmount;
+            const nextDisplay = nextAmount.trim() === '' ? '0.00' : nextAmount;
+            setEditComments(`Previous amount: ${editOriginalCurrency} ${prevDisplay} -> New amount: ${nextCurrency} ${nextDisplay}`);
+        } else {
+            setEditComments('');
+        }
+    };
+
+    const handleUpdateRequest = (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (! editingRequest) {
+            return;
+        }
+
+        setIsSavingEdit(true);
+        router.patch(
+            `/benefit-requests/${editingRequest.id}`,
+            {
+                benefit_type_id: editBenefitTypeId,
+                employee_id: editEmployeeId,
+                request_date: editRequestDate,
+                amount: editAmount === '' ? null : editAmount,
+                currency: editCurrency,
+                remarks: editRemarks,
+                comments: editComments.trim() || null,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setIsSavingEdit(false);
+                    setEditDialogOpen(false);
+                    setEditingRequest(null);
+                },
+                onError: () => {
+                    setIsSavingEdit(false);
+                },
+            },
+        );
     };
 
     const applyFilters = (event: React.FormEvent<HTMLFormElement>) => {
@@ -296,24 +391,39 @@ export default function BenefitRequestsIndex({
                                                     : '—'}
                                             </td>
                                             <td className="px-4 py-3 text-right">
-                                                <div className="flex justify-end gap-2">
-                                                    <Button variant="outline" size="sm" asChild>
-                                                        <Link href={`/benefit-requests/${benefitRequest.id}`}>
-                                                            <Eye className="mr-1.5 size-3.5" />
-                                                            Review
-                                                        </Link>
-                                                    </Button>
-                                                    <DeleteConfirmDialog
-                                                        form={destroy.form(benefitRequest.id)}
-                                                        title={`Permanently delete request ${benefitRequest.request_no}?`}
-                                                        description="This deletes the request, its attachments, and its approval history. This cannot be undone."
-                                                        trigger={
-                                                            <Button type="button" variant="destructive" size="sm">
-                                                                Delete
-                                                            </Button>
-                                                        }
-                                                    />
-                                                </div>
+                                                <DropdownMenu>
+                                                    <DropdownMenuTrigger asChild>
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            className="h-8 w-8 p-0"
+                                                            title="Actions"
+                                                        >
+                                                            <MoreHorizontal className="size-4" />
+                                                            <span className="sr-only">Open actions menu</span>
+                                                        </Button>
+                                                    </DropdownMenuTrigger>
+                                                    <DropdownMenuContent align="end" className="w-40">
+                                                        <DropdownMenuItem asChild>
+                                                            <Link href={`/benefit-requests/${benefitRequest.id}`}>
+                                                                <Eye className="size-3.5" />
+                                                                Review
+                                                            </Link>
+                                                        </DropdownMenuItem>
+                                                        <DropdownMenuItem onClick={() => openEditDialog(benefitRequest)}>
+                                                            <Pencil className="size-3.5" />
+                                                            Edit
+                                                        </DropdownMenuItem>
+                                                        <DropdownMenuSeparator />
+                                                        <DropdownMenuItem
+                                                            variant="destructive"
+                                                            onClick={() => setDeleteTarget(benefitRequest)}
+                                                        >
+                                                            <Trash2 className="size-3.5" />
+                                                            Delete
+                                                        </DropdownMenuItem>
+                                                    </DropdownMenuContent>
+                                                </DropdownMenu>
                                             </td>
                                         </tr>
                                     ))
@@ -466,6 +576,163 @@ export default function BenefitRequestsIndex({
                     </form>
                 </DialogContent>
             </Dialog>
+
+            {/* Edit Benefit Request Dialog */}
+            <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+                <DialogContent className="max-w-2xl sm:max-w-2xl">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <Pencil className="size-5 text-primary" />
+                            Edit Benefit Request {editingRequest?.request_no}
+                        </DialogTitle>
+                        <DialogDescription>
+                            Update benefit request details. Changes and comments are logged to the review history.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={handleUpdateRequest} className="space-y-4 pt-2">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <div className="min-w-0 space-y-1.5">
+                                <Label htmlFor="edit_benefit_type_id">
+                                    Benefit Type <span className="text-destructive">*</span>
+                                </Label>
+                                <Select value={editBenefitTypeId} onValueChange={setEditBenefitTypeId} required>
+                                    <SelectTrigger className="w-full min-w-0" id="edit_benefit_type_id">
+                                        <SelectValue className="min-w-0 truncate" placeholder="Select benefit type" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {benefitTypes.map((type) => (
+                                            <SelectItem key={type.id} value={String(type.id)}>
+                                                {type.name} ({type.code})
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+
+                            <div className="min-w-0 space-y-1.5">
+                                <Label htmlFor="edit_employee_id">
+                                    Employee <span className="text-destructive">*</span>
+                                </Label>
+                                <EmployeeCombobox
+                                    id="edit_employee_id"
+                                    value={editEmployeeId}
+                                    onChange={setEditEmployeeId}
+                                    options={employees}
+                                    placeholder="Select employee"
+                                />
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <div className="space-y-1.5">
+                                <Label htmlFor="edit_benefit_amount">Amount</Label>
+                                <div className="flex">
+                                    <Select
+                                        value={editCurrency}
+                                        onValueChange={(val) => {
+                                            setEditCurrency(val);
+                                            syncEditAmountComment(editAmount, val);
+                                        }}
+                                    >
+                                        <SelectTrigger id="edit_benefit_currency" className="w-[95px] shrink-0 rounded-r-none border-r-0 focus:z-10">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="AED">AED</SelectItem>
+                                            <SelectItem value="SAR">SAR</SelectItem>
+                                            <SelectItem value="INR">INR</SelectItem>
+                                            <SelectItem value="USD">USD</SelectItem>
+                                            <SelectItem value="EUR">EUR</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    <Input
+                                        id="edit_benefit_amount"
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        value={editAmount}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            setEditAmount(val);
+                                            syncEditAmountComment(val, editCurrency);
+                                        }}
+                                        className="flex-1 rounded-l-none focus:z-10"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <Label htmlFor="edit_request_date">
+                                    Request Date <span className="text-destructive">*</span>
+                                </Label>
+                                <Input
+                                    id="edit_request_date"
+                                    type="date"
+                                    value={editRequestDate}
+                                    onChange={(e) => setEditRequestDate(e.target.value)}
+                                    required
+                                />
+                            </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="edit_remarks">Remarks</Label>
+                            <Textarea
+                                id="edit_remarks"
+                                rows={2}
+                                value={editRemarks}
+                                onChange={(e) => setEditRemarks(e.target.value)}
+                                className="resize-none"
+                            />
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="edit_benefit_comments">Edit History Comment</Label>
+                            <Textarea
+                                id="edit_benefit_comments"
+                                rows={2}
+                                placeholder="Auto-filled when amount changes, or type your own comment..."
+                                value={editComments}
+                                onChange={(e) => {
+                                    setEditCommentTouched(true);
+                                    setEditComments(e.target.value);
+                                }}
+                                className="resize-none"
+                            />
+                        </div>
+
+                        <DialogFooter className="pt-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setEditDialogOpen(false)}
+                                disabled={isSavingEdit}
+                            >
+                                Cancel
+                            </Button>
+                            <Button type="submit" disabled={isSavingEdit}>
+                                {isSavingEdit ? 'Saving...' : 'Save Changes'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {deleteTarget && (
+                <DeleteConfirmDialog
+                    open={Boolean(deleteTarget)}
+                    onOpenChange={(open) => {
+                        if (! open) {
+                            setDeleteTarget(null);
+                        }
+                    }}
+                    trigger={null}
+                    form={destroy.form(deleteTarget.id)}
+                    title={`Permanently delete request ${deleteTarget.request_no}?`}
+                    description="This deletes the request, its attachments, and its approval history. This cannot be undone."
+                />
+            )}
         </>
     );
 }

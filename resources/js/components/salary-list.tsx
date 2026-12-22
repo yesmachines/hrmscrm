@@ -31,6 +31,8 @@ export interface Salary {
 export interface SalaryList {
     data: Salary[];
     links: PaginationLink[];
+    per_page?: number;
+    total?: number;
 }
 
 export const money = (amount: number | string, currency: string) =>
@@ -77,7 +79,15 @@ export function EmployeePicker({ employees, value, onChange }: { employees: Empl
     );
 }
 
-export function SalaryTable({ list, actions }: { list: SalaryList; actions?: (salary: Salary) => React.ReactNode }) {
+export function SalaryTable({
+    list,
+    actions,
+    onPerPageChange,
+}: {
+    list: SalaryList;
+    actions?: (salary: Salary) => React.ReactNode;
+    onPerPageChange?: (perPage: number) => void;
+}) {
     return (
         <>
             <div className="overflow-x-auto">
@@ -113,7 +123,20 @@ export function SalaryTable({ list, actions }: { list: SalaryList; actions?: (sa
                     </tbody>
                 </table>
             </div>
-            {list.links.length > 3 && <nav aria-label="Salary results pagination" className="mt-4"><Pagination links={list.links} /></nav>}
+            {(list.links.length > 3 || onPerPageChange) && (
+                <nav aria-label="Salary results pagination" className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                    {typeof list.total === 'number' && (
+                        <span className="text-sm text-muted-foreground">
+                            {list.total} record{list.total === 1 ? '' : 's'}
+                        </span>
+                    )}
+                    <Pagination
+                        links={list.links}
+                        perPage={list.per_page}
+                        onPerPageChange={onPerPageChange}
+                    />
+                </nav>
+            )}
         </>
     );
 }

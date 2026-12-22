@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import {
     ChevronDown,
     Download,
@@ -11,8 +11,9 @@ import {
     money,
     salaryFields,
     SalaryNavigation,
+    SalaryTable,
 } from '@/components/salary-list';
-import type { Amounts } from '@/components/salary-list';
+import type { Amounts, SalaryList } from '@/components/salary-list';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -40,6 +41,7 @@ import {
     importErrors,
     importPreview as importPreviewRoute,
     index,
+    records,
     template,
 } from '@/routes/salaries';
 
@@ -53,6 +55,7 @@ type ImportMode = 'upload' | 'copy';
 
 interface Props {
     month: string;
+    salaries: SalaryList;
     summary: {
         total_employees: number;
         salary_entered: number;
@@ -86,6 +89,7 @@ const totalCardStyles = {
 
 export default function SalariesIndex({
     month,
+    salaries,
     summary,
     currencies,
     defaultCurrency,
@@ -525,6 +529,49 @@ export default function SalariesIndex({
                         {errors.file ?? errors.token}
                     </p>
                 )}
+            </section>
+
+            <section
+                aria-labelledby="salary-listing-heading"
+                className="space-y-4 rounded-xl border bg-card p-4 shadow-sm sm:p-6"
+            >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 className="font-semibold" id="salary-listing-heading">
+                            Salary records ({month})
+                        </h2>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            Active monthly salary entries for {month}.
+                        </p>
+                    </div>
+                    <Button asChild size="sm" variant="outline">
+                        <Link href={records.url({ query: { month } })}>
+                            Manage all records
+                        </Link>
+                    </Button>
+                </div>
+
+                <SalaryTable
+                    list={salaries}
+                    onPerPageChange={(per_page) =>
+                        router.get(
+                            index.url({ query: { month, per_page } }),
+                            {},
+                            { preserveScroll: true },
+                        )
+                    }
+                    actions={(salary) => (
+                        <Button asChild size="sm" variant="outline">
+                            <Link
+                                href={records.url({
+                                    query: { month, employee: salary.employee_id },
+                                })}
+                            >
+                                Manage
+                            </Link>
+                        </Button>
+                    )}
+                />
             </section>
 
             <Dialog

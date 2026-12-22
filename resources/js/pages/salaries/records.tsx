@@ -188,6 +188,20 @@ function RecordsPage({
                 </form>
                 <SalaryTable
                     list={salaries}
+                    onPerPageChange={(per_page) =>
+                        router.get(
+                            records.url({
+                                query: {
+                                    month,
+                                    employee: filters.employee || undefined,
+                                    code: filters.code || undefined,
+                                    per_page,
+                                },
+                            }),
+                            {},
+                            { preserveScroll: true },
+                        )
+                    }
                     actions={(salary) => (
                         <div className="flex flex-wrap gap-2">
                             <Button

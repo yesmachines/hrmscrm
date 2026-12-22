@@ -399,3 +399,46 @@ test('HR can permanently delete a benefit request and its attachments and approv
     $this->post(route('benefit-requests.approve', $this->benefitRequest))->assertNotFound();
 
 });
+
+it('allows HR to edit a benefit request and logs amount changes to review history', function () {
+    $employee = Employee::query()->create([
+        'user_id' => $this->hr->id,
+        'emp_num' => 'BEN-EDIT-'.uniqid(),
+        'designation' => 'Engineer',
+        'division' => 'Sales',
+        'status' => 1,
+    ]);
+
+    $this->benefitRequest->update([
+        'employee_id' => $employee->id,
+        'status' => 'approved',
+        'amount' => '1200.00',
+        'currency' => 'AED',
+        'remarks' => 'Original benefit note',
+    ]);
+
+    $this->actingAs($this->hr)
+        ->from(route('benefit-requests.index'))
+        ->patch(route('benefit-requests.update', $this->benefitRequest), [
+            'benefit_type_id' => $this->benefitRequest->benefit_type_id,
+            'employee_id' => $this->benefitRequest->employee_id,
+            'request_date' => $this->benefitRequest->request_date->toDateString(),
+            'amount' => '1500.00',
+            'currency' => 'AED',
+            'remarks' => 'Updated benefit note',
+            'comments' => 'Previous amount: AED 1200.00 -> New amount: AED 1500.00',
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('benefit-requests.index'));
+
+    $this->benefitRequest->refresh();
+    expect((float) $this->benefitRequest->amount)->toBe(1500.0)
+        ->and($this->benefitRequest->remarks)->toBe('Updated benefit note')
+        ->and($this->benefitRequest->status)->toBe('approved');
+
+    $history = $this->benefitRequest->approvalStatuses()->latest('id')->first();
+    expect($history)->not->toBeNull()
+        ->and($history->done_by)->toBe($this->hr->id)
+        ->and($history->status)->toBe('approved')
+        ->and($history->comments)->toBe('Previous amount: AED 1200.00 -> New amount: AED 1500.00');
+});

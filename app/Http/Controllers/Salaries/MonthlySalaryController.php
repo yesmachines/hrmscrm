@@ -30,6 +30,7 @@ class MonthlySalaryController extends Controller
         $validated = $request->validate([
             'month' => ['nullable', 'date_format:Y-m'],
             'import_token' => ['nullable', 'string', 'size:40'],
+            'per_page' => ['nullable', 'integer', 'in:10,25,50'],
         ]);
         $month = $validated['month'] ?? now()->format('Y-m');
         $monthDate = $month.'-01';
@@ -41,9 +42,17 @@ class MonthlySalaryController extends Controller
         $activeImport = isset($validated['import_token'])
             ? $this->activeImport($request, $validated['import_token'])
             : null;
+        $salaries = MonthlySalary::query()
+            ->active()
+            ->forMonth($monthDate)
+            ->with(['employee:emp_num,user_id', 'employee.user:id,name'])
+            ->orderBy('employee_id')
+            ->paginate((int) ($validated['per_page'] ?? 10))
+            ->withQueryString();
 
         return Inertia::render('salaries/index', [
             'month' => $month,
+            'salaries' => $salaries,
             'summary' => [
                 'total_employees' => $activeEmployeeCount,
                 'salary_entered' => $enteredCount,
@@ -116,6 +125,7 @@ class MonthlySalaryController extends Controller
             'month' => ['nullable', 'date_format:Y-m'],
             'employee' => ['nullable', 'string', 'max:255'],
             'code' => ['nullable', 'string', 'max:255'],
+            'per_page' => ['nullable', 'integer', 'in:10,25,50'],
         ]);
         $month = $validated['month'] ?? now()->format('Y-m');
         $employee = $validated['employee'] ?? '';
@@ -132,7 +142,7 @@ class MonthlySalaryController extends Controller
                 ->when($employee !== '', fn ($query) => $query->where('employee_id', $employee))
                 ->when($code !== '', fn ($query) => $query->where('employee_id', $code))
                 ->orderBy('employee_id')
-                ->paginate(25)
+                ->paginate((int) ($validated['per_page'] ?? 25))
                 ->withQueryString(),
             'currencies' => config('params.salary.currencies'),
             'defaultCurrency' => config('params.salary.default_currency'),
