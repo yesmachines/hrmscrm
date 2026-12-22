@@ -15,6 +15,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\PersonalAccessToken as SanctumToken;
 use OpenApi\Attributes as OA;
@@ -193,9 +194,11 @@ class AuthController extends Controller
 
             $employee->setAttribute(
                 'division_name',
-                Division::query()
-                    ->whereRaw('LOWER(code) = ?', [strtolower($employee->division)])
-                    ->value('name'),
+                Schema::connection('salescrm')->hasTable('divisions')
+                    ? Division::query()
+                        ->whereRaw('LOWER(code) = ?', [strtolower($employee->division)])
+                        ->value('name')
+                    : null,
             );
             $employee->setRelation('profileDetails', $profile);
 

@@ -9,6 +9,7 @@ use App\Models\SalesCrm\Department;
 use App\Models\SalesCrm\Division;
 use App\Models\SalesCrm\Employee;
 use App\Services\EmployeeService;
+use App\Support\EmployeeProfileRules;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -349,5 +350,79 @@ class EmployeeController extends Controller
                 'department' => $deptPayload,
             ];
         })->values()->all();
+    }
+
+    /**
+     * Update an employee profile (HR/Admin).
+     */
+    #[OA\Patch(
+        path: '/api/v1/hr/employees/{id}',
+        summary: 'Update employee profile (HR/Admin)',
+        security: [['sanctum' => []]],
+        tags: ['Employees'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        requestBody: new OA\RequestBody(
+            required: false,
+            content: new OA\JsonContent(
+                properties: [
+                    new OA\Property(property: 'name', type: 'string'),
+                    new OA\Property(property: 'phone', type: 'string'),
+                    new OA\Property(property: 'personal_email', type: 'string', format: 'email'),
+                    new OA\Property(property: 'personal_mobile', type: 'string'),
+                    new OA\Property(property: 'address_uae', type: 'string'),
+                    new OA\Property(property: 'marital_status', type: 'string', enum: ['single', 'married', 'divorced', 'widowed']),
+                ]
+            )
+        ),
+        responses: [
+            new OA\Response(response: 200, description: 'Employee profile updated successfully'),
+            new OA\Response(response: 403, description: 'Forbidden'),
+            new OA\Response(response: 404, description: 'Employee not found'),
+            new OA\Response(response: 422, description: 'Validation error'),
+        ]
+    )]
+    public function update(Request $request, int|string $id): JsonResponse
+    {
+        $employee = $id === 'me'
+            ? Employee::query()->with('user')->where('user_id', $request->user()?->id)->first()
+            : Employee::query()->with('user')->find($id);
+
+        if (! $employee) {
+            return $this->errorResponse('Employee not found.', 404);
+        }
+
+        $profileRules = collect(EmployeeProfileRules::rules())
+            ->map(fn (array $rules): array => ['sometimes', ...$rules])
+            ->all();
+
+        $validated = $request->validate([
+            ...$profileRules,
+            'name' => ['sometimes', 'string', 'max:255'],
+            'phone' => ['sometimes', 'nullable', 'string', 'max:50'],
+        ]);
+
+        if (array_key_exists('name', $validated) && $employee->user) {
+            $employee->user->update(['name' => $validated['name']]);
+        }
+
+        if (array_key_exists('phone', $validated)) {
+            $employee->update(['phone' => $validated['phone']]);
+        }
+
+        $profileFields = array_keys(EmployeeProfileRules::rules());
+        $profileData = array_intersect_key($validated, array_flip($profileFields));
+
+        if ($profileData !== []) {
+            EmployeeProfile::query()->updateOrCreate(
+                ['employee_id' => $employee->id],
+                $profileData,
+            );
+        }
+
+        $payload = $this->show($request, $employee->id)->getData(true);
+
+        return $this->successResponse($payload['data'] ?? null, 'Employee profile updated successfully.');
     }
 }
