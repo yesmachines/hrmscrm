@@ -246,13 +246,14 @@ export default function WalletsAverageEarnings({
                                         <span className="inline-flex items-center gap-1"><Briefcase className="size-3.5" />Benefits</span>
                                     </th>
                                     <th className="px-4 py-3 text-right font-medium">Combined Total</th>
-                                    <th className="px-4 py-3 text-right font-medium">Net Avg / Month</th>
+                                    <th className="px-4 py-3 text-right font-medium">Net Avg (Excl. Benefits)</th>
+                                    <th className="px-4 py-3 text-right font-medium">Net Avg (With Benefits)</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y">
                                 {records.data.length === 0 ? (
                                     <tr>
-                                        <td colSpan={6} className="px-4 py-10 text-center text-muted-foreground">
+                                        <td colSpan={7} className="px-4 py-10 text-center text-muted-foreground">
                                             No employees found matching your filters.
                                         </td>
                                     </tr>
@@ -282,6 +283,11 @@ export default function WalletsAverageEarnings({
                                             <td className="px-4 py-3 text-right tabular-nums">
                                                 <Badge variant="secondary" className="font-semibold text-primary bg-primary/10">
                                                     {formatMoney(row.average_per_month, row.currency)} / mo
+                                                </Badge>
+                                            </td>
+                                            <td className="px-4 py-3 text-right tabular-nums">
+                                                <Badge variant="secondary" className="font-semibold text-violet-700 bg-violet-500/10">
+                                                    {formatMoney(row.average_per_month_with_benefits, row.currency)} / mo
                                                 </Badge>
                                             </td>
                                         </tr>

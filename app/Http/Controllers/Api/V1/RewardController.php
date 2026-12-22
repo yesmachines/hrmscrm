@@ -154,10 +154,14 @@ class RewardController extends Controller
         $yearQuery = (clone $baseQuery)->whereBetween('submitted_date', [$yearStart, $yearEnd]);
         $yearAmount = (float) $yearQuery->sum('amount');
         $yearCount = $yearQuery->count();
+        $yearPaidQuery = (clone $yearQuery)->where('status', 'paid');
+        $yearApprovedQuery = (clone $yearQuery)->where('status', 'approved');
 
         // Lifetime total metrics
         $totalAmount = (float) (clone $baseQuery)->sum('amount');
         $totalCount = (clone $baseQuery)->count();
+        $totalPaidQuery = (clone $baseQuery)->where('status', 'paid');
+        $totalApprovedQuery = (clone $baseQuery)->where('status', 'approved');
 
         // Pending nominations count for awareness
         $pendingCount = Reward::query()
@@ -192,6 +196,7 @@ class RewardController extends Controller
 
         return $this->successResponse([
             'currency' => $currency,
+            'joining_date' => $employee->joining_date?->format('Y-m-d'),
             'filters_applied' => [
                 'year' => $targetYear,
                 'month' => (int) $monthStart->format('n'),
@@ -208,10 +213,18 @@ class RewardController extends Controller
                 'year' => $targetYear,
                 'amount' => round($yearAmount, 2),
                 'count' => $yearCount,
+                'paid_amount' => round((float) (clone $yearPaidQuery)->sum('amount'), 2),
+                'paid_count' => (clone $yearPaidQuery)->count(),
+                'approved_amount' => round((float) (clone $yearApprovedQuery)->sum('amount'), 2),
+                'approved_count' => (clone $yearApprovedQuery)->count(),
             ],
             'total_rewards' => [
                 'amount' => round($totalAmount, 2),
                 'count' => $totalCount,
+                'paid_amount' => round((float) (clone $totalPaidQuery)->sum('amount'), 2),
+                'paid_count' => (clone $totalPaidQuery)->count(),
+                'approved_amount' => round((float) (clone $totalApprovedQuery)->sum('amount'), 2),
+                'approved_count' => (clone $totalApprovedQuery)->count(),
             ],
             'monthly_breakdown' => $monthlyBreakdown,
             'pending_rewards_count' => $pendingCount,

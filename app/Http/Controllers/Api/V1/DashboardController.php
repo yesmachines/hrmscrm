@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\LeaveRequest;
 use App\Models\Reward;
 use App\Models\SalesCrm\Employee;
+use App\Services\EmployeeWalletService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -50,7 +51,7 @@ class DashboardController extends Controller
             new OA\Response(response: 404, description: 'Employee record not found'),
         ]
     )]
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, EmployeeWalletService $walletService): JsonResponse
     {
         $user = $request->user();
         if (! $user) {
@@ -96,10 +97,14 @@ class DashboardController extends Controller
         $yearRewardQuery = (clone $earnedRewardQuery)->whereBetween('submitted_date', [$yearStart, $yearEnd]);
         $yearRewardAmount = (float) $yearRewardQuery->sum('amount');
         $yearRewardCount = $yearRewardQuery->count();
+        $yearPaidRewardQuery = (clone $yearRewardQuery)->where('status', 'paid');
+        $yearApprovedRewardQuery = (clone $yearRewardQuery)->where('status', 'approved');
 
         // Lifetime total reward metrics
         $totalRewardAmount = (float) (clone $earnedRewardQuery)->sum('amount');
         $totalRewardCount = (clone $earnedRewardQuery)->count();
+        $totalPaidRewardQuery = (clone $earnedRewardQuery)->where('status', 'paid');
+        $totalApprovedRewardQuery = (clone $earnedRewardQuery)->where('status', 'approved');
 
         // Pending nominations count
         $pendingRewardCount = (clone $baseRewardQuery)->where('status', 'pending')->count();
@@ -155,6 +160,7 @@ class DashboardController extends Controller
                 'designation' => $employee->designation,
                 'department' => $employee->department?->name,
                 'office' => $employee->officeLocation?->office_name,
+                'joining_date' => $employee->joining_date?->format('Y-m-d'),
             ],
             'rewards' => [
                 'currency' => $currency,
@@ -168,15 +174,24 @@ class DashboardController extends Controller
                     'year' => $targetYear,
                     'amount' => round($yearRewardAmount, 2),
                     'count' => $yearRewardCount,
+                    'paid_amount' => round((float) (clone $yearPaidRewardQuery)->sum('amount'), 2),
+                    'paid_count' => (clone $yearPaidRewardQuery)->count(),
+                    'approved_amount' => round((float) (clone $yearApprovedRewardQuery)->sum('amount'), 2),
+                    'approved_count' => (clone $yearApprovedRewardQuery)->count(),
                 ],
                 'total_rewards' => [
                     'amount' => round($totalRewardAmount, 2),
                     'count' => $totalRewardCount,
+                    'paid_amount' => round((float) (clone $totalPaidRewardQuery)->sum('amount'), 2),
+                    'paid_count' => (clone $totalPaidRewardQuery)->count(),
+                    'approved_amount' => round((float) (clone $totalApprovedRewardQuery)->sum('amount'), 2),
+                    'approved_count' => (clone $totalApprovedRewardQuery)->count(),
                 ],
                 'pending_count' => $pendingRewardCount,
                 'monthly_breakdown' => $monthlyBreakdown,
                 'list' => $rewardListing,
             ],
+            'wallet' => $walletService->summaryForEmployee($employee),
             'overview' => [
                 'pending_leaves_count' => $pendingLeavesCount,
             ],
