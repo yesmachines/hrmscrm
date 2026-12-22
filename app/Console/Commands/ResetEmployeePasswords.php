@@ -39,7 +39,7 @@ class ResetEmployeePasswords extends Command
         foreach ($employees as $employee) {
             if (! $employee->user) {
                 $skippedNoUser++;
-                $rows[] = [$employee->id, $employee->emp_num, '-', '-', '-', '-', 'skipped (no user)'];
+                $rows[] = [$employee->id, $employee->emp_num, '-', '-', '-', '-', '-', 'skipped (no user)'];
 
                 continue;
             }
@@ -48,7 +48,7 @@ class ResetEmployeePasswords extends Command
 
             if ($date === null) {
                 $skippedNoDate++;
-                $rows[] = [$employee->id, $employee->emp_num, $employee->user->email, '-', '-', (string) $employee->phone, 'skipped (missing date)'];
+                $rows[] = [$employee->id, $employee->emp_num, $employee->user->name, $employee->user->email, '-', '-', (string) $employee->phone, 'skipped (missing date)'];
 
                 continue;
             }
@@ -57,7 +57,7 @@ class ResetEmployeePasswords extends Command
 
             if (strlen($digits) < 4) {
                 $skippedNoPhone++;
-                $rows[] = [$employee->id, $employee->emp_num, $employee->user->email, $date->format('Y'), $dateSource, (string) $employee->phone, 'skipped (phone < 4 digits)'];
+                $rows[] = [$employee->id, $employee->emp_num, $employee->user->name, $employee->user->email, $date->format('Y'), $dateSource, (string) $employee->phone, 'skipped (phone < 4 digits)'];
 
                 continue;
             }
@@ -67,11 +67,11 @@ class ResetEmployeePasswords extends Command
             $plainPassword = '123456@'.$year.$last4;
 
             $updates[$employee->user->id] = $plainPassword;
-            $rows[] = [$employee->id, $employee->emp_num, $employee->user->email, $year, $dateSource, $last4, $plainPassword];
+            $rows[] = [$employee->id, $employee->emp_num, $employee->user->name, $employee->user->email, $year, $dateSource, $last4, $plainPassword];
         }
 
         if ($rows !== []) {
-            $this->table(['Emp ID', 'Emp No.', 'Email', 'Year', 'Used Column', 'Phone Last 4', 'New Password / Status'], $rows);
+            $this->table(['Emp ID', 'Emp No.', 'Name', 'Email', 'Year', 'Used Column', 'Phone Last 4', 'New Password / Status'], $rows);
         }
 
         $this->line(sprintf(
