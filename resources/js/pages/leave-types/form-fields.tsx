@@ -2,24 +2,27 @@ import type { ReactNode } from 'react';
 import InputError from '@/components/input-error';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import type { Option } from './types';
 
-type Errors = Record<string, string>;
-
-type LeaveTypeFormValues = {
-    leave_name?: string | null;
-    code?: string | null;
-    is_paid?: number | string | null;
-    requires_approval?: number | string | null;
-    gender?: string | null;
-    religion?: string | null;
-    status?: number | string | null;
+export type LeaveTypeFieldValues = {
+    leave_name: string;
+    code: string;
+    is_paid: string;
+    requires_approval: string;
+    gender: string;
+    religion: string;
+    status: string;
 };
 
 type Props = {
-    errors: Errors;
-    defaults?: LeaveTypeFormValues;
-    genderOptions: { value: string; label: string }[];
-    religionOptions: { value: string; label: string }[];
+    values: LeaveTypeFieldValues;
+    errors: Record<string, string>;
+    genderOptions: Option[];
+    religionOptions: Option[];
+    onChange: <K extends keyof LeaveTypeFieldValues>(
+        field: K,
+        value: LeaveTypeFieldValues[K],
+    ) => void;
 };
 
 const fieldClass =
@@ -45,31 +48,21 @@ function Field({
     );
 }
 
-function yesNoDefault(
-    value: number | string | null | undefined,
-    fallback = '0',
-): string {
-    if (value === null || value === undefined || value === '') {
-        return fallback;
-    }
-
-    return String(value);
-}
-
 function YesNoSelect({
     name,
-    defaultValue,
-    fallback = '0',
+    value,
+    onChange,
 }: {
     name: string;
-    defaultValue: number | string | null | undefined;
-    fallback?: string;
+    value: string;
+    onChange: (value: string) => void;
 }) {
     return (
         <select
             id={name}
             name={name}
-            defaultValue={yesNoDefault(defaultValue, fallback)}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
             className={fieldClass}
         >
             <option value="1">Yes</option>
@@ -79,10 +72,11 @@ function YesNoSelect({
 }
 
 export default function LeaveTypeFormFields({
+    values,
     errors,
-    defaults = {},
     genderOptions,
     religionOptions,
+    onChange,
 }: Props) {
     return (
         <section className="space-y-4 rounded-2xl border border-border bg-white p-5 shadow-sm">
@@ -91,7 +85,7 @@ export default function LeaveTypeFormFields({
                     Leave type details
                 </h3>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                    Define how this leave type behaves
+                    Define how this leave type behaves across your company
                 </p>
             </div>
 
@@ -105,7 +99,10 @@ export default function LeaveTypeFormFields({
                         id="leave_name"
                         name="leave_name"
                         required
-                        defaultValue={defaults.leave_name ?? ''}
+                        value={values.leave_name}
+                        onChange={(event) =>
+                            onChange('leave_name', event.target.value)
+                        }
                     />
                 </Field>
 
@@ -115,11 +112,10 @@ export default function LeaveTypeFormFields({
                         name="code"
                         required
                         autoCapitalize="characters"
-                        defaultValue={(defaults.code ?? '').toUpperCase()}
-                        onChange={(event) => {
-                            event.currentTarget.value =
-                                event.currentTarget.value.toUpperCase();
-                        }}
+                        value={values.code}
+                        onChange={(event) =>
+                            onChange('code', event.target.value.toUpperCase())
+                        }
                     />
                 </Field>
 
@@ -127,11 +123,9 @@ export default function LeaveTypeFormFields({
                     <select
                         id="status"
                         name="status"
-                        defaultValue={
-                            defaults.status === null ||
-                            defaults.status === undefined
-                                ? '1'
-                                : String(defaults.status)
+                        value={values.status}
+                        onChange={(event) =>
+                            onChange('status', event.target.value)
                         }
                         className={fieldClass}
                     >
@@ -144,7 +138,10 @@ export default function LeaveTypeFormFields({
                     <select
                         id="gender"
                         name="gender"
-                        defaultValue={defaults.gender ?? ''}
+                        value={values.gender}
+                        onChange={(event) =>
+                            onChange('gender', event.target.value)
+                        }
                         className={fieldClass}
                     >
                         <option value="">Any</option>
@@ -160,7 +157,10 @@ export default function LeaveTypeFormFields({
                     <select
                         id="religion"
                         name="religion"
-                        defaultValue={defaults.religion ?? ''}
+                        value={values.religion}
+                        onChange={(event) =>
+                            onChange('religion', event.target.value)
+                        }
                         className={fieldClass}
                     >
                         <option value="">Any</option>
@@ -175,8 +175,8 @@ export default function LeaveTypeFormFields({
                 <Field label="Is paid" name="is_paid" error={errors.is_paid}>
                     <YesNoSelect
                         name="is_paid"
-                        defaultValue={defaults.is_paid}
-                        fallback="1"
+                        value={values.is_paid}
+                        onChange={(value) => onChange('is_paid', value)}
                     />
                 </Field>
 
@@ -187,8 +187,10 @@ export default function LeaveTypeFormFields({
                 >
                     <YesNoSelect
                         name="requires_approval"
-                        defaultValue={defaults.requires_approval}
-                        fallback="1"
+                        value={values.requires_approval}
+                        onChange={(value) =>
+                            onChange('requires_approval', value)
+                        }
                     />
                 </Field>
             </div>

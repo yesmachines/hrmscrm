@@ -2,13 +2,17 @@
 
 namespace App\Http\Requests\Leave;
 
+use App\Concerns\LeavePolicyValidationRules;
 use App\Models\LeaveType;
+use App\Models\Organisation;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class StoreLeaveTypeRequest extends FormRequest
 {
+    use LeavePolicyValidationRules;
+
     public function authorize(): bool
     {
         return true;
@@ -45,6 +49,18 @@ class StoreLeaveTypeRequest extends FormRequest
         if ($this->has('status') && $this->input('status') !== null && $this->input('status') !== '') {
             $this->merge(['status' => (int) $this->input('status')]);
         }
+
+        $policies = $this->input('policies');
+        if (is_array($policies)) {
+            $this->merge([
+                'policies' => array_map(
+                    fn (mixed $policy): mixed => is_array($policy)
+                        ? $this->preparePolicyFieldsForValidation($policy)
+                        : $policy,
+                    $policies,
+                ),
+            ]);
+        }
     }
 
     /**
@@ -60,6 +76,20 @@ class StoreLeaveTypeRequest extends FormRequest
             'gender' => ['nullable', 'string', Rule::in(array_keys(config('params.leave_type.gender_options', [])))],
             'religion' => ['nullable', 'string', 'max:100', Rule::in(config('params.leave_type.religion_options', []))],
             'status' => ['nullable', 'integer', Rule::in([0, 1])],
+            'policies' => ['sometimes', 'array'],
+            'policies.*.organisation_id' => ['required', 'integer', 'distinct', Rule::exists(Organisation::class, 'id')],
+            ...$this->policyFieldRules('policies.*.'),
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            ...$this->policyValidationMessages('policies.*.'),
+            'policies.*.organisation_id.distinct' => 'Only one policy per organisation is allowed for a leave type.',
         ];
     }
 
@@ -79,5 +109,25 @@ class StoreLeaveTypeRequest extends FormRequest
             'religion' => LeaveType::normalizeReligion($validated['religion'] ?? null),
             'status' => (int) ($validated['status'] ?? 1),
         ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>|null
+     */
+    public function policiesPayload(): ?array
+    {
+        if (! $this->exists('policies') && ! $this->boolean('policies_present')) {
+            return null;
+        }
+
+        $validated = $this->validated();
+
+        return array_values(array_map(
+            fn (array $policy): array => [
+                'organisation_id' => (int) $policy['organisation_id'],
+                ...$this->policyAttributesFromValidated($policy),
+            ],
+            $validated['policies'] ?? [],
+        ));
     }
 }

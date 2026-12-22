@@ -6,10 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Leave\StoreLeavePolicyRequest;
 use App\Http\Requests\Leave\UpdateLeavePolicyRequest;
 use App\Models\LeavePolicy;
-use App\Models\LeavePolicyTier;
 use App\Models\LeaveType;
-use App\Models\Organisation;
-use App\Services\LeaveTypeRules;
+use App\Services\LeavePolicyService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -17,7 +15,7 @@ use Inertia\Response;
 
 class LeavePolicyController extends Controller
 {
-    public function __construct(private readonly LeaveTypeRules $leaveTypeRules) {}
+    public function __construct(private readonly LeavePolicyService $leavePolicyService) {}
 
     public function index(): Response
     {
@@ -154,17 +152,13 @@ class LeavePolicyController extends Controller
      */
     private function organisations(): array
     {
-        return Organisation::query()
-            ->orderByDesc('status')
-            ->orderBy('org_name')
-            ->get(['id', 'org_name', 'status'])
-            ->map(fn (Organisation $organisation): array => [
-                'id' => $organisation->id,
-                'name' => $organisation->status === 1
-                    ? $organisation->org_name
-                    : $organisation->org_name.' (Inactive)',
-            ])
-            ->all();
+        return array_map(
+            fn (array $organisation): array => [
+                'id' => $organisation['id'],
+                'name' => $organisation['name'],
+            ],
+            $this->leavePolicyService->organisations(),
+        );
     }
 
     /**
@@ -172,46 +166,6 @@ class LeavePolicyController extends Controller
      */
     private function payload(LeavePolicy $policy): array
     {
-        return [
-            'id' => $policy->id,
-            'leave_type_id' => $policy->leave_type_id,
-            'organisation_id' => $policy->organisation_id,
-            'annual_limit' => $this->leaveTypeRules->visibleAnnualLimit($policy->leaveType, $policy),
-            'allow_once' => (int) $policy->allow_once,
-            'allow_balance' => (int) $policy->allow_balance,
-            'requires_document_after_days' => $policy->requires_document_after_days,
-            'requires_weekend_document' => (int) $policy->requires_weekend_document,
-            'requires_handover' => (int) $policy->requires_handover,
-            'carry_forward_weeks' => $policy->carry_forward_weeks,
-            'encashment' => (int) $policy->encashment,
-            'remarks' => $policy->remarks,
-            'requires_attachment' => (int) $policy->requires_attachment,
-            'probation_applicable' => (int) $policy->probation_applicable,
-            'minimum_service_months' => $policy->minimum_service_months,
-            'exclude_rules' => $policy->exclude_rules,
-            'tiers' => $policy->tiers
-                ->sortBy('from_day')
-                ->values()
-                ->map(fn (LeavePolicyTier $tier): array => [
-                    'id' => $tier->id,
-                    'from_day' => $tier->from_day,
-                    'to_day' => $tier->to_day,
-                    'pay_percentage' => $tier->pay_percentage,
-                ])
-                ->all(),
-            'leave_type' => $policy->leaveType
-                ? [
-                    'id' => $policy->leaveType->id,
-                    'name' => $policy->leaveType->leave_name,
-                    'code' => $policy->leaveType->code,
-                ]
-                : null,
-            'organisation' => $policy->organisation
-                ? [
-                    'id' => $policy->organisation->id,
-                    'name' => $policy->organisation->org_name,
-                ]
-                : null,
-        ];
+        return $this->leavePolicyService->payload($policy);
     }
 }

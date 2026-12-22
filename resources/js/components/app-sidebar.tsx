@@ -7,7 +7,6 @@ import {
     Calendar,
     CalendarDays,
     CalendarPlus,
-    ClipboardList,
     DollarSign,
     FileStack,
     FileText,
@@ -36,7 +35,6 @@ import { index as ideasIndex } from '@/actions/App/Http/Controllers/IdeaControll
 import { index as festivalsIndex } from '@/actions/App/Http/Controllers/Leave/FestivalController';
 import { index as leaveBalancesIndex } from '@/actions/App/Http/Controllers/Leave/LeaveBalanceController';
 import { index as leaveHistoriesIndex } from '@/actions/App/Http/Controllers/Leave/LeaveHistoryController';
-import { index as leavePoliciesIndex } from '@/actions/App/Http/Controllers/Leave/LeavePolicyController';
 import { index as leaveRequestsIndex } from '@/actions/App/Http/Controllers/Leave/LeaveRequestController';
 import { index as leaveTemplatesIndex } from '@/actions/App/Http/Controllers/Leave/LeaveTemplateController';
 import { index as leaveTypesIndex } from '@/actions/App/Http/Controllers/Leave/LeaveTypeController';
@@ -184,7 +182,7 @@ const mainNavItems: NavItem[] = [
                 icon: CalendarDays,
             },
             {
-                title: 'Leave types',
+                title: 'Types & policies',
                 href: leaveTypesIndex(),
                 icon: CalendarDays,
             },
@@ -192,11 +190,6 @@ const mainNavItems: NavItem[] = [
                 title: 'Leave templates',
                 href: leaveTemplatesIndex(),
                 icon: FileStack,
-            },
-            {
-                title: 'Leave policies',
-                href: leavePoliciesIndex(),
-                icon: ClipboardList,
             },
             {
                 title: 'Festivals and holidays',

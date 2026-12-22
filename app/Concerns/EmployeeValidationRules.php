@@ -100,7 +100,7 @@ trait EmployeeValidationRules
             'password' => $passwordRules,
             'roles' => [$isCreate ? 'required' : 'nullable', 'string', 'max:255', $roleExists],
             'emp_num' => ['required', 'string', 'max:255', $empNumUnique],
-            'phone' => ['nullable', 'string', 'min:7', 'max:20', 'regex:/^\\+?[0-9]+$/', $phoneUnique],
+            'phone' => ['required', 'string', 'min:7', 'max:20', 'regex:/^\\+?[0-9]+$/', $phoneUnique],
             'designation' => ['required', 'string', 'max:255'],
             'designation_id' => ['nullable', 'integer'],
             'employment_status' => ['nullable', 'string', Rule::in(['fulltime', 'parttime', 'contract', 'intern'])],

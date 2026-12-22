@@ -132,6 +132,7 @@ test('authenticated users can create an employee across salescrm and hrms', func
             'password' => 'Password123!',
             'roles' => 'salesmanager',
             'emp_num' => 'T-9001',
+            'phone' => '+971500009001',
             'organisation_id' => $this->organisation->id,
             'joining_date' => '2020-01-02',
             'designation' => 'Engineer',
@@ -695,6 +696,7 @@ test('employee profile signature is optional and an uploaded signature is stored
             'password' => 'Password123!',
             'roles' => 'salesmanager',
             'emp_num' => 'T-9016',
+            'phone' => '+971500009016',
             'organisation_id' => $this->organisation->id,
             'joining_date' => '2020-01-02',
             'designation' => 'Engineer',
@@ -727,6 +729,7 @@ test('employee division is optional on create and edit', function () {
             'password' => 'Password123!',
             'roles' => 'salesmanager',
             'emp_num' => 'T-9010',
+            'phone' => '+971500009010',
             'organisation_id' => $this->organisation->id,
             'joining_date' => '2020-01-02',
             'designation' => 'Engineer',
@@ -743,6 +746,7 @@ test('employee division is optional on create and edit', function () {
             'name' => 'Optional Division Employee',
             'email' => 'optional.division@example.com',
             'emp_num' => 'T-9010',
+            'phone' => '+971500009010',
             'designation' => 'Engineer',
             'department_id' => $this->departmentId,
             'division' => '',
@@ -750,6 +754,58 @@ test('employee division is optional on create and edit', function () {
         ->assertRedirect(route('employees.show', $employee));
 
     expect($employee->fresh()->division)->toBe('');
+});
+
+test('work phone is required when creating and editing an employee', function () {
+    $admin = createHrmsLoginUser('admin');
+
+    $this->actingAs($admin)
+        ->from(route('employees.create'))
+        ->post(route('employees.store'), [
+            'name' => 'Missing Phone Employee',
+            'email' => 'missing.phone@example.com',
+            'password' => 'Password123!',
+            'roles' => 'salesmanager',
+            'emp_num' => 'T-9017',
+            'organisation_id' => $this->organisation->id,
+            'joining_date' => '2020-01-02',
+            'designation' => 'Engineer',
+            'department_id' => $this->departmentId,
+        ])
+        ->assertSessionHasErrors(['phone']);
+
+    $user = SalesCrmUser::query()->create([
+        'name' => 'Missing Phone Employee',
+        'email' => 'missing.phone@example.com',
+        'password' => 'Password123!',
+        'email_verified_at' => now(),
+    ]);
+
+    $employee = Employee::query()->create([
+        'user_id' => $user->id,
+        'emp_num' => 'T-9017',
+        'designation' => 'Engineer',
+        'division' => '',
+        'status' => 1,
+        'has_report' => false,
+    ]);
+
+    try {
+        $this->actingAs($admin)
+            ->from(route('employees.edit', $employee))
+            ->put(route('employees.update', $employee), [
+                'name' => 'Missing Phone Employee',
+                'email' => 'missing.phone@example.com',
+                'emp_num' => 'T-9017',
+                'designation' => 'Engineer',
+                'department_id' => $this->departmentId,
+                'phone' => '',
+            ])
+            ->assertSessionHasErrors(['phone']);
+    } finally {
+        $employee->delete();
+        $user->delete();
+    }
 });
 
 test('department is required when creating and editing an employee', function () {
@@ -823,6 +879,7 @@ test('authenticated users can update an employee', function () {
         'name' => 'New Name',
         'email' => 'old.employee@example.com',
         'emp_num' => 'T-9002',
+        'phone' => '+971500009002',
         'designation' => 'Senior Analyst',
         'department_id' => $this->departmentId,
         'division' => 'sd',
@@ -933,6 +990,7 @@ test('authenticated users can create an employee with image upload, highest educ
             'password' => 'Password123!',
             'roles' => 'salesmanager',
             'emp_num' => 'T-9999',
+            'phone' => '+971500009999',
             'organisation_id' => $this->organisation->id,
             'joining_date' => '2020-01-02',
             'designation' => 'Tech Lead',

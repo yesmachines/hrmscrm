@@ -6,6 +6,7 @@ import RowActionsMenu from '@/components/row-actions-menu';
 import StatusToggle from '@/components/status-toggle';
 import { Button } from '@/components/ui/button';
 import { dashboard } from '@/routes';
+import type { LeavePolicyItem } from './types';
 
 type LeaveTypeRow = {
     id: number;
@@ -15,6 +16,7 @@ type LeaveTypeRow = {
     requires_approval: number;
     status: number;
     religion: string | null;
+    policies?: LeavePolicyItem[];
 };
 
 type PaginatedLeaveTypes = {
@@ -31,11 +33,11 @@ export default function LeaveTypesIndex({
         <>
             <Head title="Leave types" />
 
-            <div className="mx-auto flex w-full max-w-full 2xl:max-w-[1600px] flex-1 flex-col gap-6 p-6 md:p-8">
+            <div className="mx-auto flex w-full max-w-full flex-1 flex-col gap-6 p-6 md:p-8 2xl:max-w-[1600px]">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <Heading
-                        title="Leave types"
-                        description="Manage leave type definitions"
+                        title="Leave types & policies"
+                        description="Manage leave types and per-organisation leave policies"
                     />
                     <Button asChild>
                         <Link href={LeaveTypeController.create.url()} prefetch>
@@ -60,6 +62,9 @@ export default function LeaveTypesIndex({
                                 <th className="hidden px-4 py-3 font-medium lg:table-cell">
                                     Religion
                                 </th>
+                                <th className="hidden px-4 py-3 font-medium lg:table-cell">
+                                    Organisation policies
+                                </th>
                                 <th className="hidden px-4 py-3 font-medium sm:table-cell">
                                     Status
                                 </th>
@@ -72,7 +77,7 @@ export default function LeaveTypesIndex({
                             {leaveTypes.data.length === 0 ? (
                                 <tr>
                                     <td
-                                        colSpan={7}
+                                        colSpan={8}
                                         className="px-4 py-10 text-center text-muted-foreground"
                                     >
                                         No leave types found.{' '}
@@ -85,57 +90,98 @@ export default function LeaveTypesIndex({
                                     </td>
                                 </tr>
                             ) : (
-                                leaveTypes.data.map((row) => (
-                                    <tr
-                                        key={row.id}
-                                        className="border-b border-border last:border-0"
-                                    >
-                                        <td className="px-4 py-3 font-medium">
-                                            {row.leave_name}
-                                        </td>
-                                        <td className="px-4 py-3">{row.code}</td>
-                                        <td className="hidden px-4 py-3 sm:table-cell">
-                                            {row.is_paid === 1 ? 'Yes' : 'No'}
-                                        </td>
-                                        <td className="hidden px-4 py-3 md:table-cell">
-                                            {row.requires_approval === 1
-                                                ? 'Required'
-                                                : 'Not required'}
-                                        </td>
-                                        <td className="hidden px-4 py-3 lg:table-cell">
-                                            {row.religion ? (
-                                                <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-800">
-                                                    {row.religion}
-                                                </span>
-                                            ) : (
-                                                <span className="text-xs text-muted-foreground">Universal</span>
-                                            )}
-                                        </td>
-                                        <td className="hidden px-4 py-3 sm:table-cell">
-                                            <StatusToggle
-                                                status={row.status}
-                                                url={LeaveTypeController.updateStatus.url(row.id)}
-                                                label={`${row.leave_name} status`}
-                                            />
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <RowActionsMenu
-                                                viewHref={LeaveTypeController.show.url(
-                                                    row.id,
+                                leaveTypes.data.map((row) => {
+                                    const policies = row.policies ?? [];
+
+                                    return (
+                                        <tr
+                                            key={row.id}
+                                            className="border-b border-border last:border-0"
+                                        >
+                                            <td className="px-4 py-3 font-medium">
+                                                {row.leave_name}
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                {row.code}
+                                            </td>
+                                            <td className="hidden px-4 py-3 sm:table-cell">
+                                                {row.is_paid === 1
+                                                    ? 'Yes'
+                                                    : 'No'}
+                                            </td>
+                                            <td className="hidden px-4 py-3 md:table-cell">
+                                                {row.requires_approval === 1
+                                                    ? 'Required'
+                                                    : 'Not required'}
+                                            </td>
+                                            <td className="hidden px-4 py-3 lg:table-cell">
+                                                {row.religion ? (
+                                                    <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-800">
+                                                        {row.religion}
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-xs text-muted-foreground">
+                                                        Universal
+                                                    </span>
                                                 )}
-                                                editHref={LeaveTypeController.edit.url(
-                                                    row.id,
+                                            </td>
+                                            <td className="hidden px-4 py-3 lg:table-cell">
+                                                {policies.length === 0 ? (
+                                                    <span className="text-xs text-muted-foreground">
+                                                        None
+                                                    </span>
+                                                ) : (
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {policies.map(
+                                                            (policy) => (
+                                                                <span
+                                                                    key={
+                                                                        policy.organisation_id
+                                                                    }
+                                                                    className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-800"
+                                                                >
+                                                                    {policy
+                                                                        .organisation
+                                                                        ?.name ??
+                                                                        `Org #${policy.organisation_id}`}
+                                                                    {policy.annual_limit !==
+                                                                    null
+                                                                        ? ` (${policy.annual_limit}d)`
+                                                                        : ''}
+                                                                </span>
+                                                            ),
+                                                        )}
+                                                    </div>
                                                 )}
-                                                destroyForm={LeaveTypeController.destroy.form(
-                                                    row.id,
-                                                )}
-                                                deleteTitle="Delete leave type?"
-                                                deleteDescription={`This will permanently delete ${row.leave_name}. This cannot be undone.`}
-                                                deleteConfirmLabel="Delete leave type"
-                                            />
-                                        </td>
-                                    </tr>
-                                ))
+                                            </td>
+                                            <td className="hidden px-4 py-3 sm:table-cell">
+                                                <StatusToggle
+                                                    status={row.status}
+                                                    url={LeaveTypeController.updateStatus.url(
+                                                        row.id,
+                                                    )}
+                                                    label={`${row.leave_name} status`}
+                                                />
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                <RowActionsMenu
+                                                    viewHref={LeaveTypeController.show.url(
+                                                        row.id,
+                                                    )}
+                                                    editHref={LeaveTypeController.edit.url(
+                                                        row.id,
+                                                    )}
+                                                    destroyForm={LeaveTypeController.destroy.form(
+                                                        row.id,
+                                                    )}
+                                                    deleteTitle="Delete leave type?"
+                                                    deleteDescription={`This will delete ${row.leave_name} and its organisation policies.`}
+                                                    deleteConfirmLabel="Delete leave type"
+                                                />
+                                            </td>
+                                        </tr>
+                                    );
+                                })
                             )}
                         </tbody>
                     </table>
@@ -178,7 +224,7 @@ LeaveTypesIndex.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
         {
-            title: 'Leave types',
+            title: 'Leave types & policies',
             href: LeaveTypeController.index.url(),
         },
     ],

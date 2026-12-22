@@ -276,7 +276,6 @@ export default function EmployeeProfileFormFields({
         return match ? match.value : defaults.division;
     })();
 
-
     return (
         <div className="space-y-6">
             <Section
@@ -457,7 +456,12 @@ export default function EmployeeProfileFormFields({
                             )}
                     </select>
                 </Field>
-                <Field label="Work phone" name="phone" error={errors.phone}>
+                <Field
+                    label="Work phone"
+                    name="phone"
+                    error={errors.phone}
+                    required
+                >
                     <Input
                         id="phone"
                         name="phone"
@@ -466,6 +470,7 @@ export default function EmployeeProfileFormFields({
                         pattern="[+]?[0-9]+"
                         minLength={7}
                         maxLength={20}
+                        required
                         defaultValue={defaults.phone ?? ''}
                     />
                 </Field>

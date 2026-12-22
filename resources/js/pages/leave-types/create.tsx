@@ -1,61 +1,40 @@
-import { Form, Head, Link } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import LeaveTypeController from '@/actions/App/Http/Controllers/Leave/LeaveTypeController';
 import Heading from '@/components/heading';
-import { Button } from '@/components/ui/button';
-import { Spinner } from '@/components/ui/spinner';
 import { dashboard } from '@/routes';
-import LeaveTypeFormFields from './form-fields';
-
-type Option = {
-    value: string;
-    label: string;
-};
+import LeaveTypeForm from './leave-type-form';
+import type { ExclusionRuleOptions, Option, OrganisationOption } from './types';
 
 export default function LeaveTypesCreate({
     genderOptions,
     religionOptions,
+    organisations,
+    exclusionRuleOptions,
 }: {
     genderOptions: Option[];
     religionOptions: Option[];
+    organisations: OrganisationOption[];
+    exclusionRuleOptions: ExclusionRuleOptions;
 }) {
     return (
         <>
             <Head title="Add leave type" />
 
-            <div className="mx-auto flex w-full max-w-full 2xl:max-w-[1600px] flex-1 flex-col gap-6 p-6 md:p-8">
+            <div className="mx-auto flex w-full max-w-full flex-1 flex-col gap-6 p-6 md:p-8 2xl:max-w-[1600px]">
                 <Heading
                     title="Add leave type"
-                    description="Create a new leave type"
+                    description="Create a new leave type and configure its policies per organisation"
                 />
 
-                <Form
-                    {...LeaveTypeController.store.form()}
-                    className="space-y-6"
-                >
-                    {({ processing, errors }) => (
-                        <>
-                            <LeaveTypeFormFields
-                                errors={errors}
-                                genderOptions={genderOptions}
-                                religionOptions={religionOptions}
-                            />
-
-                            <div className="flex items-center justify-end gap-3">
-                                <Button type="submit" disabled={processing}>
-                                    {processing && <Spinner />}
-                                    Save leave type
-                                </Button>
-                                <Button variant="outline" asChild>
-                                    <Link
-                                        href={LeaveTypeController.index.url()}
-                                    >
-                                        Cancel
-                                    </Link>
-                                </Button>
-                            </div>
-                        </>
-                    )}
-                </Form>
+                <LeaveTypeForm
+                    mode="create"
+                    genderOptions={genderOptions}
+                    religionOptions={religionOptions}
+                    organisations={organisations}
+                    exclusionRuleOptions={exclusionRuleOptions}
+                    cancelHref={LeaveTypeController.index.url()}
+                    submitLabel="Save leave type"
+                />
             </div>
         </>
     );

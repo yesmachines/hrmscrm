@@ -2,6 +2,7 @@
 
 use App\Models\Festival;
 use App\Models\LeavePolicy;
+use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\Organisation;
 use Illuminate\Support\Facades\Schema;
@@ -179,12 +180,6 @@ test('authenticated users can manage leave types and leave policies', function (
         ->and($policy->fresh()->exclude_rules)->toBe(['public_holidays' => true]);
 
     $this->actingAs($admin)
-        ->delete(route('leave-types.destroy', $leaveType))
-        ->assertRedirect();
-
-    expect(LeaveType::query()->find($leaveType->id))->not->toBeNull();
-
-    $this->actingAs($admin)
         ->delete(route('leave-policies.destroy', $policy))
         ->assertRedirect(route('leave-policies.index'));
 
@@ -193,6 +188,203 @@ test('authenticated users can manage leave types and leave policies', function (
         ->assertRedirect(route('leave-types.index'));
 
     expect(LeaveType::query()->find($leaveType->id))->toBeNull();
+});
+
+test('leave types can create, update, and soft delete per-organisation policies together', function () {
+    $admin = createHrmsLoginUser('admin');
+    $orgOne = Organisation::query()->create([
+        'org_name' => 'Org One',
+        'short_name' => 'ORG1',
+        'status' => 1,
+    ]);
+    $orgTwo = Organisation::query()->create([
+        'org_name' => 'Org Two',
+        'short_name' => 'ORG2',
+        'status' => 1,
+    ]);
+    // Offset leave_policies primary keys so policy->id !== organisation_id
+    $offsetType = LeaveType::query()->create([
+        'leave_name' => 'Offset Leave',
+        'code' => 'OFFSET',
+        'status' => 1,
+    ]);
+    foreach (range(1, 4) as $offset) {
+        LeavePolicy::query()->create([
+            'leave_type_id' => $offsetType->id,
+            'organisation_id' => $offset % 2 === 0 ? $orgTwo->id : $orgOne->id,
+        ])->delete();
+    }
+
+    $this->actingAs($admin)
+        ->withoutVite()
+        ->get(route('leave-types.create'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('leave-types/create')
+            ->where('exclusionRuleOptions', config('params.leave_policy.exclusion_rules'))
+            ->where('organisations', fn ($orgs) => collect($orgs)->pluck('id')->contains($orgOne->id)));
+
+    // Reject duplicate policies for the same organisation on a single leave type
+    $this->actingAs($admin)
+        ->from(route('leave-types.create'))
+        ->post(route('leave-types.store'), [
+            'leave_name' => 'Merged Leave',
+            'code' => 'MERGED',
+            'policies' => [
+                ['organisation_id' => $orgOne->id, 'annual_limit' => 10],
+                ['organisation_id' => $orgOne->id, 'annual_limit' => 20],
+            ],
+        ])
+        ->assertRedirect(route('leave-types.create'))
+        ->assertSessionHasErrors(['policies.0.organisation_id', 'policies.1.organisation_id']);
+
+    $this->actingAs($admin)
+        ->post(route('leave-types.store'), [
+            'leave_name' => 'Merged Leave',
+            'code' => 'MERGED',
+            'is_paid' => 1,
+            'requires_approval' => 1,
+            'status' => 1,
+            'policies_present' => true,
+            'policies' => [
+                [
+                    'organisation_id' => $orgOne->id,
+                    'annual_limit' => 20,
+                    'allow_once' => 0,
+                    'allow_balance' => 1,
+                    'requires_attachment' => 1,
+                    'exclude_rules_present' => true,
+                    'exclude_rules' => ['holiday' => true],
+                    'tiers' => [
+                        ['from_day' => 1, 'to_day' => 10, 'pay_percentage' => 100],
+                    ],
+                ],
+                [
+                    'organisation_id' => $orgTwo->id,
+                    'annual_limit' => 15,
+                    'allow_once' => 1,
+                    'allow_balance' => 0,
+                ],
+            ],
+        ])
+        ->assertRedirect(route('leave-types.index'));
+
+    $leaveType = LeaveType::query()->where('code', 'MERGED')->firstOrFail();
+    $policyOne = $leaveType->policyForOrganisation($orgOne->id);
+    $policyTwo = $leaveType->policyForOrganisation($orgTwo->id);
+
+    expect($policyOne)->not->toBeNull()
+        ->and($policyOne->annual_limit)->toBe(20)
+        ->and($policyOne->exclude_rules)->toBe(['holiday' => true])
+        ->and($policyOne->tiers()->count())->toBe(1)
+        ->and($policyTwo)->not->toBeNull()
+        ->and($policyTwo->annual_limit)->toBe(15)
+        ->and($policyTwo->allow_once)->toBeTrue();
+
+    $this->actingAs($admin)
+        ->withoutVite()
+        ->get(route('leave-types.show', $leaveType))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('leave-types/show')
+            ->has('leaveType.policies', 2));
+
+    // Update while keeping both organisations: neither policy should be deleted when policy->id !== organisation_id
+    $this->actingAs($admin)
+        ->put(route('leave-types.update', $leaveType), [
+            'leave_name' => 'Merged Leave',
+            'code' => 'MERGED',
+            'is_paid' => 1,
+            'requires_approval' => 1,
+            'status' => 1,
+            'policies_present' => true,
+            'policies' => [
+                [
+                    'organisation_id' => $orgOne->id,
+                    'annual_limit' => 22,
+                    'allow_once' => 0,
+                    'allow_balance' => 1,
+                ],
+                [
+                    'organisation_id' => $orgTwo->id,
+                    'annual_limit' => 18,
+                    'allow_once' => 1,
+                    'allow_balance' => 0,
+                ],
+            ],
+        ])
+        ->assertRedirect(route('leave-types.show', $leaveType));
+
+    expect($policyOne->fresh()->annual_limit)->toBe(22)
+        ->and($policyOne->fresh()->trashed())->toBeFalse()
+        ->and($policyTwo->fresh()->annual_limit)->toBe(18)
+        ->and($policyTwo->fresh()->trashed())->toBeFalse();
+
+    // Update: modify orgOne policy and remove orgTwo policy (soft-deletes orgTwo)
+    $this->actingAs($admin)
+        ->put(route('leave-types.update', $leaveType), [
+            'leave_name' => 'Merged Leave Updated',
+            'code' => 'MERGED',
+            'is_paid' => 1,
+            'requires_approval' => 1,
+            'status' => 1,
+            'policies_present' => true,
+            'policies' => [
+                [
+                    'organisation_id' => $orgOne->id,
+                    'annual_limit' => 25,
+                    'allow_once' => 0,
+                    'allow_balance' => 1,
+                    'exclude_rules_present' => true,
+                    'exclude_rules' => ['weekend' => true],
+                    'tiers' => [],
+                ],
+            ],
+        ])
+        ->assertRedirect(route('leave-types.show', $leaveType));
+
+    expect($policyOne->fresh()->annual_limit)->toBe(25)
+        ->and($policyOne->fresh()->exclude_rules)->toBe(['weekend' => true])
+        ->and($policyOne->fresh()->tiers()->count())->toBe(0)
+        ->and(LeavePolicy::query()->find($policyTwo->id))->toBeNull()
+        ->and(LeavePolicy::withTrashed()->find($policyTwo->id)?->trashed())->toBeTrue();
+
+    // Deleting the leave type (with no requests or balances) soft-deletes remaining policies too
+    $this->actingAs($admin)
+        ->delete(route('leave-types.destroy', $leaveType))
+        ->assertRedirect(route('leave-types.index'));
+
+    expect(LeaveType::query()->find($leaveType->id))->toBeNull()
+        ->and(LeaveType::withTrashed()->find($leaveType->id)?->trashed())->toBeTrue()
+        ->and(LeavePolicy::query()->find($policyOne->id))->toBeNull()
+        ->and(LeavePolicy::withTrashed()->find($policyOne->id)?->trashed())->toBeTrue();
+
+    // Leave type with leave requests cannot be deleted and keeps its policies intact
+    $guardedType = LeaveType::query()->create([
+        'leave_name' => 'Guarded Leave',
+        'code' => 'GUARDED',
+        'status' => 1,
+    ]);
+    $guardedPolicy = LeavePolicy::query()->create([
+        'leave_type_id' => $guardedType->id,
+        'organisation_id' => $orgOne->id,
+        'annual_limit' => 10,
+    ]);
+    LeaveRequest::query()->create([
+        'employee_id' => 1,
+        'leave_type_id' => $guardedType->id,
+        'start_date' => '2026-12-20',
+        'end_date' => '2026-12-20',
+        'total_days' => 1,
+        'status' => 'applied',
+    ]);
+
+    $this->actingAs($admin)
+        ->delete(route('leave-types.destroy', $guardedType))
+        ->assertRedirect();
+
+    expect(LeaveType::query()->find($guardedType->id))->not->toBeNull()
+        ->and(LeavePolicy::query()->find($guardedPolicy->id))->not->toBeNull();
 });
 
 test('leave policy validates new policy settings and exclusion JSON', function () {
