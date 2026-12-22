@@ -66,7 +66,7 @@ class EmployeeWalletService
         $cutoffStart = Carbon::createFromFormat('Y-m', $resolvedCutoff)->startOfMonth();
         $cutoffEnd = $cutoffStart->copy()->endOfMonth();
         $yearStart = $cutoffStart->copy()->startOfYear();
-        $completedMonths = (int) $cutoffStart->month;
+        $completedMonths = $this->completedMonthsForEmployee($employee, $cutoffStart);
         $cutoffLabel = 'Till '.$cutoffStart->format('M-Y');
 
         // 1. Salary (active = Approved/Paid; net_salary is EncryptedDecimal so sum in PHP)
@@ -80,42 +80,48 @@ class EmployeeWalletService
         $salaryTotal = round((float) $salaries->sum(fn (MonthlySalary $s): float => (float) $s->net_salary), 2);
         $latestNetSalary = $salaries->isNotEmpty() ? round((float) $salaries->first()->net_salary, 2) : 0.0;
 
-        // 2. Rewards (Paid + Approved)
-        $earnedRewards = Reward::query()
+        // 2. Rewards (Paid + Approved, plus separate status totals)
+        $rewardStats = Reward::query()
             ->where('submitted_by', $employee->id)
-            ->whereIn('status', ['approved', 'paid'])
-            ->whereBetween('submitted_date', [$yearStart, $cutoffEnd]);
+            ->whereIn('status', ['approved', 'paid', 'pending'])
+            ->whereBetween('submitted_date', [$yearStart, $cutoffEnd])
+            ->selectRaw('status, COALESCE(SUM(amount), 0) as total_amount, COUNT(*) as total_count')
+            ->groupBy('status')
+            ->get()
+            ->keyBy('status');
 
-        $rewardsTotal = round((float) (clone $earnedRewards)->sum('amount'), 2);
-        $rewardsCount = (int) (clone $earnedRewards)->count();
+        $rewardsApprovedTotal = round((float) ($rewardStats->get('approved')->total_amount ?? 0), 2);
+        $rewardsApprovedCount = (int) ($rewardStats->get('approved')->total_count ?? 0);
+        $rewardsPaidTotal = round((float) ($rewardStats->get('paid')->total_amount ?? 0), 2);
+        $rewardsPaidCount = (int) ($rewardStats->get('paid')->total_count ?? 0);
+        $rewardsTotal = round($rewardsApprovedTotal + $rewardsPaidTotal, 2);
+        $rewardsCount = $rewardsApprovedCount + $rewardsPaidCount;
+        $rewardsPendingTotal = round((float) ($rewardStats->get('pending')->total_amount ?? 0), 2);
+        $rewardsPendingCount = (int) ($rewardStats->get('pending')->total_count ?? 0);
 
-        $pendingRewards = Reward::query()
-            ->where('submitted_by', $employee->id)
-            ->where('status', 'pending')
-            ->whereBetween('submitted_date', [$yearStart, $cutoffEnd]);
-
-        $rewardsPendingTotal = round((float) (clone $pendingRewards)->sum('amount'), 2);
-        $rewardsPendingCount = (int) (clone $pendingRewards)->count();
-
-        // 3. Benefits (Paid + Approved)
-        $earnedBenefits = BenefitRequest::query()
+        // 3. Benefits (Paid + Approved, plus separate status totals)
+        $benefitStats = BenefitRequest::query()
             ->where('employee_id', $employee->id)
-            ->whereIn('status', ['approved', 'paid'])
-            ->whereBetween('request_date', [$yearStart->toDateString(), $cutoffEnd->toDateString()]);
+            ->whereIn('status', ['approved', 'paid', 'submitted'])
+            ->whereBetween('request_date', [$yearStart->toDateString(), $cutoffEnd->toDateString()])
+            ->selectRaw('status, COALESCE(SUM(amount), 0) as total_amount, COUNT(*) as total_count')
+            ->groupBy('status')
+            ->get()
+            ->keyBy('status');
 
-        $benefitsTotal = round((float) (clone $earnedBenefits)->sum('amount'), 2);
-        $benefitsCount = (int) (clone $earnedBenefits)->count();
+        $benefitsApprovedTotal = round((float) ($benefitStats->get('approved')->total_amount ?? 0), 2);
+        $benefitsApprovedCount = (int) ($benefitStats->get('approved')->total_count ?? 0);
+        $benefitsPaidTotal = round((float) ($benefitStats->get('paid')->total_amount ?? 0), 2);
+        $benefitsPaidCount = (int) ($benefitStats->get('paid')->total_count ?? 0);
+        $benefitsTotal = round($benefitsApprovedTotal + $benefitsPaidTotal, 2);
+        $benefitsCount = $benefitsApprovedCount + $benefitsPaidCount;
+        $benefitsPendingTotal = round((float) ($benefitStats->get('submitted')->total_amount ?? 0), 2);
+        $benefitsPendingCount = (int) ($benefitStats->get('submitted')->total_count ?? 0);
 
-        $pendingBenefits = BenefitRequest::query()
-            ->where('employee_id', $employee->id)
-            ->where('status', 'submitted')
-            ->whereBetween('request_date', [$yearStart->toDateString(), $cutoffEnd->toDateString()]);
-
-        $benefitsPendingTotal = round((float) (clone $pendingBenefits)->sum('amount'), 2);
-        $benefitsPendingCount = (int) (clone $pendingBenefits)->count();
-
-        $combinedTotal = round($salaryTotal + $rewardsTotal + $benefitsTotal, 2);
+        $combinedTotal = round($salaryTotal + $rewardsTotal, 2);
+        $combinedTotalWithBenefits = round($salaryTotal + $rewardsTotal + $benefitsTotal, 2);
         $perMonth = $completedMonths > 0 ? round($combinedTotal / $completedMonths, 2) : 0.0;
+        $perMonthWithBenefits = $completedMonths > 0 ? round($combinedTotalWithBenefits / $completedMonths, 2) : 0.0;
 
         $currency = $salaries->first()?->currency
             ?? config('params.salary.default_currency', 'AED');
@@ -133,18 +139,28 @@ class EmployeeWalletService
             'rewards' => [
                 'total_amount' => $rewardsTotal,
                 'claim_count' => $rewardsCount,
+                'paid_amount' => $rewardsPaidTotal,
+                'paid_count' => $rewardsPaidCount,
+                'approved_amount' => $rewardsApprovedTotal,
+                'approved_count' => $rewardsApprovedCount,
                 'pending_amount' => $rewardsPendingTotal,
                 'pending_count' => $rewardsPendingCount,
             ],
             'benefits' => [
                 'total_amount' => $benefitsTotal,
                 'claim_count' => $benefitsCount,
+                'paid_amount' => $benefitsPaidTotal,
+                'paid_count' => $benefitsPaidCount,
+                'approved_amount' => $benefitsApprovedTotal,
+                'approved_count' => $benefitsApprovedCount,
                 'pending_amount' => $benefitsPendingTotal,
                 'pending_count' => $benefitsPendingCount,
             ],
             'net_average_earning' => [
                 'combined_total' => $combinedTotal,
+                'combined_total_with_benefits' => $combinedTotalWithBenefits,
                 'per_month' => $perMonth,
+                'per_month_with_benefits' => $perMonthWithBenefits,
                 'completed_months' => $completedMonths,
                 'cutoff_label' => $cutoffLabel,
             ],
@@ -167,7 +183,6 @@ class EmployeeWalletService
         $cutoffStart = Carbon::createFromFormat('Y-m', $resolvedCutoff)->startOfMonth();
         $cutoffEnd = $cutoffStart->copy()->endOfMonth();
         $yearStart = $cutoffStart->copy()->startOfYear();
-        $completedMonths = (int) $cutoffStart->month;
         $cutoffLabel = 'Till '.$cutoffStart->format('M-Y');
 
         $employeeIds = $employees->pluck('id')->all();
@@ -211,8 +226,9 @@ class EmployeeWalletService
             $benefitsByEmp,
             $resolvedCutoff,
             $cutoffLabel,
-            $completedMonths,
+            $cutoffStart,
         ): array {
+            $completedMonths = $this->completedMonthsForEmployee($employee, $cutoffStart);
             $codeKey = mb_strtolower(trim((string) $employee->emp_num));
             $empSalaries = $salariesByCode->get($codeKey, collect());
             $salaryTotal = round((float) $empSalaries->sum(fn (MonthlySalary $s): float => (float) $s->net_salary), 2);
@@ -226,8 +242,10 @@ class EmployeeWalletService
             $benefitsTotal = round((float) ($benefitRow->total_amount ?? 0), 2);
             $benefitsCount = (int) ($benefitRow->total_count ?? 0);
 
-            $combinedTotal = round($salaryTotal + $rewardsTotal + $benefitsTotal, 2);
+            $combinedTotal = round($salaryTotal + $rewardsTotal, 2);
+            $combinedTotalWithBenefits = round($salaryTotal + $rewardsTotal + $benefitsTotal, 2);
             $perMonth = $completedMonths > 0 ? round($combinedTotal / $completedMonths, 2) : 0.0;
+            $perMonthWithBenefits = $completedMonths > 0 ? round($combinedTotalWithBenefits / $completedMonths, 2) : 0.0;
 
             return [
                 'employee_id' => $employee->id,
@@ -245,8 +263,34 @@ class EmployeeWalletService
                 'benefits_total' => $benefitsTotal,
                 'benefits_count' => $benefitsCount,
                 'combined_total' => $combinedTotal,
+                'combined_total_with_benefits' => $combinedTotalWithBenefits,
                 'average_per_month' => $perMonth,
+                'average_per_month_with_benefits' => $perMonthWithBenefits,
             ];
         });
+    }
+
+    /**
+     * Resolve completed months up to the cutoff month, respecting same-year joining dates.
+     */
+    private function completedMonthsForEmployee(Employee $employee, Carbon $cutoffStart): int
+    {
+        $cutoffMonths = (int) $cutoffStart->month;
+
+        if ($employee->joining_date === null) {
+            return $cutoffMonths;
+        }
+
+        $joiningStart = Carbon::parse($employee->joining_date)->startOfMonth();
+
+        if ($joiningStart->gt($cutoffStart)) {
+            return 0;
+        }
+
+        if ($joiningStart->year === $cutoffStart->year) {
+            return (int) ($cutoffStart->month - $joiningStart->month + 1);
+        }
+
+        return $cutoffMonths;
     }
 }

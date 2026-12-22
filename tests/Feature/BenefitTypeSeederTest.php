@@ -56,8 +56,8 @@ test('seeds universally eligible benefits for every organisation without overwri
             ->where('organisation_id', $organisation->id)
             ->get();
 
-        expect($benefitTypes)->toHaveCount(11)
-            ->and($benefitTypes->where('applies_to', 'employee'))->toHaveCount(5)
+        expect($benefitTypes)->toHaveCount(12)
+            ->and($benefitTypes->where('applies_to', 'employee'))->toHaveCount(6)
             ->and($benefitTypes->where('applies_to', 'dependent'))->toHaveCount(6);
 
         foreach ($benefitTypes as $benefitType) {
@@ -90,17 +90,17 @@ test('seeds universally eligible benefits for every organisation without overwri
             'marital_status' => $index === 0 ? 'single' : 'married',
         ]);
 
-        expect(app(BenefitEligibilityService::class)->eligibleTypesFor($employee))->toHaveCount(5);
+        expect(app(BenefitEligibilityService::class)->eligibleTypesFor($employee))->toHaveCount(6);
     }
 
-    expect(BenefitType::query()->distinct()->count('code'))->toBe(22);
+    expect(BenefitType::query()->distinct()->count('code'))->toBe(24);
 
     $benefitType = BenefitType::query()->firstOrFail();
     $benefitType->update(['name' => 'HR configured benefit']);
 
     $this->seed(BenefitTypeSeeder::class);
 
-    expect(BenefitType::query()->count())->toBe(22)
+    expect(BenefitType::query()->count())->toBe(24)
         ->and($benefitType->fresh()->name)->toBe('HR configured benefit');
 });
 
@@ -125,7 +125,7 @@ test('removes unused placeholder benefits and deactivates placeholders with exis
 
     expect(BenefitType::query()->find($unusedPlaceholder->id))->toBeNull()
         ->and($usedPlaceholder->fresh()->status)->toBe(0)
-        ->and(BenefitType::query()->where('organisation_id', $organisation->id)->count())->toBe(12);
+        ->and(BenefitType::query()->where('organisation_id', $organisation->id)->count())->toBe(13);
 });
 
 test('the targeted seeder adds only the service anniversary type to active organisations', function () {
