@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Models\DeviceToken;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class LoginRequest extends FormRequest
 {
@@ -21,6 +23,8 @@ class LoginRequest extends FormRequest
             'phone' => ['required', 'string', 'max:30'],
             'password' => ['required', 'string'],
             'device_name' => ['nullable', 'string', 'max:255'],
+            'fcm_token' => ['nullable', 'string', 'max:512'],
+            'platform' => ['nullable', 'string', Rule::in(DeviceToken::PLATFORMS)],
         ];
     }
 }

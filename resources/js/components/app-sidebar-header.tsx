@@ -1,5 +1,6 @@
 // import { Moon, Sun } from 'lucide-react';
 import { Breadcrumbs } from '@/components/breadcrumbs';
+import { HeaderNotifications } from '@/components/header-notifications';
 import { HeaderUser } from '@/components/header-user';
 // import { Button } from '@/components/ui/button';
 import { SidebarTrigger } from '@/components/ui/sidebar';
@@ -40,6 +41,7 @@ export function AppSidebarHeader({
                     )}
                 </Button>
                 */}
+                <HeaderNotifications />
                 <HeaderUser />
             </div>
         </header>

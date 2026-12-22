@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Idea;
 use App\Models\SalesCrm\Employee;
+use App\Services\Notifications\NotificationService;
+use App\Support\NotificationModule;
+use App\Support\NotificationType;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use OpenApi\Attributes as OA;
@@ -87,6 +90,21 @@ class IdeaController extends Controller
             'done_by' => $request->user()?->id,
             'action_on' => now(),
         ]);
+
+        $employeeName = $user->name ?? $employee->emp_num ?? 'An employee';
+        app(NotificationService::class)->notifyRoles(
+            roles: ['hr', 'admin'],
+            event: NotificationType::IdeaSubmitted,
+            module: NotificationModule::Idea,
+            title: 'New Idea Submitted',
+            body: "{$employeeName} submitted an idea: \"{$idea->title}\".",
+            entityId: (int) $idea->id,
+            route: "/ideas/{$idea->id}",
+            excludeUserId: (int) $user->id,
+            push: false,
+            actorName: $employeeName,
+            employeeId: (int) $employee->id,
+        );
 
         return $this->successResponse([
             'idea' => $idea->load('tracks'),

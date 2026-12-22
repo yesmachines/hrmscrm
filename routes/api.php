@@ -14,8 +14,10 @@ use App\Http\Controllers\Api\V1\HrBenefitController;
 use App\Http\Controllers\Api\V1\HrLeaveBalanceController;
 use App\Http\Controllers\Api\V1\HrLeaveController;
 use App\Http\Controllers\Api\V1\HrLetterRequestController;
+use App\Http\Controllers\Api\V1\HrNotificationController;
 use App\Http\Controllers\Api\V1\IdeaController;
 use App\Http\Controllers\Api\V1\LeaveController;
+use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\RewardController;
 use App\Http\Controllers\Api\V1\SalaryController;
 use App\Http\Controllers\Api\V1\SocialController;
@@ -36,6 +38,15 @@ Route::prefix('v1')->group(function () {
         Route::get('me', [AuthController::class, 'me'])->name('api.v1.me');
         Route::match(['put', 'patch'], 'me', [AuthController::class, 'updateMe'])->name('api.v1.me.update');
         Route::post('logout', [AuthController::class, 'logout'])->name('api.v1.logout');
+
+        // Notifications & FCM Device Tokens (Employee Mobile App)
+        Route::get('notifications', [NotificationController::class, 'index'])->name('api.v1.notifications.index');
+        Route::get('notifications/meta', [NotificationController::class, 'meta'])->name('api.v1.notifications.meta');
+        Route::get('notifications/unread-count', [NotificationController::class, 'unreadCount'])->name('api.v1.notifications.unread-count');
+        Route::post('notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('api.v1.notifications.read-all');
+        Route::post('notifications/{id}/read', [NotificationController::class, 'markAsRead'])->name('api.v1.notifications.read');
+        Route::post('device-tokens', [NotificationController::class, 'registerDeviceToken'])->name('api.v1.device-tokens.store');
+        Route::delete('device-tokens', [NotificationController::class, 'unregisterDeviceToken'])->name('api.v1.device-tokens.destroy');
 
         // Benefits Endpoints (Employee Mobile App)
         Route::get('benefits', [BenefitController::class, 'index'])->name('api.v1.benefits.index');
@@ -310,4 +321,11 @@ Route::middleware(['auth:sanctum', 'role:hr,admin,finance'])->prefix('v1/hr')->g
     Route::delete('socials/{post}/media/{media}', [SocialController::class, 'destroyMedia'])->name('api.v1.hr.socials.media.destroy');
     Route::post('socials/{post}/react', [SocialController::class, 'react'])->name('api.v1.hr.socials.react');
     Route::delete('socials/{post}/react', [SocialController::class, 'unreact'])->name('api.v1.hr.socials.react.destroy');
+
+    // Role-scoped HR/Admin/Finance Notifications
+    Route::get('notifications', [HrNotificationController::class, 'index'])->name('api.v1.hr.notifications.index');
+    Route::get('notifications/meta', [HrNotificationController::class, 'meta'])->name('api.v1.hr.notifications.meta');
+    Route::get('notifications/unread-count', [HrNotificationController::class, 'unreadCount'])->name('api.v1.hr.notifications.unread-count');
+    Route::post('notifications/read-all', [HrNotificationController::class, 'markAllAsRead'])->name('api.v1.hr.notifications.read-all');
+    Route::post('notifications/{id}/read', [HrNotificationController::class, 'markAsRead'])->name('api.v1.hr.notifications.read');
 });

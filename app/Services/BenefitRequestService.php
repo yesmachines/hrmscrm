@@ -5,6 +5,9 @@ namespace App\Services;
 use App\Models\BenefitRequest;
 use App\Models\BenefitType;
 use App\Models\SalesCrm\Employee;
+use App\Services\Notifications\NotificationService;
+use App\Support\NotificationModule;
+use App\Support\NotificationType;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -149,7 +152,7 @@ class BenefitRequestService
         $storedPaths = [];
 
         try {
-            return DB::transaction(function () use (
+            $submittedRequest = DB::transaction(function () use (
                 $employee,
                 $benefitType,
                 $userId,
@@ -214,6 +217,23 @@ class BenefitRequestService
                     'approvalStatuses.doneByUser:id,name',
                 ]);
             });
+
+            $employee->loadMissing('user:id,name');
+            $employeeName = $employee->user?->name ?? $employee->emp_num ?? 'An employee';
+            app(NotificationService::class)->notifyRoles(
+                roles: ['hr', 'admin'],
+                event: NotificationType::BenefitSubmitted,
+                module: NotificationModule::Benefit,
+                title: 'New Benefit Claim Submitted',
+                body: "{$employeeName} submitted a {$submittedRequest->benefitType?->name} claim ({$submittedRequest->request_no}).",
+                entityId: (int) $submittedRequest->id,
+                route: "/benefit-requests/{$submittedRequest->id}",
+                excludeUserId: $userId,
+                actorName: $employeeName,
+                employeeId: (int) $employee->id,
+            );
+
+            return $submittedRequest;
         } catch (Throwable $exception) {
             if ($storedPaths !== []) {
                 Storage::disk('local')->delete($storedPaths);

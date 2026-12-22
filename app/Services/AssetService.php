@@ -5,6 +5,9 @@ namespace App\Services;
 use App\Models\Asset;
 use App\Models\AssetAssignment;
 use App\Models\AssetRequest;
+use App\Services\Notifications\NotificationService;
+use App\Support\NotificationModule;
+use App\Support\NotificationType;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 /**
@@ -117,6 +120,16 @@ class AssetService
                 $openRequest->update($updates);
             }
         }
+
+        app(NotificationService::class)->notifyEmployee(
+            employee: $employeeId,
+            event: NotificationType::AssetAssigned,
+            module: NotificationModule::Asset,
+            title: 'Asset Assigned',
+            body: "Asset {$asset->asset_name} ({$asset->referenceno}) has been assigned to you.",
+            entityId: (int) $asset->id,
+            route: "/assets/{$asset->id}",
+        );
 
         return $assignment;
     }

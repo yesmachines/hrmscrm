@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\SocialPost;
+use App\Services\Notifications\NotificationService;
+use App\Support\NotificationModule;
+use App\Support\NotificationType;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -40,6 +43,18 @@ class SocialController extends Controller
         $post->update([
             'status' => $validated['status'],
         ]);
+
+        if (in_array($validated['status'], ['hidden', 'removed'], true) && $post->posted_by) {
+            app(NotificationService::class)->notifyEmployee(
+                employee: (int) $post->posted_by,
+                event: NotificationType::SocialModerated,
+                module: NotificationModule::Social,
+                title: 'Social Post Moderated',
+                body: "Your social post was marked as {$validated['status']} by moderation.",
+                entityId: (int) $post->id,
+                route: '/socials/moderation',
+            );
+        }
 
         return back()->with('success', "Post status updated to {$validated['status']}.");
     }

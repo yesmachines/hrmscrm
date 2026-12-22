@@ -7,7 +7,10 @@ use App\Models\EmployeeDocumentFile;
 use App\Models\EmployeeDocumentHistory;
 use App\Models\MonthlySalary;
 use App\Models\SalesCrm\Employee;
+use App\Services\Notifications\NotificationService;
 use App\Support\LetterRequestApprovalFields;
+use App\Support\NotificationModule;
+use App\Support\NotificationType;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -224,6 +227,18 @@ class LetterRequestService
                 'action_on' => Carbon::now(),
             ]);
         });
+
+        $letterRequest->refresh()->loadMissing('documentType');
+        $docName = $letterRequest->documentType?->document_name ?? $letterRequest->document_title ?? 'Letter Request';
+        app(NotificationService::class)->notifyEmployee(
+            employee: (int) $letterRequest->employee_id,
+            event: NotificationType::LetterApproved,
+            module: NotificationModule::Letter,
+            title: 'Letter Request Approved',
+            body: "Your {$docName} request has been approved and is ready to download.",
+            entityId: (int) $letterRequest->id,
+            route: "/letter-requests/{$letterRequest->id}",
+        );
     }
 
     public function reject(EmployeeDocument $letterRequest, string $remarks, int $actorId): void
@@ -248,6 +263,18 @@ class LetterRequestService
                 'action_on' => Carbon::now(),
             ]);
         });
+
+        $letterRequest->refresh()->loadMissing('documentType');
+        $docName = $letterRequest->documentType?->document_name ?? $letterRequest->document_title ?? 'Letter Request';
+        app(NotificationService::class)->notifyEmployee(
+            employee: (int) $letterRequest->employee_id,
+            event: NotificationType::LetterRejected,
+            module: NotificationModule::Letter,
+            title: 'Letter Request Rejected',
+            body: "Your {$docName} request was rejected. Reason: {$remarks}",
+            entityId: (int) $letterRequest->id,
+            route: "/letter-requests/{$letterRequest->id}",
+        );
     }
 
     public function renderDocumentHtml(

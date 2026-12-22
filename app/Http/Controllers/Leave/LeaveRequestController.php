@@ -8,6 +8,10 @@ use App\Models\LeaveBalance;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\SalesCrm\Employee;
+use App\Services\Notifications\NotificationService;
+use App\Services\WorkFromHomeService;
+use App\Support\NotificationModule;
+use App\Support\NotificationType;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -268,6 +272,47 @@ class LeaveRequestController extends Controller
                 $balance->balance = max(0, $balance->balance - $totalDays);
                 $balance->save();
             }
+        }
+
+        $notifications = app(NotificationService::class);
+        $isWfh = app(WorkFromHomeService::class)->isWorkFromHomeType($leaveType);
+        $module = $isWfh ? NotificationModule::Wfh : NotificationModule::Leave;
+        $startFormatted = Carbon::parse($validated['start_date'])->format('d M Y');
+        $endFormatted = Carbon::parse($validated['end_date'])->format('d M Y');
+        $isApproved = $validated['status'] === 'approved';
+        $event = match ([$isWfh, $isApproved]) {
+            [true, true] => NotificationType::WfhApprovedOnBehalf,
+            [true, false] => NotificationType::WfhSubmittedOnBehalf,
+            [false, true] => NotificationType::LeaveApprovedOnBehalf,
+            [false, false] => NotificationType::LeaveSubmittedOnBehalf,
+        };
+
+        $notifications->notifyEmployee(
+            employee: $employee,
+            event: $event,
+            module: $module,
+            title: $isApproved ? "{$leaveType->leave_name} Approved" : "{$leaveType->leave_name} Submitted",
+            body: $isApproved
+                ? "HR ({$hrName}) approved {$leaveType->leave_name} on your behalf ({$startFormatted} – {$endFormatted})."
+                : "HR ({$hrName}) submitted {$leaveType->leave_name} on your behalf ({$startFormatted} – {$endFormatted}).",
+            entityId: (int) $leaveRequest->id,
+            route: "/leave-requests/{$leaveRequest->id}",
+            actorName: $hrName,
+        );
+
+        if ($isApproved && ! empty($handoverPersonId)) {
+            $employee->loadMissing('user:id,name');
+            $employeeName = $employee->user?->name ?? 'a colleague';
+            $notifications->notifyEmployee(
+                employee: (int) $handoverPersonId,
+                event: NotificationType::LeaveHandoverAssigned,
+                module: NotificationModule::Leave,
+                title: 'Handover Cover Assigned',
+                body: "You are assigned as handover cover for {$employeeName} ({$startFormatted} – {$endFormatted}).",
+                entityId: (int) $leaveRequest->id,
+                route: "/leave-requests/{$leaveRequest->id}",
+                actorName: $employeeName,
+            );
         }
 
         return redirect()->route('leave-requests.index')
@@ -585,6 +630,15 @@ class LeaveRequestController extends Controller
                 ]);
             }
 
+            $this->notifyLeaveStatusChange(
+                $leave_request,
+                $oldState['status'],
+                $validated['status'],
+                $validated['remarks'] ?? null,
+                $request->user()?->id,
+                $handoverPersonId ? (int) $handoverPersonId : null,
+            );
+
             return redirect()->route('leave-requests.index')
                 ->with('success', 'Leave request updated successfully. Any affected leave balances were updated.');
         }
@@ -632,6 +686,14 @@ class LeaveRequestController extends Controller
                 'approved_date' => now(),
             ]);
         }
+
+        $this->notifyLeaveStatusChange(
+            $leave_request,
+            $oldState['status'],
+            $validated['status'],
+            $validated['remarks'] ?? null,
+            $request->user()?->id,
+        );
 
         return back()->with('success', 'Leave request status updated successfully.');
     }
@@ -681,7 +743,106 @@ class LeaveRequestController extends Controller
             'action_on' => now(),
         ]);
 
+        $this->notifyLeaveStatusChange(
+            $leave_request,
+            $oldState['status'],
+            'cancelled',
+            $validated['remarks'] ?? null,
+            $request->user()?->id,
+        );
+
         return back()->with('success', 'Leave request cancelled successfully. Any deducted balance has been refunded.');
+    }
+
+    private function notifyLeaveStatusChange(
+        LeaveRequest $leaveRequest,
+        string $oldStatus,
+        string $newStatus,
+        ?string $remarks,
+        ?int $actorUserId,
+        ?int $handoverPersonId = null,
+    ): void {
+        if ($oldStatus === $newStatus || ! in_array($newStatus, ['approved', 'rejected', 'cancelled'], true)) {
+            return;
+        }
+
+        $leaveRequest->loadMissing(['leaveType', 'employee.user:id,name']);
+        $notifications = app(NotificationService::class);
+        $isWfh = app(WorkFromHomeService::class)->isWorkFromHomeType($leaveRequest->leaveType);
+        $module = $isWfh ? NotificationModule::Wfh : NotificationModule::Leave;
+        $event = match ([$isWfh, $newStatus]) {
+            [true, 'approved'] => NotificationType::WfhApproved,
+            [true, 'rejected'] => NotificationType::WfhRejected,
+            [true, 'cancelled'] => NotificationType::WfhCancelled,
+            [false, 'approved'] => NotificationType::LeaveApproved,
+            [false, 'rejected'] => NotificationType::LeaveRejected,
+            default => NotificationType::LeaveCancelled,
+        };
+        $leaveName = $leaveRequest->leaveType?->leave_name ?? ($isWfh ? 'Work From Home' : 'Leave');
+        $start = $leaveRequest->start_date?->format('d M Y') ?? '';
+        $end = $leaveRequest->end_date?->format('d M Y') ?? '';
+        $employee = $leaveRequest->employee;
+        $employeeName = $employee?->user?->name ?? 'Employee';
+
+        if ($newStatus === 'cancelled' && $actorUserId !== null && $employee !== null && (int) $employee->user_id === $actorUserId) {
+            $notifications->notifyRoles(
+                roles: ['hr', 'admin'],
+                event: $event,
+                module: $module,
+                title: "{$leaveName} Cancelled",
+                body: "{$employeeName} cancelled their {$leaveName} request ({$start} – {$end}).",
+                entityId: (int) $leaveRequest->id,
+                route: "/leave-requests/{$leaveRequest->id}",
+                excludeUserId: $actorUserId,
+                actorName: $employeeName,
+                employeeId: (int) $leaveRequest->employee_id,
+            );
+        } else {
+            $body = "Your {$leaveName} request ({$start} – {$end}) was {$newStatus}.";
+            if ($remarks !== null && trim($remarks) !== '') {
+                $body .= ' Reason: '.trim($remarks);
+            }
+
+            $notifications->notifyEmployee(
+                employee: (int) $leaveRequest->employee_id,
+                event: $event,
+                module: $module,
+                title: "{$leaveName} ".ucfirst($newStatus),
+                body: $body,
+                entityId: (int) $leaveRequest->id,
+                route: "/leave-requests/{$leaveRequest->id}",
+            );
+        }
+
+        $handoverId = $handoverPersonId ?? (int) ($leaveRequest->details()
+            ->where('field_key', 'handover_person_id')
+            ->value('field_value') ?? 0);
+
+        if ($handoverId > 0) {
+            if ($newStatus === 'approved') {
+                $notifications->notifyEmployee(
+                    employee: $handoverId,
+                    event: NotificationType::LeaveHandoverAssigned,
+                    module: NotificationModule::Leave,
+                    title: 'Handover Cover Assigned',
+                    body: "You are assigned as handover cover for {$employeeName} ({$start} – {$end}).",
+                    entityId: (int) $leaveRequest->id,
+                    route: "/leave-requests/{$leaveRequest->id}",
+                    actorName: $employeeName,
+                );
+            } elseif ($newStatus === 'cancelled' && $oldStatus === 'approved') {
+                $notifications->notifyEmployee(
+                    employee: $handoverId,
+                    event: NotificationType::LeaveHandoverCancelled,
+                    module: NotificationModule::Leave,
+                    title: 'Handover Cover Cancelled',
+                    body: "{$employeeName}'s leave ({$start} – {$end}) was cancelled; handover cover is no longer required.",
+                    entityId: (int) $leaveRequest->id,
+                    route: "/leave-requests/{$leaveRequest->id}",
+                    actorName: $employeeName,
+                );
+            }
+        }
     }
 
     protected function adjustLeaveBalances(LeaveRequest $leaveRequest, array $oldState, array $newState): void

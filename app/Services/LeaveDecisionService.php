@@ -4,6 +4,9 @@ namespace App\Services;
 
 use App\Models\LeaveRequest;
 use App\Models\SalesCrm\Employee;
+use App\Services\Notifications\NotificationService;
+use App\Support\NotificationModule;
+use App\Support\NotificationType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -101,6 +104,66 @@ class LeaveDecisionService
             $this->pdfService->generateIfAvailable($leave, $actorId);
         }
 
+        if ($leave !== null) {
+            $this->dispatchDecisionNotifications($leave, $status, $remarks);
+        }
+
         return $leave;
+    }
+
+    /**
+     * @param  'approved'|'rejected'  $status
+     */
+    private function dispatchDecisionNotifications(LeaveRequest $leave, string $status, ?string $remarks): void
+    {
+        $leave->loadMissing(['leaveType', 'employee.user:id,name']);
+        $notifications = app(NotificationService::class);
+        $isWfh = $this->workFromHomeService->isWorkFromHomeType($leave->leaveType);
+        $module = $isWfh ? NotificationModule::Wfh : NotificationModule::Leave;
+        $event = match ([$isWfh, $status]) {
+            [true, 'approved'] => NotificationType::WfhApproved,
+            [true, 'rejected'] => NotificationType::WfhRejected,
+            [false, 'approved'] => NotificationType::LeaveApproved,
+            default => NotificationType::LeaveRejected,
+        };
+        $leaveName = $leave->leaveType?->leave_name ?? ($isWfh ? 'Work From Home' : 'Leave');
+        $start = $leave->start_date?->format('d M Y') ?? '';
+        $end = $leave->end_date?->format('d M Y') ?? '';
+        $statusLabel = ucfirst($status);
+
+        $body = "Your {$leaveName} request ({$start} – {$end}) was {$status}.";
+        if ($status === 'rejected' && $remarks !== null && trim($remarks) !== '') {
+            $body .= ' Reason: '.trim($remarks);
+        }
+
+        $notifications->notifyEmployee(
+            employee: (int) $leave->employee_id,
+            event: $event,
+            module: $module,
+            title: "{$leaveName} {$statusLabel}",
+            body: $body,
+            entityId: (int) $leave->id,
+            route: "/leave-requests/{$leave->id}",
+        );
+
+        if ($status === 'approved') {
+            $handoverId = $leave->details()
+                ->where('field_key', 'handover_person_id')
+                ->value('field_value');
+
+            if (is_numeric($handoverId) && (int) $handoverId > 0) {
+                $employeeName = $leave->employee?->user?->name ?? 'a colleague';
+                $notifications->notifyEmployee(
+                    employee: (int) $handoverId,
+                    event: NotificationType::LeaveHandoverAssigned,
+                    module: NotificationModule::Leave,
+                    title: 'Handover Cover Assigned',
+                    body: "You are assigned as handover cover for {$employeeName} ({$start} – {$end}).",
+                    entityId: (int) $leave->id,
+                    route: "/leave-requests/{$leave->id}",
+                    actorName: $employeeName,
+                );
+            }
+        }
     }
 }

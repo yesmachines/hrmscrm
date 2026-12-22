@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\SalesCrm\User;
+use App\Services\Notifications\NotificationService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -36,6 +38,8 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user();
+        $notificationService = app(NotificationService::class);
+        $canViewAdminNotifications = $user instanceof User && $user->canAccessHrms();
 
         return [
             ...parent::share($request),
@@ -44,6 +48,15 @@ class HandleInertiaRequests extends Middleware
                 'user' => $user,
                 'roles' => ($user && method_exists($user, 'roleNames')) ? $user->roleNames() : [],
             ],
+            'notifications' => $canViewAdminNotifications
+                ? fn (): array => [
+                    'unread_count' => $notificationService->unreadCountForUser($user, NotificationService::RECIPIENT_HR),
+                    'recent' => $notificationService->recentForAdminHeader($user, 8),
+                ]
+                : [
+                    'unread_count' => 0,
+                    'recent' => [],
+                ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }

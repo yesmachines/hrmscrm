@@ -5,7 +5,10 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\SalesCrm\Employee;
 use App\Models\Visit;
+use App\Services\Notifications\NotificationService;
 use App\Services\VisitService;
+use App\Support\NotificationModule;
+use App\Support\NotificationType;
 use App\Support\SalesCrmRoles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -170,6 +173,20 @@ class VisitController extends Controller
             'required_approvals' => $validated['required_approvals'] ?? null,
             'status' => 'pending',
         ]);
+
+        $creatorName = $user->name ?? $employee?->emp_num ?? 'An employee';
+        app(NotificationService::class)->notifyRoles(
+            roles: ['hr', 'admin'],
+            event: NotificationType::VisitSubmitted,
+            module: NotificationModule::Visit,
+            title: 'New Visit Request',
+            body: "{$creatorName} requested a visit for {$visit->company}.",
+            entityId: (int) $visit->id,
+            route: "/visits/{$visit->id}",
+            excludeUserId: (int) $user->id,
+            actorName: $creatorName,
+            employeeId: $employee?->id ? (int) $employee->id : null,
+        );
 
         return $this->successResponse([
             'visit' => $visit->load([

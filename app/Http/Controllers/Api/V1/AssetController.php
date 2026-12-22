@@ -9,6 +9,9 @@ use App\Models\AssetCategory;
 use App\Models\AssetRequest;
 use App\Models\SalesCrm\Employee;
 use App\Services\AssetService;
+use App\Services\Notifications\NotificationService;
+use App\Support\NotificationModule;
+use App\Support\NotificationType;
 use App\Support\SalesCrmRoles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -377,6 +380,20 @@ class AssetController extends Controller
             'status' => 'Pending',
         ]);
 
+        $requesterName = $user->name ?? $employee->emp_num ?? 'An employee';
+        app(NotificationService::class)->notifyRoles(
+            roles: ['hr', 'admin'],
+            event: NotificationType::AssetRequestSubmitted,
+            module: NotificationModule::Asset,
+            title: 'New Asset Request',
+            body: "{$requesterName} submitted a {$assetRequest->priority} {$requestType} asset request ({$requestNo}).",
+            entityId: (int) $assetRequest->id,
+            route: "/asset-requests/{$assetRequest->id}",
+            excludeUserId: (int) $user->id,
+            actorName: $requesterName,
+            employeeId: (int) $employee->id,
+        );
+
         return $this->successResponse([
             'request' => $assetRequest->load([
                 'asset:id,asset_name,referenceno',
@@ -507,6 +524,16 @@ class AssetController extends Controller
             'admin_notes' => $validated['admin_notes'] ?? null,
         ]);
 
+        app(NotificationService::class)->notifyEmployee(
+            employee: (int) $asset_request->requested_by,
+            event: NotificationType::AssetRequestUpdated,
+            module: NotificationModule::Asset,
+            title: 'Asset Request Approved',
+            body: "Your asset request {$asset_request->request_no} was approved.",
+            entityId: (int) $asset_request->id,
+            route: "/asset-requests/{$asset_request->id}",
+        );
+
         return $this->successResponse([
             'request' => $asset_request->fresh(['approver:id,name', 'requester.user', 'asset', 'category']),
         ], 'Asset request approved successfully.');
@@ -536,6 +563,16 @@ class AssetController extends Controller
             'approved_at' => now(),
             'rejection_reason' => $validated['rejection_reason'],
         ]);
+
+        app(NotificationService::class)->notifyEmployee(
+            employee: (int) $asset_request->requested_by,
+            event: NotificationType::AssetRequestUpdated,
+            module: NotificationModule::Asset,
+            title: 'Asset Request Rejected',
+            body: "Your asset request {$asset_request->request_no} was rejected. Reason: {$validated['rejection_reason']}",
+            entityId: (int) $asset_request->id,
+            route: "/asset-requests/{$asset_request->id}",
+        );
 
         return $this->successResponse([
             'request' => $asset_request->fresh(['approver:id,name', 'requester.user', 'asset', 'category']),
@@ -567,6 +604,16 @@ class AssetController extends Controller
         }
 
         $asset_request->update($data);
+
+        app(NotificationService::class)->notifyEmployee(
+            employee: (int) $asset_request->requested_by,
+            event: NotificationType::AssetRequestUpdated,
+            module: NotificationModule::Asset,
+            title: 'Asset Request Updated',
+            body: "Your asset request {$asset_request->request_no} status changed to {$validated['status']}.",
+            entityId: (int) $asset_request->id,
+            route: "/asset-requests/{$asset_request->id}",
+        );
 
         return $this->successResponse([
             'request' => $asset_request->fresh(['approver:id,name', 'requester.user', 'asset', 'category']),

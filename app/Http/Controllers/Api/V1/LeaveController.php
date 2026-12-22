@@ -17,7 +17,10 @@ use App\Services\LeaveRequestBalanceService;
 use App\Services\LeaveTypeEligibilityService;
 use App\Services\LeaveTypeRules;
 use App\Services\LeaveValidationService;
+use App\Services\Notifications\NotificationService;
 use App\Services\WorkFromHomeService;
+use App\Support\NotificationModule;
+use App\Support\NotificationType;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -414,11 +417,24 @@ class LeaveController extends Controller
     )]
     public function store(LeaveApplicationRequest $request, LeaveValidationService $validationService): JsonResponse
     {
-        return DB::transaction(fn (): JsonResponse => $this->storeApplication($request, $validationService));
+        $afterTransaction = null;
+        $response = DB::transaction(fn (): JsonResponse => $this->storeApplication($request, $validationService, $afterTransaction));
+
+        if ($afterTransaction !== null) {
+            $afterTransaction();
+        }
+
+        return $response;
     }
 
-    private function storeApplication(LeaveApplicationRequest $request, LeaveValidationService $validationService): JsonResponse
-    {
+    /**
+     * @param  (callable(): void)|null  $afterTransaction
+     */
+    private function storeApplication(
+        LeaveApplicationRequest $request,
+        LeaveValidationService $validationService,
+        ?callable &$afterTransaction = null,
+    ): JsonResponse {
         $user = $request->user();
         if (! $user) {
             return $this->errorResponse('Unauthenticated.', 401);
@@ -573,6 +589,65 @@ class LeaveController extends Controller
 
         if ($initialStatus === 'approved') {
             $this->leavePdfGenerationService->generateIfAvailable($leaveRequest, (int) $user->id);
+        }
+
+        $isWfh = $workFromHomeSchedule !== null || $this->workFromHomeService->isWorkFromHomeType($leaveType);
+        $module = $isWfh ? NotificationModule::Wfh : NotificationModule::Leave;
+        $employeeName = $user->name ?? $employee->emp_num ?? 'An employee';
+        $startFormatted = $startDate->format('d M Y');
+        $endFormatted = $endDate->format('d M Y');
+        $handoverPersonId = $request->filled('handover_person_id')
+            ? (int) $request->input('handover_person_id')
+            : null;
+        $leaveTypeName = $leaveType->leave_name;
+        $userId = (int) $user->id;
+        $employeeId = (int) $employee->id;
+        $leaveId = (int) $leaveRequest->id;
+
+        if ($initialStatus === 'applied') {
+            $afterTransaction = static function () use (
+                $isWfh,
+                $module,
+                $employeeName,
+                $leaveTypeName,
+                $startFormatted,
+                $endFormatted,
+                $leaveId,
+                $userId,
+                $employeeId,
+            ): void {
+                app(NotificationService::class)->notifyRoles(
+                    roles: ['hr', 'admin'],
+                    event: $isWfh ? NotificationType::WfhSubmitted : NotificationType::LeaveSubmitted,
+                    module: $module,
+                    title: $isWfh ? 'New WFH Request' : 'New Leave Request',
+                    body: "{$employeeName} submitted a {$leaveTypeName} request ({$startFormatted} – {$endFormatted}).",
+                    entityId: $leaveId,
+                    route: "/leave-requests/{$leaveId}",
+                    excludeUserId: $userId,
+                    actorName: $employeeName,
+                    employeeId: $employeeId,
+                );
+            };
+        } elseif ($handoverPersonId !== null) {
+            $afterTransaction = static function () use (
+                $handoverPersonId,
+                $employeeName,
+                $startFormatted,
+                $endFormatted,
+                $leaveId,
+            ): void {
+                app(NotificationService::class)->notifyEmployee(
+                    employee: $handoverPersonId,
+                    event: NotificationType::LeaveHandoverAssigned,
+                    module: NotificationModule::Leave,
+                    title: 'Handover Cover Assigned',
+                    body: "You are assigned as handover cover for {$employeeName} ({$startFormatted} – {$endFormatted}).",
+                    entityId: $leaveId,
+                    route: "/leave-requests/{$leaveId}",
+                    actorName: $employeeName,
+                );
+            };
         }
 
         return $this->successResponse(

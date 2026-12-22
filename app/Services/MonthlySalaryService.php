@@ -5,6 +5,9 @@ namespace App\Services;
 use App\Models\MonthlySalary;
 use App\Models\MonthlySalaryHistory;
 use App\Models\SalesCrm\Employee;
+use App\Services\Notifications\NotificationService;
+use App\Support\NotificationModule;
+use App\Support\NotificationType;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -23,7 +26,8 @@ class MonthlySalaryService
         ?int $status = null,
         ?string $importBatchId = null,
     ): MonthlySalary {
-        return DB::transaction(function () use ($values, $actorId, $actorName, $action, $updateExisting, $status, $importBatchId): MonthlySalary {
+        $employee = null;
+        $salary = DB::transaction(function () use ($values, $actorId, $actorName, $action, $updateExisting, $status, $importBatchId, &$employee): MonthlySalary {
             $matches = Employee::query()->where('emp_num', $values['employee_id'])->limit(2)->get();
             if ($matches->count() > 1) {
                 throw ValidationException::withMessages([
@@ -139,6 +143,22 @@ class MonthlySalaryService
 
             return $salary;
         });
+
+        if (! $updateExisting && $salary->status === MonthlySalary::STATUS_ACTIVE && $employee !== null) {
+            $monthLabel = Carbon::parse($values['salary_month'])->format('F Y');
+            app(NotificationService::class)->notifyEmployee(
+                employee: $employee,
+                event: NotificationType::SalaryPublished,
+                module: NotificationModule::Salary,
+                title: 'Salary Statement Available',
+                body: "Your salary statement for {$monthLabel} is now available.",
+                entityId: (int) $salary->id,
+                route: '/salaries',
+                actorName: $actorName,
+            );
+        }
+
+        return $salary;
     }
 
     /**
@@ -213,7 +233,7 @@ class MonthlySalaryService
             ]);
         }
 
-        return DB::transaction(function () use ($salaryIds, $actorId, $actorName): int {
+        $salaries = DB::transaction(function () use ($salaryIds, $actorId, $actorName) {
             $salaries = MonthlySalary::query()
                 ->whereIn('id', $salaryIds)
                 ->lockForUpdate()
@@ -267,8 +287,35 @@ class MonthlySalaryService
                 ]);
             }
 
-            return $salaries->count();
+            return $salaries;
         });
+
+        $employeesByEmpNum = Employee::query()
+            ->whereIn('emp_num', $salaries->pluck('employee_id')->unique()->values()->all())
+            ->get(['id', 'user_id', 'emp_num'])
+            ->keyBy('emp_num');
+
+        $notifications = app(NotificationService::class);
+        foreach ($salaries as $salary) {
+            $employee = $employeesByEmpNum->get($salary->employee_id);
+            if ($employee === null) {
+                continue;
+            }
+
+            $monthLabel = Carbon::parse($salary->salary_month)->format('F Y');
+            $notifications->notifyEmployee(
+                employee: $employee,
+                event: NotificationType::SalaryPublished,
+                module: NotificationModule::Salary,
+                title: 'Salary Statement Available',
+                body: "Your salary statement for {$monthLabel} is now available.",
+                entityId: (int) $salary->id,
+                route: '/salaries',
+                actorName: $actorName,
+            );
+        }
+
+        return $salaries->count();
     }
 
     public function recordDeletion(MonthlySalary $salary, int $actorId, ?string $actorName): void

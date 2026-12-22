@@ -28,6 +28,7 @@ use App\Http\Controllers\Leave\LeaveRequestController;
 use App\Http\Controllers\Leave\LeaveTemplateController;
 use App\Http\Controllers\Leave\LeaveTypeController;
 use App\Http\Controllers\Leave\WorkFromHomeController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\Organisation\DepartmentController;
 use App\Http\Controllers\Organisation\OfficeLocationController;
 use App\Http\Controllers\Organisation\OrganisationController;
@@ -49,6 +50,9 @@ Route::get('/', function () {
 
 Route::middleware(['auth', EnsureHrmsLoginRole::class])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
+    Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::post('notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
+    Route::post('notifications/{id}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
     Route::middleware('role:hr,admin')->prefix('employees/import')->name('employees.import.')->group(function () {
         Route::get('/', [EmployeeProfileImportController::class, 'create'])->name('create');
         Route::get('template', [EmployeeProfileImportController::class, 'template'])->name('template');

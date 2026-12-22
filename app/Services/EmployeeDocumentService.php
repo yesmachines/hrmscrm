@@ -7,6 +7,10 @@ use App\Models\EmployeeDocument;
 use App\Models\EmployeeDocumentFile;
 use App\Models\EmployeeDocumentHistory;
 use App\Models\EmployeeProfile;
+use App\Models\SalesCrm\Employee;
+use App\Services\Notifications\NotificationService;
+use App\Support\NotificationModule;
+use App\Support\NotificationType;
 use App\Support\SalesCrmRoles;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -128,7 +132,7 @@ class EmployeeDocumentService
         array $requestDetails = [],
         ?string $uploaderRole = null,
     ): EmployeeDocument {
-        return DB::transaction(function () use ($documentType, $attributes, $file, $uploadedBy, $uploadedByHr, $requestDetails, $uploaderRole) {
+        $document = DB::transaction(function () use ($documentType, $attributes, $file, $uploadedBy, $uploadedByHr, $requestDetails, $uploaderRole) {
             $document = EmployeeDocument::query()->create($attributes);
             $status = $document->status;
 
@@ -188,6 +192,25 @@ class EmployeeDocumentService
 
             return $document;
         });
+
+        if ($document->status === 'submitted' && (int) $document->employee_id > 0) {
+            $employee = Employee::query()->with('user:id,name')->find($document->employee_id);
+            $employeeName = $employee?->user?->name ?? $employee?->emp_num ?? 'An employee';
+            app(NotificationService::class)->notifyRoles(
+                roles: ['hr', 'admin'],
+                event: NotificationType::DocumentSubmitted,
+                module: NotificationModule::Document,
+                title: 'Document Pending Approval',
+                body: "{$employeeName} uploaded {$documentType->document_name} for HR review.",
+                entityId: (int) $document->id,
+                route: "/employee-documents/{$document->id}",
+                excludeUserId: $uploadedBy,
+                actorName: $employeeName,
+                employeeId: (int) $document->employee_id,
+            );
+        }
+
+        return $document;
     }
 
     public function updateStatus(EmployeeDocument $document, string $status, string $remarks, ?int $doneBy): void
@@ -210,6 +233,25 @@ class EmployeeDocumentService
                 $this->syncWithProfile($document);
             }
         });
+
+        if (in_array($status, ['approved', 'rejected'], true) && (int) $document->employee_id > 0) {
+            $document->loadMissing('documentType');
+            $docName = $document->document_title ?: ($document->documentType?->document_name ?? 'Document');
+            $body = "Your document \"{$docName}\" was {$status}.";
+            if ($status === 'rejected' && trim($remarks) !== '') {
+                $body .= ' Reason: '.trim($remarks);
+            }
+
+            app(NotificationService::class)->notifyEmployee(
+                employee: (int) $document->employee_id,
+                event: $status === 'approved' ? NotificationType::DocumentApproved : NotificationType::DocumentRejected,
+                module: NotificationModule::Document,
+                title: 'Document '.ucfirst($status),
+                body: $body,
+                entityId: (int) $document->id,
+                route: "/employee-documents/{$document->id}",
+            );
+        }
     }
 
     public function canEdit(EmployeeDocument $document, int $userId, ?int $employeeId = null): bool

@@ -2,12 +2,16 @@
 
 namespace App\Models\SalesCrm;
 
+use App\Models\DeviceToken;
+use App\Models\HrmsNotification;
 use App\Support\SalesCrmRoles;
 use Database\Factories\SalesCrmUserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -55,6 +59,22 @@ class User extends Authenticatable
     public function employee(): HasOne
     {
         return $this->hasOne(Employee::class, 'user_id');
+    }
+
+    /**
+     * @return MorphMany<HrmsNotification, $this>
+     */
+    public function notifications(): MorphMany
+    {
+        return $this->morphMany(HrmsNotification::class, 'notifiable')->latest();
+    }
+
+    /**
+     * @return HasMany<DeviceToken, $this>
+     */
+    public function deviceTokens(): HasMany
+    {
+        return $this->hasMany(DeviceToken::class, 'user_id');
     }
 
     public function canAccessHrms(): bool

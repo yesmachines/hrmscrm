@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Idea;
+use App\Services\Notifications\NotificationService;
+use App\Support\NotificationModule;
+use App\Support\NotificationType;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -77,6 +80,18 @@ class IdeaController extends Controller
             'done_by' => $request->user()?->id,
             'action_on' => now(),
         ]);
+
+        if ($validated['status'] !== 'submitted') {
+            app(NotificationService::class)->notifyEmployee(
+                employee: (int) $idea->employee_id,
+                event: NotificationType::IdeaStatusUpdated,
+                module: NotificationModule::Idea,
+                title: 'Idea '.ucfirst($validated['status']),
+                body: "Your idea \"{$idea->title}\" was {$validated['status']}.",
+                entityId: (int) $idea->id,
+                route: "/ideas/{$idea->id}",
+            );
+        }
 
         return back()->with('success', 'Idea status updated successfully.');
     }

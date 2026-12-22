@@ -3,7 +3,10 @@
 namespace App\Services;
 
 use App\Models\BenefitRequest;
+use App\Services\Notifications\NotificationService;
 use App\Support\BenefitRequestStatus;
+use App\Support\NotificationModule;
+use App\Support\NotificationType;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -92,6 +95,19 @@ class BenefitApprovalService
         ) {
             Log::warning('Failed to remove the original benefit claim PDF after approval.');
         }
+
+        $benefitRequest->refresh()->loadMissing('benefitType');
+        $typeName = $benefitRequest->benefitType?->name ?? 'Benefit';
+        $upperCurrency = strtoupper($currency);
+        app(NotificationService::class)->notifyEmployee(
+            employee: (int) $benefitRequest->employee_id,
+            event: NotificationType::BenefitApproved,
+            module: NotificationModule::Benefit,
+            title: 'Benefit Claim Approved',
+            body: "Your {$typeName} claim ({$benefitRequest->request_no}) was approved for {$upperCurrency} {$amount}.",
+            entityId: (int) $benefitRequest->id,
+            route: "/benefit-requests/{$benefitRequest->id}",
+        );
     }
 
     public function reject(BenefitRequest $benefitRequest, int $userId, string $comments): void
@@ -110,6 +126,18 @@ class BenefitApprovalService
                 'status' => 'rejected',
             ]);
         });
+
+        $benefitRequest->refresh()->loadMissing('benefitType');
+        $typeName = $benefitRequest->benefitType?->name ?? 'Benefit';
+        app(NotificationService::class)->notifyEmployee(
+            employee: (int) $benefitRequest->employee_id,
+            event: NotificationType::BenefitRejected,
+            module: NotificationModule::Benefit,
+            title: 'Benefit Claim Rejected',
+            body: "Your {$typeName} claim ({$benefitRequest->request_no}) was rejected. Reason: {$comments}",
+            entityId: (int) $benefitRequest->id,
+            route: "/benefit-requests/{$benefitRequest->id}",
+        );
     }
 
     public function complete(BenefitRequest $benefitRequest, int $userId): void
@@ -134,6 +162,18 @@ class BenefitApprovalService
                 'status' => BenefitRequestStatus::Paid->value,
             ]);
         });
+
+        $benefitRequest->refresh()->loadMissing('benefitType');
+        $typeName = $benefitRequest->benefitType?->name ?? 'Benefit';
+        app(NotificationService::class)->notifyEmployee(
+            employee: (int) $benefitRequest->employee_id,
+            event: NotificationType::BenefitPaid,
+            module: NotificationModule::Benefit,
+            title: 'Benefit Claim Paid',
+            body: "Your {$typeName} claim ({$benefitRequest->request_no}) has been marked as Paid.",
+            entityId: (int) $benefitRequest->id,
+            route: "/benefit-requests/{$benefitRequest->id}",
+        );
     }
 
     private function assertSubmitted(BenefitRequest $benefitRequest): void

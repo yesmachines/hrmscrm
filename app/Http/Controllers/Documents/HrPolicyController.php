@@ -6,6 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\DocumentType;
 use App\Models\EmployeeDocument;
 use App\Models\EmployeeDocumentFile;
+use App\Services\Notifications\NotificationService;
+use App\Support\NotificationModule;
+use App\Support\NotificationType;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -79,7 +82,7 @@ class HrPolicyController extends Controller
             'file' => 'required|file|mimes:pdf|max:10240',
         ]);
 
-        DB::transaction(function () use ($request) {
+        $document = DB::transaction(function () use ($request): EmployeeDocument {
             $docType = DocumentType::query()->findOrFail($request->input('document_type_id'));
 
             $document = EmployeeDocument::query()->create([
@@ -101,7 +104,20 @@ class HrPolicyController extends Controller
                 'uploaded_date' => Carbon::now(),
                 'change_notes' => $request->input('remarks', 'Initial version release'),
             ]);
+
+            return $document;
         });
+
+        app(NotificationService::class)->notifyActiveEmployees(
+            event: NotificationType::DocumentPolicyPublished,
+            module: NotificationModule::Document,
+            title: 'New HR Policy Published',
+            body: "New policy available: {$document->document_title} (v{$document->current_version}).",
+            entityId: (int) $document->id,
+            route: '/hr-policies',
+            excludeUserId: $request->user()?->id,
+            actorName: $request->user()?->name,
+        );
 
         return back()->with('toast', ['type' => 'success', 'message' => 'Policy document uploaded successfully.']);
     }

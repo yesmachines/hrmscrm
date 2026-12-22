@@ -9,6 +9,7 @@ use App\Models\Idea;
 use App\Models\LeaveBalance;
 use App\Models\SalesCrm\Employee;
 use App\Models\Visit;
+use App\Services\Notifications\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use OpenApi\Attributes as OA;
@@ -143,6 +144,8 @@ class HomeController extends Controller
                     ->where('status', 1)
                     ->count(),
             ],
+            'unread_notifications_count' => app(NotificationService::class)
+                ->unreadCountForUser($user, NotificationService::RECIPIENT_EMPLOYEE),
         ], 'Employee home dashboard fetched successfully.');
     }
 }

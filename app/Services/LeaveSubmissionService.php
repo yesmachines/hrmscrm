@@ -4,6 +4,9 @@ namespace App\Services;
 
 use App\Models\LeaveRequest;
 use App\Models\SalesCrm\Employee;
+use App\Services\Notifications\NotificationService;
+use App\Support\NotificationModule;
+use App\Support\NotificationType;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
@@ -87,7 +90,59 @@ class LeaveSubmissionService
             $this->pdfService->generateIfAvailable($leave, $actorId);
         }
 
+        $this->dispatchNotifications($leave, $employee, $data, $actorName);
+
         return $leave;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function dispatchNotifications(LeaveRequest $leave, Employee $employee, array $data, string $actorName): void
+    {
+        $leave->loadMissing('leaveType');
+        $employee->loadMissing('user:id,name');
+        $notifications = app(NotificationService::class);
+        $isWfh = $this->workFromHomeService->isWorkFromHomeType($leave->leaveType);
+        $module = $isWfh ? NotificationModule::Wfh : NotificationModule::Leave;
+        $leaveName = $leave->leaveType?->leave_name ?? ($isWfh ? 'Work From Home' : 'Leave');
+        $start = $leave->start_date?->format('d M Y') ?? '';
+        $end = $leave->end_date?->format('d M Y') ?? '';
+        $isApproved = $leave->status === 'approved';
+        $event = match ([$isWfh, $isApproved]) {
+            [true, true] => NotificationType::WfhApprovedOnBehalf,
+            [true, false] => NotificationType::WfhSubmittedOnBehalf,
+            [false, true] => NotificationType::LeaveApprovedOnBehalf,
+            [false, false] => NotificationType::LeaveSubmittedOnBehalf,
+        };
+
+        $notifications->notifyEmployee(
+            employee: $employee,
+            event: $event,
+            module: $module,
+            title: $isApproved ? "{$leaveName} Approved" : "{$leaveName} Submitted",
+            body: $isApproved
+                ? "HR ({$actorName}) approved {$leaveName} on your behalf ({$start} – {$end})."
+                : "HR ({$actorName}) submitted {$leaveName} on your behalf ({$start} – {$end}).",
+            entityId: (int) $leave->id,
+            route: "/leave-requests/{$leave->id}",
+            actorName: $actorName,
+        );
+
+        $handoverPersonId = $data['handover_person_id'] ?? null;
+        if ($isApproved && ! empty($handoverPersonId)) {
+            $employeeName = $employee->user?->name ?? 'a colleague';
+            $notifications->notifyEmployee(
+                employee: (int) $handoverPersonId,
+                event: NotificationType::LeaveHandoverAssigned,
+                module: NotificationModule::Leave,
+                title: 'Handover Cover Assigned',
+                body: "You are assigned as handover cover for {$employeeName} ({$start} – {$end}).",
+                entityId: (int) $leave->id,
+                route: "/leave-requests/{$leave->id}",
+                actorName: $employeeName,
+            );
+        }
     }
 
     /** @param array<string, mixed> $values */

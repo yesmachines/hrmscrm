@@ -3,6 +3,9 @@
 namespace App\Services;
 
 use App\Models\Event;
+use App\Services\Notifications\NotificationService;
+use App\Support\NotificationModule;
+use App\Support\NotificationType;
 use App\Traits\FiltersEventsByDate;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -79,7 +82,13 @@ class EventService
             $attributes['file_path'] = $file->store('events', 'public');
         }
 
-        return Event::query()->create($attributes);
+        $event = Event::query()->create($attributes);
+
+        if ($event->status === 'published') {
+            $this->notifyPublished($event);
+        }
+
+        return $event;
     }
 
     /**
@@ -87,6 +96,8 @@ class EventService
      */
     public function update(Event $event, array $attributes, ?UploadedFile $file): Event
     {
+        $previousStatus = $event->status;
+
         if ($file !== null) {
             if ($event->file_path && Storage::disk('public')->exists($event->file_path)) {
                 Storage::disk('public')->delete($event->file_path);
@@ -97,11 +108,54 @@ class EventService
 
         $event->update($attributes);
 
+        if ($previousStatus !== 'published' && $event->status === 'published') {
+            $this->notifyPublished($event);
+        }
+
         return $event;
     }
 
     public function delete(Event $event): void
     {
         $event->delete();
+    }
+
+    private function notifyPublished(Event $event): void
+    {
+        $event->loadMissing('eventType');
+        if ($event->eventType?->event_source === 'system') {
+            return;
+        }
+
+        $notifications = app(NotificationService::class);
+        $dateLabel = $event->start_datetime?->format('d M Y') ?? '';
+        $body = $dateLabel !== ''
+            ? "{$event->title} on {$dateLabel}."
+            : $event->title;
+
+        if ($event->employee_id !== null) {
+            $notifications->notifyEmployee(
+                employee: (int) $event->employee_id,
+                event: NotificationType::EventPublished,
+                module: NotificationModule::Event,
+                title: 'Upcoming Event',
+                body: $body,
+                entityId: (int) $event->id,
+                route: "/events/{$event->id}",
+            );
+
+            return;
+        }
+
+        $notifications->notifyActiveEmployees(
+            event: NotificationType::EventPublished,
+            module: NotificationModule::Event,
+            title: 'Upcoming Event',
+            body: $body,
+            organisationId: $event->organisation_id !== null ? (int) $event->organisation_id : null,
+            entityId: (int) $event->id,
+            route: "/events/{$event->id}",
+            excludeUserId: $event->created_by !== null ? (int) $event->created_by : null,
+        );
     }
 }

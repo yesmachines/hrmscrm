@@ -15,7 +15,10 @@ use App\Models\EmployeeRequestDetail;
 use App\Models\SalesCrm\Employee;
 use App\Services\EmployeeDocumentReminderService;
 use App\Services\EmployeeDocumentService;
+use App\Services\Notifications\NotificationService;
 use App\Support\GeneratedDocumentExpiry;
+use App\Support\NotificationModule;
+use App\Support\NotificationType;
 use App\Support\SalesCrmRoles;
 use App\Traits\ApiResponse;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -1133,7 +1136,7 @@ class DocumentController extends Controller
 
         $validated = array_merge($baseValidator->validated(), $validator->validated());
 
-        return DB::transaction(function () use ($request, $employee, $docType, $validated, $fieldRules) {
+        $document = DB::transaction(function () use ($request, $employee, $docType, $validated, $fieldRules): EmployeeDocument {
             $organisationId = $validated['organisation_id'] ?? $employee->organisation_id;
             $templateId = $validated['document_template_id']
                 ?? $docType->resolveTemplate($organisationId)?->id;
@@ -1171,12 +1174,29 @@ class DocumentController extends Controller
                 'action_on' => Carbon::now(),
             ]);
 
-            return $this->successResponse([
-                'id' => $document->id,
-                'status' => $document->status,
-                'message' => 'Letter request submitted successfully.',
-            ], 'Letter request submitted successfully.', 201);
+            return $document;
         });
+
+        $employee->loadMissing('user:id,name');
+        $employeeName = $employee->user?->name ?? $employee->emp_num ?? 'An employee';
+        app(NotificationService::class)->notifyRoles(
+            roles: ['hr', 'admin'],
+            event: NotificationType::LetterSubmitted,
+            module: NotificationModule::Letter,
+            title: 'New Letter Request',
+            body: "{$employeeName} requested {$docType->document_name}.",
+            entityId: (int) $document->id,
+            route: "/letter-requests/{$document->id}",
+            excludeUserId: $request->user()?->id,
+            actorName: $employeeName,
+            employeeId: (int) $employee->id,
+        );
+
+        return $this->successResponse([
+            'id' => $document->id,
+            'status' => $document->status,
+            'message' => 'Letter request submitted successfully.',
+        ], 'Letter request submitted successfully.', 201);
     }
 
     /**

@@ -4,6 +4,9 @@ namespace App\Services;
 
 use App\Models\Visit;
 use App\Models\VisitApproval;
+use App\Services\Notifications\NotificationService;
+use App\Support\NotificationModule;
+use App\Support\NotificationType;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\Request;
@@ -154,25 +157,66 @@ class VisitService
     {
         $visit->update(['status' => 'approved']);
 
-        return $visit->approvals()->create([
+        $approval = $visit->approvals()->create([
             'approver_id' => $approverId,
             'instructions' => $instructions,
         ]);
+
+        $body = "Your visit request for {$visit->company} was approved.";
+        if ($instructions !== null && trim($instructions) !== '') {
+            $body .= ' Instructions: '.trim($instructions);
+        }
+
+        app(NotificationService::class)->notifyEmployee(
+            employee: (int) $visit->created_by,
+            event: NotificationType::VisitApproved,
+            module: NotificationModule::Visit,
+            title: 'Visit Request Approved',
+            body: $body,
+            entityId: (int) $visit->id,
+            route: "/visits/{$visit->id}",
+        );
+
+        return $approval;
     }
 
     public function reject(Visit $visit, int $approverId, string $reason): VisitApproval
     {
         $visit->update(['status' => 'rejected']);
 
-        return $visit->approvals()->create([
+        $approval = $visit->approvals()->create([
             'approver_id' => $approverId,
             'rejected_reason' => $reason,
         ]);
+
+        app(NotificationService::class)->notifyEmployee(
+            employee: (int) $visit->created_by,
+            event: NotificationType::VisitRejected,
+            module: NotificationModule::Visit,
+            title: 'Visit Request Rejected',
+            body: "Your visit request for {$visit->company} was rejected. Reason: {$reason}",
+            entityId: (int) $visit->id,
+            route: "/visits/{$visit->id}",
+        );
+
+        return $approval;
     }
 
     public function updateStatus(Visit $visit, string $status): Visit
     {
         $visit->update(['status' => $status]);
+
+        if (in_array($status, ['approved', 'rejected'], true)) {
+            app(NotificationService::class)->notifyEmployee(
+                employee: (int) $visit->created_by,
+                event: $status === 'approved' ? NotificationType::VisitApproved : NotificationType::VisitRejected,
+                module: NotificationModule::Visit,
+                title: 'Visit Request '.ucfirst($status),
+                body: "Your visit request for {$visit->company} was {$status}.",
+                entityId: (int) $visit->id,
+                route: "/visits/{$visit->id}",
+            );
+        }
 
         return $visit;
     }

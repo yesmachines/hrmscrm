@@ -7,7 +7,10 @@ use App\Models\Reward;
 use App\Models\RewardApprovalStatus;
 use App\Models\RewardCategory;
 use App\Models\SalesCrm\Employee;
+use App\Services\Notifications\NotificationService;
 use App\Services\RewardBulkImportService;
+use App\Support\NotificationModule;
+use App\Support\NotificationType;
 use App\Support\SalesCrmRoles;
 use App\Support\Xlsx;
 use Carbon\Carbon;
@@ -784,6 +787,34 @@ class RewardController extends Controller
             'status' => $status,
         ]);
 
+        $notifications = app(NotificationService::class);
+        if ($status === 'pending') {
+            $employee = Employee::query()->with('user:id,name')->find($targetEmployeeId);
+            $employeeName = $employee?->user?->name ?? $employee?->emp_num ?? 'An employee';
+            $notifications->notifyRoles(
+                roles: ['hr', 'admin', 'finance'],
+                event: NotificationType::RewardSubmitted,
+                module: NotificationModule::Reward,
+                title: 'New Reward Claim',
+                body: "{$employeeName} submitted reward claim {$claimNo} ({$reward->currency} {$reward->amount}).",
+                entityId: (int) $reward->id,
+                route: '/rewards',
+                excludeUserId: (int) $user->id,
+                actorName: $employeeName,
+                employeeId: (int) $targetEmployeeId,
+            );
+        } elseif (in_array($status, ['approved', 'paid'], true)) {
+            $notifications->notifyEmployee(
+                employee: (int) $targetEmployeeId,
+                event: $status === 'paid' ? NotificationType::RewardPaid : NotificationType::RewardApproved,
+                module: NotificationModule::Reward,
+                title: 'Reward '.ucfirst($status),
+                body: "Your reward claim {$claimNo} ({$reward->currency} {$reward->amount}) was recorded as {$status}.",
+                entityId: (int) $reward->id,
+                route: '/rewards',
+            );
+        }
+
         return $this->successResponse($this->renameStatusDates($reward->load('category')), 'Reward claim submitted successfully.', 201);
     }
 
@@ -900,6 +931,34 @@ class RewardController extends Controller
             'comments' => ! empty($validated['comments']) ? $validated['comments'] : $defaultComment,
             'status' => $status,
         ]);
+
+        $notifications = app(NotificationService::class);
+        if ($status === 'pending') {
+            $employee = Employee::query()->with('user:id,name')->find($employeeId);
+            $employeeName = $employee?->user?->name ?? $employee?->emp_num ?? 'An employee';
+            $notifications->notifyRoles(
+                roles: ['hr', 'admin', 'finance'],
+                event: NotificationType::RewardSubmitted,
+                module: NotificationModule::Reward,
+                title: 'New Reward Claim',
+                body: "{$employeeName} submitted reward claim {$claimNo} ({$reward->currency} {$reward->amount}).",
+                entityId: (int) $reward->id,
+                route: '/rewards',
+                excludeUserId: (int) $user->id,
+                actorName: $employeeName,
+                employeeId: (int) $employeeId,
+            );
+        } elseif (in_array($status, ['approved', 'paid'], true)) {
+            $notifications->notifyEmployee(
+                employee: (int) $employeeId,
+                event: $status === 'paid' ? NotificationType::RewardPaid : NotificationType::RewardApproved,
+                module: NotificationModule::Reward,
+                title: 'Reward '.ucfirst($status),
+                body: "Your reward claim {$claimNo} ({$reward->currency} {$reward->amount}) was recorded as {$status}.",
+                entityId: (int) $reward->id,
+                route: '/rewards',
+            );
+        }
 
         return $this->successResponse(
             $this->renameStatusDates($reward->load(['category', 'employee.user', 'approvalStatuses.doneByUser'])),
@@ -1067,6 +1126,28 @@ class RewardController extends Controller
             'comments' => $comments ?: ucfirst($newStatus).' by HR/Finance via Mobile App.',
             'status' => $newStatus,
         ]);
+
+        if ($reward->submitted_by) {
+            $body = match ($newStatus) {
+                'paid' => "Your reward claim {$reward->claim_no} ({$reward->currency} {$reward->amount}) has been marked as Paid.",
+                'rejected' => "Your reward claim {$reward->claim_no} was rejected. Reason: {$comments}",
+                default => "Your reward claim {$reward->claim_no} ({$reward->currency} {$reward->amount}) was approved.",
+            };
+
+            app(NotificationService::class)->notifyEmployee(
+                employee: (int) $reward->submitted_by,
+                event: match ($newStatus) {
+                    'paid' => NotificationType::RewardPaid,
+                    'rejected' => NotificationType::RewardRejected,
+                    default => NotificationType::RewardApproved,
+                },
+                module: NotificationModule::Reward,
+                title: 'Reward '.ucfirst($newStatus),
+                body: $body,
+                entityId: (int) $reward->id,
+                route: '/rewards',
+            );
+        }
 
         return $this->successResponse(
             $this->renameStatusDates($reward->load(['category', 'employee.user', 'approvalStatuses.doneByUser'])),

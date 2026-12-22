@@ -8,6 +8,9 @@ use App\Models\AssetAssignment;
 use App\Models\AssetCategory;
 use App\Models\AssetRequest;
 use App\Models\SalesCrm\Employee;
+use App\Services\Notifications\NotificationService;
+use App\Support\NotificationModule;
+use App\Support\NotificationType;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -159,6 +162,21 @@ class AssetRequestController extends Controller
             'status' => 'Pending',
         ]);
 
+        $requester = Employee::query()->with('user:id,name')->find($validated['requested_by']);
+        $requesterName = $requester?->user?->name ?? $requester?->emp_num ?? 'An employee';
+        app(NotificationService::class)->notifyRoles(
+            roles: ['hr', 'admin'],
+            event: NotificationType::AssetRequestSubmitted,
+            module: NotificationModule::Asset,
+            title: 'New Asset Request',
+            body: "{$requesterName} submitted a {$validated['priority']} {$requestType} asset request ({$requestNo}).",
+            entityId: (int) $assetRequest->id,
+            route: "/asset-requests/{$assetRequest->id}",
+            excludeUserId: $request->user()?->id,
+            actorName: $requesterName,
+            employeeId: (int) $validated['requested_by'],
+        );
+
         return redirect()->route('asset-requests.show', $assetRequest->id)
             ->with('success', 'Asset request created successfully.');
     }
@@ -231,6 +249,16 @@ class AssetRequestController extends Controller
                 : $completionNote,
         ]);
 
+        app(NotificationService::class)->notifyEmployee(
+            employee: (int) $asset_request->requested_by,
+            event: NotificationType::AssetAssigned,
+            module: NotificationModule::Asset,
+            title: 'Asset Assigned',
+            body: "Asset {$asset->asset_name} ({$asset->referenceno}) was assigned to fulfill your request {$asset_request->request_no}.",
+            entityId: (int) $asset_request->id,
+            route: "/asset-requests/{$asset_request->id}",
+        );
+
         return back()->with('success', 'Asset assigned to employee successfully. Request status changed to Completed.');
     }
 
@@ -246,6 +274,16 @@ class AssetRequestController extends Controller
             'approved_at' => now(),
             'admin_notes' => $validated['admin_notes'] ?? null,
         ]);
+
+        app(NotificationService::class)->notifyEmployee(
+            employee: (int) $asset_request->requested_by,
+            event: NotificationType::AssetRequestUpdated,
+            module: NotificationModule::Asset,
+            title: 'Asset Request Approved',
+            body: "Your asset request {$asset_request->request_no} was approved.",
+            entityId: (int) $asset_request->id,
+            route: "/asset-requests/{$asset_request->id}",
+        );
 
         return back()->with('success', 'Asset request approved successfully.');
     }
@@ -263,6 +301,16 @@ class AssetRequestController extends Controller
             'rejection_reason' => $validated['rejection_reason'],
         ]);
 
+        app(NotificationService::class)->notifyEmployee(
+            employee: (int) $asset_request->requested_by,
+            event: NotificationType::AssetRequestUpdated,
+            module: NotificationModule::Asset,
+            title: 'Asset Request Rejected',
+            body: "Your asset request {$asset_request->request_no} was rejected. Reason: {$validated['rejection_reason']}",
+            entityId: (int) $asset_request->id,
+            route: "/asset-requests/{$asset_request->id}",
+        );
+
         return back()->with('success', 'Asset request rejected.');
     }
 
@@ -279,6 +327,16 @@ class AssetRequestController extends Controller
         }
 
         $asset_request->update($updateData);
+
+        app(NotificationService::class)->notifyEmployee(
+            employee: (int) $asset_request->requested_by,
+            event: NotificationType::AssetRequestUpdated,
+            module: NotificationModule::Asset,
+            title: 'Asset Request Updated',
+            body: "Your asset request {$asset_request->request_no} status changed to {$validated['status']}.",
+            entityId: (int) $asset_request->id,
+            route: "/asset-requests/{$asset_request->id}",
+        );
 
         return back()->with('success', 'Asset request status updated to '.$validated['status'].'.');
     }

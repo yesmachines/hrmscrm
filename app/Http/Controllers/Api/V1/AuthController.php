@@ -9,6 +9,7 @@ use App\Models\EmployeeProfile;
 use App\Models\SalesCrm\Division;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User;
+use App\Services\Notifications\NotificationService;
 use App\Support\EmployeeProfileRules;
 use App\Support\UaeMobileNumber;
 use Illuminate\Http\JsonResponse;
@@ -86,6 +87,17 @@ class AuthController extends Controller
         $deviceName = $deviceName !== '' ? $deviceName : 'mobile';
 
         $token = $user->createToken($deviceName)->plainTextToken;
+
+        $fcmToken = trim($request->string('fcm_token')->toString());
+        if ($fcmToken !== '') {
+            $platform = $request->string('platform')->toString();
+            app(NotificationService::class)->registerDeviceToken(
+                user: $user,
+                token: $fcmToken,
+                platform: $platform !== '' ? $platform : 'android',
+                deviceName: $deviceName,
+            );
+        }
 
         $data = clone $user;
         $data->access_token = $token;
@@ -317,10 +329,16 @@ class AuthController extends Controller
     )]
     public function logout(Request $request): JsonResponse
     {
-        $accessToken = $request->user()?->currentAccessToken();
+        $user = $request->user();
+        $accessToken = $user?->currentAccessToken();
 
         if ($accessToken instanceof SanctumToken) {
             $accessToken->delete();
+        }
+
+        $fcmToken = trim((string) ($request->input('fcm_token') ?? $request->input('token') ?? ''));
+        if ($user instanceof User && $fcmToken !== '') {
+            app(NotificationService::class)->unregisterDeviceToken($user, $fcmToken);
         }
 
         return $this->successResponse(null, __('Logged out successfully.'));
