@@ -387,6 +387,157 @@ test('employees:generate-codes dry-runs by default, omits inactive employees, re
     }
 });
 
+test('employees:update-specific-codes dry-runs by default, swaps only the 3 matched employees when forced, preserves all other fields, and writes a log file', function () {
+    Storage::fake('local');
+
+    $sales = DB::connection('salescrm');
+    $sales->beginTransaction();
+
+    try {
+        // Isolate from any existing rows in salescrm_testing within this rolled-back transaction.
+        $sales->table('employees')
+            ->whereIn('emp_num', ['Y1214-01', 'Y1114-02', 'Y1114-03'])
+            ->orWhereIn('employee_code', ['YM001', 'YM002', 'YM003'])
+            ->update(['employee_code' => null]);
+        $sales->table('employees')
+            ->whereIn('emp_num', ['Y1214-01', 'Y1114-02', 'Y1114-03'])
+            ->delete();
+        $sales->table('users')
+            ->whereIn('email', ['philips@yesmachinery.ae', 'basanth@yesmachinery.ae', 'marketing@yesmachinery.ae'])
+            ->delete();
+
+        $createTarget = function (string $name, string $email, string $empNum, string $phone, string $code) use ($sales): Employee {
+            $user = SalesCrmUser::query()->create([
+                'name' => $name,
+                'email' => $email,
+                'password' => 'Password123!',
+                'email_verified_at' => now(),
+            ]);
+
+            $employee = Employee::query()->create([
+                'user_id' => $user->id,
+                'emp_num' => $empNum,
+                'phone' => $phone,
+                'employee_code' => $code,
+                'organisation_id' => $this->organisation->id,
+                'designation' => 'Manager',
+                'division' => 'Steel Division',
+                'status' => 1,
+            ]);
+
+            $sales->table('employees')
+                ->where('id', $employee->id)
+                ->update(['updated_at' => '2024-01-01 00:00:00']);
+
+            return $employee->fresh();
+        };
+
+        $shikku = $createTarget('Shikku Philip', 'philips@yesmachinery.ae', 'Y1214-01', '+971566886721', 'YM003');
+        $basanth = $createTarget('Basanth Raghavan', 'basanth@yesmachinery.ae', 'Y1114-02', '+971508993781', 'YM001');
+        $aiswarya = $createTarget('Aiswarya Radhakrishnan Nair', 'marketing@yesmachinery.ae', 'Y1114-03', '+971509456654', 'YM002');
+        $bystander = $createTarget('Bystander Employee', 'bystander.'.fake()->uuid().'@example.com', 'OTHER-'.fake()->uuid(), '+971501112233', 'YM099');
+
+        $this->artisan('employees:update-specific-codes')
+            ->expectsOutputToContain('Dry run only')
+            ->assertExitCode(0);
+
+        expect($shikku->fresh()->employee_code)->toBe('YM003')
+            ->and($basanth->fresh()->employee_code)->toBe('YM001')
+            ->and($aiswarya->fresh()->employee_code)->toBe('YM002')
+            ->and($bystander->fresh()->employee_code)->toBe('YM099')
+            ->and(Storage::disk('local')->files('employee-import-logs'))->toBe([]);
+
+        $this->artisan('employees:update-specific-codes', ['--force' => true])
+            ->expectsOutputToContain('Updated 3 employee code(s).')
+            ->assertExitCode(0);
+
+        expect($shikku->fresh()->employee_code)->toBe('YM001')
+            ->and($basanth->fresh()->employee_code)->toBe('YM002')
+            ->and($aiswarya->fresh()->employee_code)->toBe('YM003')
+            ->and($bystander->fresh()->employee_code)->toBe('YM099')
+            ->and($shikku->fresh()->updated_at?->format('Y-m-d H:i:s'))->toBe('2024-01-01 00:00:00')
+            ->and($basanth->fresh()->updated_at?->format('Y-m-d H:i:s'))->toBe('2024-01-01 00:00:00')
+            ->and($aiswarya->fresh()->updated_at?->format('Y-m-d H:i:s'))->toBe('2024-01-01 00:00:00');
+
+        $logFiles = Storage::disk('local')->files('employee-import-logs');
+        expect($logFiles)->toHaveCount(1);
+
+        $log = json_decode(Storage::disk('local')->get($logFiles[0]), true, flags: JSON_THROW_ON_ERROR);
+        $recordsById = collect($log['records'])->keyBy('employee_id');
+
+        expect($log['file_name'])->toBe('Specific employee code update (employees:update-specific-codes)')
+            ->and($log['status'])->toBe('completed')
+            ->and($recordsById[$shikku->id]['changes']['Employee Code'])->toBe(['old' => 'YM003', 'new' => 'YM001'])
+            ->and($recordsById[$basanth->id]['changes']['Employee Code'])->toBe(['old' => 'YM001', 'new' => 'YM002'])
+            ->and($recordsById[$aiswarya->id]['changes']['Employee Code'])->toBe(['old' => 'YM002', 'new' => 'YM003']);
+    } finally {
+        $sales->rollBack();
+    }
+});
+
+test('employees:update-specific-codes fails without saving when phone mismatches or another employee holds a target code', function () {
+    Storage::fake('local');
+
+    $sales = DB::connection('salescrm');
+    $sales->beginTransaction();
+
+    try {
+        $sales->table('employees')
+            ->whereIn('emp_num', ['Y1214-01', 'Y1114-02', 'Y1114-03'])
+            ->orWhereIn('employee_code', ['YM001', 'YM002', 'YM003'])
+            ->update(['employee_code' => null]);
+        $sales->table('employees')
+            ->whereIn('emp_num', ['Y1214-01', 'Y1114-02', 'Y1114-03'])
+            ->delete();
+        $sales->table('users')
+            ->whereIn('email', ['philips@yesmachinery.ae', 'basanth@yesmachinery.ae', 'marketing@yesmachinery.ae'])
+            ->delete();
+
+        $createTarget = function (string $name, string $email, string $empNum, string $phone, string $code): Employee {
+            $user = SalesCrmUser::query()->create([
+                'name' => $name,
+                'email' => $email,
+                'password' => 'Password123!',
+                'email_verified_at' => now(),
+            ]);
+
+            return Employee::query()->create([
+                'user_id' => $user->id,
+                'emp_num' => $empNum,
+                'phone' => $phone,
+                'employee_code' => $code,
+                'organisation_id' => $this->organisation->id,
+                'designation' => 'Manager',
+                'division' => 'Steel Division',
+                'status' => 1,
+            ]);
+        };
+
+        $shikku = $createTarget('Shikku Philip', 'philips@yesmachinery.ae', 'Y1214-01', '+971566886721', 'YM003');
+        $basanth = $createTarget('Basanth Raghavan', 'basanth@yesmachinery.ae', 'Y1114-02', '+971500000000', 'YM004');
+        $aiswarya = $createTarget('Aiswarya Radhakrishnan Nair', 'marketing@yesmachinery.ae', 'Y1114-03', '+971509456654', 'YM002');
+        $outsider = $createTarget('Outsider', 'outsider.'.fake()->uuid().'@example.com', 'OUT-'.fake()->uuid(), '+971509998877', 'YM001');
+
+        $this->artisan('employees:update-specific-codes')
+            ->expectsOutputToContain('Phone mismatch for [Y1114-02]')
+            ->expectsOutputToContain('Target code [YM001] is already assigned to another employee')
+            ->expectsOutputToContain('Validation failed. No changes were saved.')
+            ->assertExitCode(1);
+
+        $this->artisan('employees:update-specific-codes', ['--force' => true])
+            ->expectsOutputToContain('Validation failed. No changes were saved.')
+            ->assertExitCode(1);
+
+        expect($shikku->fresh()->employee_code)->toBe('YM003')
+            ->and($basanth->fresh()->employee_code)->toBe('YM004')
+            ->and($aiswarya->fresh()->employee_code)->toBe('YM002')
+            ->and($outsider->fresh()->employee_code)->toBe('YM001')
+            ->and(Storage::disk('local')->files('employee-import-logs'))->toBe([]);
+    } finally {
+        $sales->rollBack();
+    }
+});
+
 test('employee full names reject numbers and special characters', function () {
     $admin = createHrmsLoginUser('admin');
     $payload = [
