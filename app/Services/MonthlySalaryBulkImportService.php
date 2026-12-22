@@ -70,7 +70,7 @@ class MonthlySalaryBulkImportService
     /**
      * @return array{
      *     valid_rows: list<array<string, mixed>>,
-     *     invalid_rows: list<array{row: int, error: string, data: array<string, string>}>,
+     *     invalid_rows: list<array{row: int, employee_name: string|null, error: string, data: array<string, string>}>,
      *     total_rows: int
      * }
      */
@@ -158,7 +158,12 @@ class MonthlySalaryBulkImportService
             }
 
             if ($error !== null || $employee === null || $gross === null || $deductions === null || $net === null) {
-                $invalidRows[] = ['row' => $line, 'error' => $error ?? 'Invalid row.', 'data' => $row];
+                $invalidRows[] = [
+                    'row' => $line,
+                    'employee_name' => $row['employee_name'] !== '' ? $row['employee_name'] : null,
+                    'error' => $error ?? 'Invalid row.',
+                    'data' => $row,
+                ];
 
                 continue;
             }

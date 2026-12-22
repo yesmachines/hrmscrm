@@ -208,7 +208,8 @@ test('salary import preview rejects duplicate and unknown employees and confirms
             ->where('importToken', $token)
             ->where('importExpired', false)
             ->has('importPreview.valid_rows', 1)
-            ->has('importPreview.invalid_rows', 3));
+            ->has('importPreview.invalid_rows', 3)
+            ->where('importPreview.invalid_rows.0.employee_name', null));
 
     $this->post(route('salaries.import-confirm'), ['token' => $token])
         ->assertRedirect(route('salaries.pending', ['month' => '2026-12']));
@@ -362,6 +363,8 @@ test('finance can import client salary columns and select the imported salary st
             ->where('canManageSalaryStatus', true)
             ->where('importPreview.valid_rows.0.deduction_type', 'LOAN')
             ->where('importPreview.valid_rows.0.total_deductions', 500)
+            ->where('importPreview.invalid_rows.0.row', 3)
+            ->where('importPreview.invalid_rows.0.employee_name', $invalidEmployee->user->name)
             ->where('importPreview.invalid_rows.0.error', 'Deduction type must be one of: LOAN, SHORTAGE HOURS.')
             ->has('importPreview.valid_rows', 1)
             ->has('importPreview.invalid_rows', 1));
