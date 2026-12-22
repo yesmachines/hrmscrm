@@ -1,5 +1,5 @@
 import { Form, Head } from '@inertiajs/react';
-import { ArrowRight, Lock, Mail } from 'lucide-react';
+import { Lock, Mail } from 'lucide-react';
 import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
 import TextLink from '@/components/text-link';
@@ -20,17 +20,17 @@ export default function Login({ status, canResetPassword }: Props) {
         <>
             <Head title="Sign in" />
 
-            <div className="mb-6 space-y-1 text-center">
-                <h2 className="text-2xl font-semibold tracking-tight text-neutral-900">
+            <div className="mb-7 space-y-1.5 text-center">
+                <h2 className="text-2xl font-bold tracking-tight text-neutral-900">
                     Welcome back!
                 </h2>
                 <p className="text-sm text-neutral-500">
-                    Sign in to access your YesLife account
+                    Sign in to your PWOLI account
                 </p>
             </div>
 
             {status && (
-                <div className="mb-4 text-center text-sm font-medium text-[#00B8A3]">
+                <div className="mb-4 rounded-xl border border-[#8CC63F]/30 bg-[#8CC63F]/10 px-3 py-2 text-center text-sm font-medium text-[#4D7C0F]">
                     {status}
                 </div>
             )}
@@ -60,7 +60,7 @@ export default function Login({ status, canResetPassword }: Props) {
                                     tabIndex={1}
                                     autoComplete="email"
                                     placeholder="name@company.com"
-                                    className="h-11 rounded-lg border-neutral-200 bg-white pl-10 text-neutral-900 placeholder:text-neutral-400 focus-visible:border-[#00B8A3] focus-visible:ring-[#00F5D4]/30"
+                                    className="h-11 rounded-xl border-slate-200 bg-slate-50/50 pl-10 text-slate-900 placeholder:text-slate-400 focus-visible:border-[#8CC63F] focus-visible:bg-white focus-visible:ring-[#8CC63F]/25"
                                 />
                             </div>
                             <InputError message={errors.email} />
@@ -82,7 +82,7 @@ export default function Login({ status, canResetPassword }: Props) {
                                     tabIndex={2}
                                     autoComplete="current-password"
                                     placeholder="Enter your password"
-                                    className="h-11 rounded-lg border-neutral-200 bg-white pr-10 pl-10 text-neutral-900 placeholder:text-neutral-400 focus-visible:border-[#00B8A3] focus-visible:ring-[#00F5D4]/30"
+                                    className="h-11 rounded-xl border-slate-200 bg-slate-50/50 pr-10 pl-10 text-slate-900 placeholder:text-slate-400 focus-visible:border-[#8CC63F] focus-visible:bg-white focus-visible:ring-[#8CC63F]/25"
                                 />
                             </div>
                             <InputError message={errors.password} />
@@ -95,7 +95,7 @@ export default function Login({ status, canResetPassword }: Props) {
                                     name="remember"
                                     value="1"
                                     tabIndex={3}
-                                    className="size-4 cursor-pointer rounded border-neutral-300 text-[#00B8A3] focus:ring-[#00B8A3]/30"
+                                    className="size-4 cursor-pointer rounded border-neutral-300 accent-[#8CC63F] focus:ring-[#8CC63F]/30"
                                 />
                                 <span>Remember me</span>
                             </label>
@@ -103,28 +103,25 @@ export default function Login({ status, canResetPassword }: Props) {
                             {canResetPassword && (
                                 <TextLink
                                     href={request()}
-                                    className="text-sm font-medium text-[#00B8A3] hover:text-[#009688]"
+                                    className="text-sm font-medium text-[#8CC63F] hover:text-[#7BB532]"
                                     tabIndex={5}
                                 >
-                                    Forgot password?
+                                    Forgot Password?
                                 </TextLink>
                             )}
                         </div>
 
                         <Button
                             type="submit"
-                            className="relative mt-1 h-11 w-full rounded-lg bg-gradient-to-r from-[#002B5E] to-[#001A33] text-white hover:from-[#003A7A] hover:to-[#002B5E] focus-visible:ring-[#00F5D4]/40"
+                            className="mt-1 h-11 w-full rounded-lg bg-[#8CC63F] text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#7BB532] focus-visible:ring-[#8CC63F]/40"
                             tabIndex={4}
                             disabled={processing}
                             data-test="login-button"
                         >
                             <span className="inline-flex items-center gap-2">
                                 {processing && <Spinner />}
-                                Sign in
+                                Sign In
                             </span>
-                            {!processing && (
-                                <ArrowRight className="absolute top-1/2 right-4 size-4 -translate-y-1/2 text-[#00F5D4]" />
-                            )}
                         </Button>
                     </>
                 )}

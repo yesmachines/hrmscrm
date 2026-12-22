@@ -12,8 +12,8 @@ use OpenApi\Attributes as OA;
 ])]
 #[OA\Info(
     version: '1.0.0',
-    title: 'YesLife API Documentation',
-    description: 'API documentation for the YesLife application'
+    title: 'Pwoli API Documentation',
+    description: 'API documentation for the Pwoli application'
 )]
 #[OA\Server(
     url: 'http://hrmscrm.test',

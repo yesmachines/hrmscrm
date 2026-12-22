@@ -46,7 +46,7 @@ export default function DepartmentsIndex({
                         </h1>
                         <p className="text-sm text-muted-foreground">
                             Manage company departments and reporting structures
-                            in YesLife
+                            in Pwoli
                         </p>
                     </div>
 
@@ -97,7 +97,7 @@ export default function DepartmentsIndex({
                                         >
                                             No departments found. Click
                                             &quot;Add Department&quot; to create
-                                            your first YesLife department.
+                                            your first Pwoli department.
                                         </td>
                                     </tr>
                                 ) : (

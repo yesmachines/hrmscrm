@@ -1,8 +1,8 @@
 {
     "openapi": "3.0.0",
     "info": {
-        "title": "YesLife API Documentation",
-        "description": "API documentation for the YesLife application",
+        "title": "Pwoli API Documentation",
+        "description": "API documentation for the Pwoli application",
         "version": "1.0.0"
     },
     "servers": [
@@ -1016,6 +1016,28 @@
                     },
                     "403": {
                         "description": "Forbidden"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/document-reminders/filters": {
+            "get": {
+                "tags": [
+                    "Documents"
+                ],
+                "summary": "List document reminder filter values and labels",
+                "operationId": "75e9c320d479500596745171e317f6d3",
+                "responses": {
+                    "200": {
+                        "description": "Document reminder filters fetched successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
                     }
                 },
                 "security": [
