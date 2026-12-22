@@ -155,7 +155,7 @@ test('employee wallet api calculates salary rewards benefits and net average per
         'request_date' => '2026-11-02',
     ]);
 
-    // Combined = 20000 + 2200 + 1800 = 24000; Completed months = 10; Average = 2400.00
+    // Combined = 20000 + 2200 = 22200 (benefits excluded from average); Completed months = 10; Average = 2220.00
     $response = $this->getJson(route('api.v1.wallet'));
 
     $response->assertOk()
@@ -167,11 +167,21 @@ test('employee wallet api calculates salary rewards benefits and net average per
         ->assertJsonPath('data.salary.latest_net_salary', 10000)
         ->assertJsonPath('data.rewards.total_amount', 2200)
         ->assertJsonPath('data.rewards.claim_count', 2)
+        ->assertJsonPath('data.rewards.paid_amount', 1000)
+        ->assertJsonPath('data.rewards.paid_count', 1)
+        ->assertJsonPath('data.rewards.approved_amount', 1200)
+        ->assertJsonPath('data.rewards.approved_count', 1)
         ->assertJsonPath('data.rewards.pending_amount', 500)
         ->assertJsonPath('data.benefits.total_amount', 1800)
         ->assertJsonPath('data.benefits.claim_count', 2)
-        ->assertJsonPath('data.net_average_earning.combined_total', 24000)
-        ->assertJsonPath('data.net_average_earning.per_month', 2400);
+        ->assertJsonPath('data.benefits.paid_amount', 1000)
+        ->assertJsonPath('data.benefits.paid_count', 1)
+        ->assertJsonPath('data.benefits.approved_amount', 800)
+        ->assertJsonPath('data.benefits.approved_count', 1)
+        ->assertJsonPath('data.net_average_earning.combined_total', 22200)
+        ->assertJsonPath('data.net_average_earning.combined_total_with_benefits', 24000)
+        ->assertJsonPath('data.net_average_earning.per_month', 2220)
+        ->assertJsonPath('data.net_average_earning.per_month_with_benefits', 2400);
 });
 
 test('hr user can view wallets net average earnings page in crm', function () {
@@ -185,4 +195,30 @@ test('hr user can view wallets net average earnings page in crm', function () {
             ->has('records.data')
             ->where('completedMonths', 10)
         );
+});
+
+test('wallet divides by months worked from joining_date when employee joined in the cutoff year', function () {
+    config()->set('params.wallet.cutoff_month', '2026-10');
+
+    [$user, $employee] = createWalletTestEmployee();
+    $employee->update(['joining_date' => '2026-03-15']);
+
+    MonthlySalary::query()->create([
+        'employee_id' => $employee->emp_num,
+        'gross_salary' => 8000,
+        'total_deductions' => 0,
+        'net_salary' => 8000,
+        'currency' => 'AED',
+        'salary_month' => '2026-03-01',
+        'status' => MonthlySalary::STATUS_ACTIVE,
+    ]);
+
+    Sanctum::actingAs($user);
+
+    // Joined March 2026 -> March..Oct = 8 months; 8000 / 8 = 1000.00
+    $this->getJson(route('api.v1.wallet'))
+        ->assertOk()
+        ->assertJsonPath('data.completed_months', 8)
+        ->assertJsonPath('data.net_average_earning.completed_months', 8)
+        ->assertJsonPath('data.net_average_earning.per_month', 1000);
 });

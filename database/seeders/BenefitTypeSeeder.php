@@ -118,6 +118,7 @@ class BenefitTypeSeeder extends Seeder
 
         $this->call(ServiceAnniversaryGiftBenefitTypeSeeder::class);
         $this->call(WillingToWorkAllowanceBenefitTypeSeeder::class);
+        $this->call(MedicalInsuranceSelfBenefitTypeSeeder::class);
         $this->call(DependentBenefitRelationshipsSeeder::class);
     }
 

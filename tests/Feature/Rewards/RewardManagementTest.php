@@ -955,3 +955,41 @@ test('non-privileged employee cannot edit a reward claim', function () {
     expect($response->status())->toBe(302)
         ->and((float) $reward->fresh()->amount)->toBe(300.0);
 });
+
+test('standard EMP ID rewards template accepts emp_num, month names with award year, GB+ alias, and APPROVED (EXISTING REWARD)', function () {
+    $organisation = Organisation::query()->create(['org_name' => 'YM Rewards', 'short_name' => 'YMR', 'status' => 1]);
+    $hr = createHrmsLoginUser('hr', ['email' => 'hr-'.uniqid().'@example.test']);
+    $empNum = 'Y1214-'.uniqid();
+    $employee = Employee::query()->create([
+        'user_id' => createHrmsLoginUser('admin', ['email' => 'adm-'.uniqid().'@example.test'])->id,
+        'organisation_id' => $organisation->id,
+        'emp_num' => $empNum,
+        'designation' => 'Manager',
+        'division' => 'Sales',
+        'status' => 1,
+    ]);
+    $category = RewardCategory::factory()->create([
+        'reward_name' => 'GB +',
+        'short_code' => 'GB-PLUS',
+    ]);
+
+    $xlsx = Xlsx::write('Reward_Import_Template', [
+        ['EMP ID', 'NAME', 'MONTH', 'TYPE/CATEGORY', 'AMOUNT', 'PENDING DUES (IF ANY)', 'DEDUCTION TYPE', 'DEDUCTION AMOUNT', 'STATUS'],
+        [$empNum, 'SHIKKU', 'JANUARY', 'GB+', '1050.00', '', '', '', 'APPROVED (EXISTING REWARD)'],
+    ]);
+
+    $this->actingAs($hr)
+        ->post(route('rewards.bulk-import'), [
+            'organisation_id' => $organisation->id,
+            'award_year' => 2026,
+            'file' => UploadedFile::fake()->createWithContent('rewards_client.xlsx', $xlsx),
+        ])
+        ->assertSessionHas('success', 'Successfully imported all 1 employee rewards.');
+
+    $reward = Reward::query()->sole();
+    expect($reward->submitted_by)->toBe($employee->id)
+        ->and($reward->category_id)->toBe($category->id)
+        ->and((float) $reward->amount)->toBe(1050.0)
+        ->and($reward->status)->toBe('approved')
+        ->and($reward->submitted_date->toDateString())->toBe('2026-01-01');
+});

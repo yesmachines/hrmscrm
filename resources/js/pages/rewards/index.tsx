@@ -1519,8 +1519,8 @@ return;
                                 <Download className="size-3.5 text-primary" />
                                 Instructions & Columns:
                             </p>
-                            <p>• <strong>EMP ID</strong>: Numeric database ID in the standard template. Monthly workbooks use <strong>employee_identifier</strong> and the first day of each named month.</p>
-                            <p>• <strong>MONTH</strong>: Use YYYY-MM. Currency defaults to AED.</p>
+                            <p>• <strong>EMP ID</strong>: Employee code (e.g. Y1214-01), email, or numeric ID. Monthly workbooks use <strong>employee_identifier</strong>.</p>
+                            <p>• <strong>MONTH</strong>: Use YYYY-MM or month name (with Award Year).</p>
                             <p>• <strong>STATUS</strong>: pending, approved, or paid (defaults to pending).</p>
                             <p>• Leave pending dues and deduction columns empty; rewards do not support these fields.</p>
                             <p>• Save as an Excel Workbook (.xlsx). Older .xls files are not supported.</p>

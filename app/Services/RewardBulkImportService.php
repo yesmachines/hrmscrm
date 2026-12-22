@@ -125,8 +125,7 @@ class RewardBulkImportService
             ];
         }
 
-        return Xlsx::write($rewards === null ? 'Reward_Import_Template' : 'Rewards', $rows, [10, 24, 16, 30, 12, 24, 28, 20, 12], [
-            ['type' => 'whole', 'operator' => 'greaterThan', 'range' => 'A2:A65536', 'formula' => '0'],
+        return Xlsx::write($rewards === null ? 'Reward_Import_Template' : 'Rewards', $rows, [14, 24, 16, 30, 12, 24, 28, 20, 16], [
             ['type' => 'list', 'range' => 'G2:G1000', 'formula' => '"'.implode(',', $deductions).'"'],
         ]);
     }
@@ -172,19 +171,20 @@ class RewardBulkImportService
                 if ($values[5] !== '' || $values[6] !== '' || $values[7] !== '') {
                     throw new \InvalidArgumentException("Row {$rowNumber}: Pending dues and deductions are not supported for rewards; leave these columns empty.");
                 }
-                if (! ctype_digit($values[0]) || (int) $values[0] < 1) {
-                    throw new \InvalidArgumentException("Row {$rowNumber}: EMP ID must be a positive numeric employee ID.");
+                if (trim($values[0]) === '') {
+                    throw new \InvalidArgumentException("Row {$rowNumber}: EMP ID is required.");
                 }
                 if ($values[2] !== '') {
                     try {
-                        $date = Carbon::parse($values[2])->toDateString();
+                        $date = $this->employeeTemplateAwardDate($values[2], $awardYear);
                     } catch (\Throwable) {
-                        throw new \InvalidArgumentException("Row {$rowNumber}: Invalid month '{$values[2]}'. Use YYYY-MM.");
+                        throw new \InvalidArgumentException("Row {$rowNumber}: Invalid month '{$values[2]}'. Use YYYY-MM or a month name.");
                     }
                 } else {
                     $date = now()->toDateString();
                 }
-                fputcsv($stream, [$values[0], $values[3], $values[4], 'AED', $date, $values[8] ?: 'pending', 'Imported reward: '.$values[3], '']);
+                $status = $this->normalizeImportStatus($values[8]);
+                fputcsv($stream, [$values[0], $values[3], $values[4], 'AED', $date, $status ?: 'pending', 'Imported reward: '.$values[3], '']);
                 $excelRowNumbers[count($excelRowNumbers) + 2] = $rowNumber;
             }
             if ($excelRowNumbers === []) {
@@ -215,6 +215,47 @@ class RewardBulkImportService
         }
 
         return $value;
+    }
+
+    private function employeeTemplateAwardDate(string $value, ?int $awardYear): string
+    {
+        $months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+        $normalized = strtolower(trim($value));
+        $normalized = $normalized === 'sept' ? 'sep' : $normalized;
+
+        foreach ($months as $index => $month) {
+            if ($normalized === $month || $normalized === substr($month, 0, 3)) {
+                $year = $awardYear ?? (int) now()->year;
+
+                return sprintf('%04d-%02d-01', $year, $index + 1);
+            }
+        }
+
+        return Carbon::parse($value)->toDateString();
+    }
+
+    private function normalizeImportStatus(string $value): string
+    {
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return '';
+        }
+
+        $lower = strtolower($trimmed);
+
+        if ($lower === 'approved' || str_starts_with($lower, 'approved (')) {
+            return 'approved';
+        }
+
+        if ($lower === 'paid' || str_starts_with($lower, 'paid (')) {
+            return 'paid';
+        }
+
+        if ($lower === 'pending' || str_starts_with($lower, 'pending (')) {
+            return 'pending';
+        }
+
+        return $trimmed;
     }
 
     /**
@@ -406,7 +447,19 @@ class RewardBulkImportService
             ->when($organisationId !== null, fn ($query) => $query->where('organisation_id', $organisationId));
 
         if ($usesEmployeeId) {
-            $employeeQuery->whereKey((int) $identifier);
+            if (ctype_digit($identifier)) {
+                $employeeQuery->where(function ($q) use ($identifier) {
+                    $q->whereKey((int) $identifier)
+                        ->orWhere('emp_num', $identifier);
+                });
+            } else {
+                $employeeQuery->where(function ($q) use ($identifier) {
+                    $q->where('emp_num', $identifier)
+                        ->orWhereHas('user', function ($uq) use ($identifier) {
+                            $uq->where('email', $identifier);
+                        });
+                });
+            }
         } else {
             $employeeQuery->where(function ($q) use ($identifier) {
                 $q->where('emp_num', $identifier)
@@ -441,8 +494,9 @@ class RewardBulkImportService
                 || strcasecmp(trim($cat->short_code ?? ''), $categoryInput) === 0;
         });
 
-        if ($matchedCategory === null && $usesMonthlyWorkbook) {
-            $aliasCode = match (strtoupper($categoryInput)) {
+        if ($matchedCategory === null && ($usesMonthlyWorkbook || $usesEmployeeId)) {
+            $aliasCode = match (strtoupper(trim($categoryInput))) {
+                'GB+' => 'GB-PLUS',
                 'GOAT REWARD' => 'GOAT',
                 'YA- SPECIAL JOB REWARD' => 'YA-SPECIAL-JOB',
                 'OVERSEAS ALLOWANCE' => 'OVERSEAS',

@@ -40,7 +40,9 @@ interface WalletEmployeeRecord {
     benefits_total: number;
     benefits_count: number;
     combined_total: number;
+    combined_total_with_benefits: number;
     average_per_month: number;
+    average_per_month_with_benefits: number;
 }
 
 interface Props {
@@ -92,7 +94,10 @@ export default function WalletsAverageEarnings({
 
     const pageCombinedTotal = records.data.reduce((sum, r) => sum + r.combined_total, 0);
     const pageAvg = records.data.length > 0
-        ? pageCombinedTotal / records.data.length / Math.max(1, completedMonths)
+        ? records.data.reduce((sum, r) => sum + r.average_per_month, 0) / records.data.length
+        : 0;
+    const pageAvgWithBenefits = records.data.length > 0
+        ? records.data.reduce((sum, r) => sum + r.average_per_month_with_benefits, 0) / records.data.length
         : 0;
 
     return (
@@ -104,7 +109,7 @@ export default function WalletsAverageEarnings({
                     <div>
                         <Heading
                             title="Net Average Earning per Month"
-                            description={`Per-employee monthly average of Paid & Approved Salary, Rewards, and Benefits (${cutoffLabel})`}
+                            description={`Per-employee monthly average of Paid & Approved Salary and Rewards (${cutoffLabel})`}
                         />
                     </div>
                     <Badge variant="outline" className="gap-1.5 px-3 py-1.5 text-sm border-primary/30 bg-primary/5 text-primary">
@@ -114,7 +119,7 @@ export default function WalletsAverageEarnings({
                 </div>
 
                 {/* Summary Cards */}
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
                     <Card className="border-border/60 shadow-sm">
                         <CardHeader className="flex flex-row items-center justify-between pb-2">
                             <CardTitle className="text-sm font-medium text-muted-foreground">Active Employees</CardTitle>
@@ -150,20 +155,33 @@ export default function WalletsAverageEarnings({
                         </CardHeader>
                         <CardContent>
                             <div className="text-2xl font-bold">{formatMoney(pageCombinedTotal)}</div>
-                            <p className="text-xs text-muted-foreground mt-1">Salary + Rewards + Benefits</p>
+                            <p className="text-xs text-muted-foreground mt-1">Salary + Rewards</p>
                         </CardContent>
                     </Card>
 
                     <Card className="border-border/60 shadow-sm">
                         <CardHeader className="flex flex-row items-center justify-between pb-2">
-                            <CardTitle className="text-sm font-medium text-muted-foreground">Page Avg / Month</CardTitle>
+                            <CardTitle className="text-sm font-medium text-muted-foreground">Net Avg (Excl. Benefits)</CardTitle>
                             <div className="rounded-xl bg-amber-500/10 p-2 text-amber-600">
                                 <TrendingUp className="size-4" />
                             </div>
                         </CardHeader>
                         <CardContent>
                             <div className="text-2xl font-bold">{formatMoney(pageAvg)}</div>
-                            <p className="text-xs text-muted-foreground mt-1">Per employee / month</p>
+                            <p className="text-xs text-muted-foreground mt-1">Salary + Rewards / mo</p>
+                        </CardContent>
+                    </Card>
+
+                    <Card className="border-border/60 shadow-sm">
+                        <CardHeader className="flex flex-row items-center justify-between pb-2">
+                            <CardTitle className="text-sm font-medium text-muted-foreground">Net Avg (With Benefits)</CardTitle>
+                            <div className="rounded-xl bg-violet-500/10 p-2 text-violet-600">
+                                <Briefcase className="size-4" />
+                            </div>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="text-2xl font-bold">{formatMoney(pageAvgWithBenefits)}</div>
+                            <p className="text-xs text-muted-foreground mt-1">Salary + Rewards + Benefits / mo</p>
                         </CardContent>
                     </Card>
                 </div>
