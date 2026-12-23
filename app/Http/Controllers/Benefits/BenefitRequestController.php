@@ -115,7 +115,7 @@ class BenefitRequestController extends Controller
         BenefitRequestImportService $importService,
     ): RedirectResponse {
         $validated = $request->validate([
-            'organisation_id' => ['required', 'integer', Rule::exists('organisations', 'id')->where('status', 1)->whereNull('deleted_at')],
+            'organisation_id' => ['nullable', 'integer', Rule::exists('organisations', 'id')->where('status', 1)->whereNull('deleted_at')],
             'benefit_type_in_description' => ['sometimes', 'boolean'],
             'birthday_voucher' => ['sometimes', 'boolean'],
             'file' => [
@@ -137,7 +137,7 @@ class BenefitRequestController extends Controller
         $importedCount = $importService->importFile(
             $file,
             $this->actorId($request),
-            (int) $validated['organisation_id'],
+            isset($validated['organisation_id']) ? (int) $validated['organisation_id'] : null,
             $request->boolean('benefit_type_in_description'),
             $request->boolean('birthday_voucher'),
         );

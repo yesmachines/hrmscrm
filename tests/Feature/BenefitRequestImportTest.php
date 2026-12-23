@@ -538,21 +538,62 @@ test('import validates the current year, benefit organisation, and dependent rel
         ->and(BenefitRequest::query()->count())->toBe(0);
 });
 
-test('benefit import requires an active organisation', function (bool $inactive) {
-    $payload = ['file' => UploadedFile::fake()->create('benefits.xlsx')];
-    if ($inactive) {
-        $this->organisation->update(['status' => 0]);
-        $payload['organisation_id'] = $this->organisation->id;
-    }
+test('benefit import rejects an inactive organisation', function () {
+    $this->organisation->update(['status' => 0]);
 
     $this->actingAs($this->hr)
         ->from(route('benefit-requests.index'))
-        ->post(route('benefit-requests.import.store'), $payload)
+        ->post(route('benefit-requests.import.store'), [
+            'organisation_id' => $this->organisation->id,
+            'file' => UploadedFile::fake()->create('benefits.xlsx'),
+        ])
         ->assertRedirect(route('benefit-requests.index'))
         ->assertSessionHasErrors('organisation_id');
 
     expect(BenefitRequest::query()->count())->toBe(0);
-})->with([false, true]);
+});
+
+test('benefit import auto-detects each employee organisation and matches benefit type and prefix when organisation_id is omitted', function () {
+    $otherOrganisation = Organisation::query()->create([
+        'org_name' => 'Other Org', 'short_name' => 'OTH', 'status' => 1,
+    ]);
+    $otherEmployee = Employee::query()->create([
+        'user_id' => SalesCrmUser::factory()->create()->id,
+        'organisation_id' => $otherOrganisation->id,
+        'emp_num' => 'OTH-'.Str::upper(Str::random(6)),
+        'employee_code' => 'OTH-'.Str::upper(Str::random(6)),
+        'designation' => 'Engineer',
+        'division' => 'Operations',
+        'status' => 1,
+    ]);
+    $otherBenefitType = BenefitType::factory()->create([
+        'organisation_id' => $otherOrganisation->id,
+        'name' => $this->benefitType->name,
+        'code' => 'OTH-MED-1',
+    ]);
+
+    $xlsx = Xlsx::write('Benefit_Import_Template', [
+        ['employee_code', 'benefit_code', 'request_date', 'relationship', 'Category', 'description', 'status', 'amount', 'currency', 'request_no', 'paid on'],
+        [$this->employee->emp_num, '', '2026-09-04', '', $this->benefitType->name, 'Medical Insurance', 'PAID', '1756', 'AED', '', '2026-09-04'],
+        [$otherEmployee->emp_num, '', '2026-09-04', '', $otherBenefitType->name, 'Medical Insurance', 'PAID', '1756', 'AED', '', '2026-09-04'],
+    ]);
+
+    $this->actingAs($this->hr)
+        ->from(route('benefit-requests.index'))
+        ->post(route('benefit-requests.import.store'), [
+            'file' => UploadedFile::fake()->createWithContent('mixed_benefits.xlsx', $xlsx),
+        ])
+        ->assertRedirect(route('benefit-requests.index'))
+        ->assertSessionHasNoErrors();
+
+    $req1 = BenefitRequest::query()->where('employee_id', $this->employee->id)->firstOrFail();
+    $req2 = BenefitRequest::query()->where('employee_id', $otherEmployee->id)->firstOrFail();
+
+    expect($req1->benefit_type_id)->toBe($this->benefitType->id)
+        ->and($req2->benefit_type_id)->toBe($otherBenefitType->id)
+        ->and($req1->request_no)->toStartWith($this->organisation->short_name.'-BEN-')
+        ->and($req2->request_no)->toStartWith('OTH-BEN-');
+});
 
 test('benefit import scopes employee aliases and rejects the whole workbook for an out of scope row', function () {
     $otherOrganisation = Organisation::query()->create([

@@ -120,6 +120,7 @@ class EmployeeWalletService
 
         $combinedTotal = round($salaryTotal + $rewardsTotal, 2);
         $combinedTotalWithBenefits = round($salaryTotal + $rewardsTotal + $benefitsTotal, 2);
+        $salaryPerMonth = $completedMonths > 0 ? round($salaryTotal / $completedMonths, 2) : 0.0;
         $perMonth = $completedMonths > 0 ? round($combinedTotal / $completedMonths, 2) : 0.0;
         $perMonthWithBenefits = $completedMonths > 0 ? round($combinedTotalWithBenefits / $completedMonths, 2) : 0.0;
 
@@ -133,6 +134,7 @@ class EmployeeWalletService
             'completed_months' => $completedMonths,
             'salary' => [
                 'total_amount' => $salaryTotal,
+                'per_month' => $salaryPerMonth,
                 'latest_net_salary' => $latestNetSalary,
                 'months_count' => $salaries->count(),
             ],

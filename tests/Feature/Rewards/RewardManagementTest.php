@@ -825,21 +825,59 @@ test('hr user can bulk import rewards via csv file upload on web', function () {
     ]);
 });
 
-test('reward import requires an active organisation', function (bool $inactive) {
-    $payload = ['file' => UploadedFile::fake()->create('rewards.csv')];
-    if ($inactive) {
-        $payload['organisation_id'] = Organisation::query()->create([
-            'org_name' => 'Inactive Rewards', 'short_name' => 'IREW', 'status' => 0,
-        ])->id;
-    }
+test('reward import rejects an inactive organisation', function () {
+    $inactiveOrg = Organisation::query()->create([
+        'org_name' => 'Inactive Rewards', 'short_name' => 'IREW', 'status' => 0,
+    ]);
 
     $this->actingAs(createHrmsLoginUser('hr'))->from(route('rewards.index'))
-        ->post(route('rewards.bulk-import'), $payload)
+        ->post(route('rewards.bulk-import'), [
+            'organisation_id' => $inactiveOrg->id,
+            'file' => UploadedFile::fake()->create('rewards.csv'),
+        ])
         ->assertRedirect(route('rewards.index'))
         ->assertSessionHasErrors('organisation_id');
 
     expect(Reward::query()->count())->toBe(0);
-})->with([false, true]);
+});
+
+test('reward import auto-detects employees across organisations when organisation_id is omitted', function () {
+    $orgA = Organisation::query()->create(['org_name' => 'Org A', 'short_name' => 'OA', 'status' => 1]);
+    $orgB = Organisation::query()->create(['org_name' => 'Org B', 'short_name' => 'OB', 'status' => 1]);
+    $empA = Employee::query()->create([
+        'user_id' => createHrmsLoginUser('admin', ['email' => 'a-'.uniqid().'@example.test'])->id,
+        'organisation_id' => $orgA->id,
+        'emp_num' => 'AUTO-A-'.uniqid(),
+        'designation' => 'Staff',
+        'division' => 'Sales',
+        'status' => 1,
+    ]);
+    $empB = Employee::query()->create([
+        'user_id' => createHrmsLoginUser('admin', ['email' => 'b-'.uniqid().'@example.test'])->id,
+        'organisation_id' => $orgB->id,
+        'emp_num' => 'AUTO-B-'.uniqid(),
+        'designation' => 'Staff',
+        'division' => 'Sales',
+        'status' => 1,
+    ]);
+    $category = RewardCategory::factory()->create();
+
+    $xlsx = Xlsx::write('Reward_Import_Template', [
+        ['EMP ID', 'NAME', 'MONTH', 'TYPE/CATEGORY', 'AMOUNT', 'PENDING DUES (IF ANY)', 'DEDUCTION TYPE', 'DEDUCTION AMOUNT', 'STATUS'],
+        [$empA->emp_num, 'Emp A', 'JANUARY', $category->reward_name, '100', '', '', '', 'approved'],
+        [$empB->emp_num, 'Emp B', 'FEBRUARY', $category->reward_name, '200', '', '', '', 'approved'],
+    ]);
+
+    $this->actingAs(createHrmsLoginUser('hr', ['email' => 'hr-'.uniqid().'@example.test']))
+        ->post(route('rewards.bulk-import'), [
+            'award_year' => 2026,
+            'file' => UploadedFile::fake()->createWithContent('mixed_rewards.xlsx', $xlsx),
+        ])
+        ->assertSessionHas('success', 'Successfully imported all 2 employee rewards.');
+
+    expect(Reward::query()->where('submitted_by', $empA->id)->exists())->toBeTrue()
+        ->and(Reward::query()->where('submitted_by', $empB->id)->exists())->toBeTrue();
+});
 
 test('csv reward import scopes both employee numbers and email addresses', function () {
     $organisation = Organisation::query()->create(['org_name' => 'Rewards', 'short_name' => 'REW', 'status' => 1]);

@@ -202,7 +202,7 @@ export default function RewardsIndex({
     // Dialog state for Claim Details & Approval Audit Trail
     const [detailDialogOpen, setDetailDialogOpen] = useState(false);
     const [importDialogOpen, setImportDialogOpen] = useState(false);
-    const importForm = useForm<{ organisation_id: string; award_year: string; file: File | null }>({ organisation_id: '', award_year: '', file: null });
+    const importForm = useForm<{ award_year: string; file: File | null }>({ award_year: '', file: null });
     const [selectedReward, setSelectedReward] = useState<RewardItem | null>(null);
     const [actionComment, setActionComment] = useState('');
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
@@ -1463,28 +1463,6 @@ return;
 
                     <form onSubmit={handleBulkImport} className="space-y-4 pt-2">
                         <div className="space-y-2">
-                            <Label htmlFor="rewards-import-organisation">
-                                Organisation <span className="text-destructive" aria-hidden="true">*</span>
-                            </Label>
-                            <Select
-                                required
-                                value={importForm.data.organisation_id}
-                                onValueChange={(value) => importForm.setData('organisation_id', value)}
-                            >
-                                <SelectTrigger id="rewards-import-organisation" className="w-full" aria-invalid={Boolean(importForm.errors.organisation_id)}>
-                                    <SelectValue placeholder="Select an organisation" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {organisations.map((organisation) => (
-                                        <SelectItem key={organisation.id} value={String(organisation.id)}>
-                                            {organisation.org_name}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <InputError message={importForm.errors.organisation_id} />
-                        </div>
-                        <div className="space-y-2">
                             <Label htmlFor="rewards-import-award-year">Award year (for month-only dates)</Label>
                             <Input
                                 id="rewards-import-award-year"
@@ -1547,7 +1525,7 @@ return;
                             </Button>
                             <Button
                                 type="submit"
-                                disabled={!importForm.data.organisation_id || !importForm.data.file || importForm.processing}
+                                disabled={!importForm.data.file || importForm.processing}
                                 className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
                             >
                                 {importForm.processing ? (

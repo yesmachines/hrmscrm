@@ -116,8 +116,7 @@ export default function BenefitRequestsIndex({
     const [editComments, setEditComments] = useState('');
     const [editCommentTouched, setEditCommentTouched] = useState(false);
     const [isSavingEdit, setIsSavingEdit] = useState(false);
-    const importForm = useForm<{ organisation_id: string; benefit_type_in_description: boolean; birthday_voucher: boolean; file: File | null }>({
-        organisation_id: '',
+    const importForm = useForm<{ benefit_type_in_description: boolean; birthday_voucher: boolean; file: File | null }>({
         benefit_type_in_description: false,
         birthday_voucher: false,
         file: null,
@@ -458,28 +457,6 @@ export default function BenefitRequestsIndex({
                     </DialogHeader>
 
                     <form onSubmit={submitImport} className="space-y-4 pt-2">
-                        <div className="space-y-2">
-                            <Label htmlFor="benefits-import-organisation">
-                                Organisation <span className="text-destructive" aria-hidden="true">*</span>
-                            </Label>
-                            <Select
-                                required
-                                value={importForm.data.organisation_id}
-                                onValueChange={(value) => importForm.setData('organisation_id', value)}
-                            >
-                                <SelectTrigger id="benefits-import-organisation" className="w-full" aria-invalid={Boolean(importForm.errors.organisation_id)}>
-                                    <SelectValue placeholder="Select an organisation" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {organisations.map((organisation) => (
-                                        <SelectItem key={organisation.id} value={String(organisation.id)}>
-                                            {organisation.org_name}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <InputError message={importForm.errors.organisation_id} />
-                        </div>
                         {!isBirthdayVoucher && (
                             <div className="space-y-2">
                                 <div className="flex items-center gap-2">
@@ -557,7 +534,7 @@ export default function BenefitRequestsIndex({
                             </Button>
                             <Button
                                 type="submit"
-                                disabled={!importForm.data.organisation_id || importForm.data.file === null || importForm.processing}
+                                disabled={importForm.data.file === null || importForm.processing}
                                 className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700"
                             >
                                 {importForm.processing ? (

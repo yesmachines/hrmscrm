@@ -225,7 +225,7 @@ class BenefitRequestImportService
             }
 
             $reservedRequestNumbers = [];
-            $requestNumberPrefix = $this->requestNumberPrefix($organisationId);
+            $prefixesByOrganisation = [];
 
             foreach ($parsedRows as $row) {
                 if ($row['request_no'] !== null) {
@@ -234,6 +234,9 @@ class BenefitRequestImportService
             }
 
             foreach ($parsedRows as $row) {
+                $rowOrganisationId = $organisationId ?? $row['employee_organisation_id'];
+                $prefixKey = $rowOrganisationId ?? 0;
+                $requestNumberPrefix = $prefixesByOrganisation[$prefixKey] ??= $this->requestNumberPrefix($rowOrganisationId);
                 $requestNo = $row['request_no'] ?? $this->generateRequestNumber($reservedRequestNumbers, $requestNumberPrefix);
 
                 $benefitRequest = BenefitRequest::query()->create([
@@ -823,6 +826,7 @@ class BenefitRequestImportService
             'employee_code' => $employeeCode,
             'benefit_code' => $benefitType->code,
             'employee_id' => $employee['id'],
+            'employee_organisation_id' => $employee['organisation_id'],
             'benefit_type_id' => $benefitType->id,
             'request_no' => $requestNo === '' ? null : $requestNo,
             'request_date' => $requestDate,

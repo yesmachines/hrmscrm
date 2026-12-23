@@ -458,14 +458,14 @@ class RewardController extends Controller
         $user = $request->user();
 
         $validated = $request->validate([
-            'organisation_id' => ['required', 'integer', Rule::exists('organisations', 'id')->where('status', 1)->whereNull('deleted_at')],
+            'organisation_id' => ['nullable', 'integer', Rule::exists('organisations', 'id')->where('status', 1)->whereNull('deleted_at')],
             'award_year' => ['nullable', 'integer', 'digits:4', 'min:1900', 'max:'.now()->year],
             'file' => ['required', 'file', 'extensions:csv,txt,xlsx', 'max:5120'],
         ]);
 
         try {
             $file = $request->file('file');
-            $organisationId = (int) $validated['organisation_id'];
+            $organisationId = isset($validated['organisation_id']) ? (int) $validated['organisation_id'] : null;
             $result = strtolower($file->getClientOriginalExtension()) === 'xlsx'
                 ? $importService->importExcel($file, $user, $organisationId, isset($validated['award_year']) ? (int) $validated['award_year'] : null)
                 : $importService->importCsv($file, $user, $organisationId);

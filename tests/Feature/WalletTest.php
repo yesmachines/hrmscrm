@@ -164,6 +164,7 @@ test('employee wallet api calculates salary rewards benefits and net average per
         ->assertJsonPath('data.cutoff_label', 'Till Oct-2026')
         ->assertJsonPath('data.completed_months', 10)
         ->assertJsonPath('data.salary.total_amount', 20000)
+        ->assertJsonPath('data.salary.per_month', 2000)
         ->assertJsonPath('data.salary.latest_net_salary', 10000)
         ->assertJsonPath('data.rewards.total_amount', 1000)
         ->assertJsonPath('data.rewards.claim_count', 2)
