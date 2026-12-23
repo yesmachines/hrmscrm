@@ -684,7 +684,7 @@ test('employee can fetch their reward summary stats for mobile dashboard', funct
         ->assertJsonMissingPath('data.recognition');
 });
 
-test('employee can fetch recognition recipients by shortcode for the current month', function () {
+test('employee can fetch recognition recipients for last quarter and last month', function () {
     config(['filesystems.salescrm_asset_url' => 'https://salescrm.example.test/storage/']);
     $this->regularEmployee->update(['image_url' => 'employees/Regular Photo.jpg']);
     $this->hrEmployee->update(['image_url' => 'https://images.example.test/hr.jpg']);
@@ -692,33 +692,13 @@ test('employee can fetch recognition recipients by shortcode for the current mon
     $categories = [];
 
     foreach ([
-        'STAR-OF-QUARTER' => 'Star of the Quarter',
-        'EXCEPTIONAL-PERFORMANCE' => 'Exceptional Performance Reward',
         'GOAT' => 'G.O.A.T',
-        'GB-PLUS' => 'GB+',
+        'STAR-OF-QUARTER' => 'Star of the Quarter',
+        'INDUSTRIAL-PHOTOGRAPHY' => 'Industrial Photography Reward',
     ] as $shortCode => $rewardName) {
         $categories[$shortCode] = RewardCategory::factory()->create([
             'reward_name' => $rewardName,
             'short_code' => $shortCode,
-        ]);
-    }
-
-    Reward::factory()->create([
-        'category_id' => $categories['STAR-OF-QUARTER']->id,
-        'submitted_by' => $this->regularEmployee->id,
-        'status' => 'approved',
-        'submitted_date' => now()->startOfMonth()->addDays(2),
-    ]);
-
-    foreach ([
-        [$this->regularEmployee->id, 'approved'],
-        [$this->hrEmployee->id, 'paid'],
-    ] as [$employeeId, $status]) {
-        Reward::factory()->create([
-            'category_id' => $categories['EXCEPTIONAL-PERFORMANCE']->id,
-            'submitted_by' => $employeeId,
-            'status' => $status,
-            'submitted_date' => now()->startOfMonth()->addDays(3),
         ]);
     }
 
@@ -734,64 +714,68 @@ test('employee can fetch recognition recipients by shortcode for the current mon
     }
 
     $latestEmployee = $additionalEmployees['latest'];
+    $lastQuarterStart = now()->subQuarterNoOverflow()->startOfQuarter();
+    $lastMonthStart = now()->subMonthNoOverflow()->startOfMonth();
 
-    $monthStart = now()->startOfMonth();
-    foreach ([
-        [$latestEmployee->id, 6],
-        [$additionalEmployees['earlier']->id, 1],
-        [$latestEmployee->id, 4],
-        [$this->regularEmployee->id, 5],
-    ] as [$employeeId, $daysFromMonthStart]) {
-        Reward::factory()->create([
-            'category_id' => $categories['EXCEPTIONAL-PERFORMANCE']->id,
-            'submitted_by' => $employeeId,
-            'status' => 'approved',
-            'submitted_date' => $monthStart->copy()->addDays($daysFromMonthStart),
-        ]);
-    }
-
-    Reward::factory()->create([
-        'category_id' => $categories['STAR-OF-QUARTER']->id,
-        'submitted_by' => $additionalEmployees['earlier']->id,
-        'status' => 'approved',
-        'submitted_date' => now()->subMonth()->startOfMonth()->addDays(2),
-    ]);
-
+    // GOAT (last quarter: approved + paid included, pending & current quarter excluded)
     Reward::factory()->create([
         'category_id' => $categories['GOAT']->id,
         'submitted_by' => $this->regularEmployee->id,
-        'status' => 'pending',
-        'submitted_date' => now()->startOfMonth()->addDays(4),
-    ]);
-
-    $gbNewestDate = now()->subMonth()->startOfMonth()->addDays(10);
-    $gbSecondDate = now()->subMonths(2)->startOfMonth()->addDays(5);
-    $gbThirdDate = now()->subMonths(3)->startOfMonth()->addDays(3);
-    $gbFourthDate = now()->subMonths(4)->startOfMonth()->addDays(2);
-
-    Reward::factory()->create([
-        'category_id' => $categories['GB-PLUS']->id,
-        'submitted_by' => $this->regularEmployee->id,
-        'status' => 'paid',
-        'submitted_date' => $gbNewestDate,
-    ]);
-    Reward::factory()->create([
-        'category_id' => $categories['GB-PLUS']->id,
-        'submitted_by' => $this->hrEmployee->id,
         'status' => 'approved',
-        'submitted_date' => $gbSecondDate,
+        'submitted_date' => $lastQuarterStart->copy()->addDays(5),
     ]);
     Reward::factory()->create([
-        'category_id' => $categories['GB-PLUS']->id,
+        'category_id' => $categories['GOAT']->id,
+        'submitted_by' => $this->hrEmployee->id,
+        'status' => 'pending',
+        'submitted_date' => $lastQuarterStart->copy()->addDays(10),
+    ]);
+    Reward::factory()->create([
+        'category_id' => $categories['GOAT']->id,
         'submitted_by' => $latestEmployee->id,
         'status' => 'paid',
-        'submitted_date' => $gbThirdDate,
+        'submitted_date' => now()->startOfQuarter()->addDays(1),
+    ]);
+
+    // STAR-OF-QUARTER (last quarter, returns null when none in last quarter)
+    Reward::factory()->create([
+        'category_id' => $categories['STAR-OF-QUARTER']->id,
+        'submitted_by' => $this->regularEmployee->id,
+        'status' => 'approved',
+        'submitted_date' => now()->startOfQuarter()->addDays(2),
+    ]);
+
+    // INDUSTRIAL-PHOTOGRAPHY (last month, up to 3 unique recipients, newest first)
+    Reward::factory()->create([
+        'category_id' => $categories['INDUSTRIAL-PHOTOGRAPHY']->id,
+        'submitted_by' => $latestEmployee->id,
+        'status' => 'paid',
+        'submitted_date' => $lastMonthStart->copy()->addDays(6),
     ]);
     Reward::factory()->create([
-        'category_id' => $categories['GB-PLUS']->id,
+        'category_id' => $categories['INDUSTRIAL-PHOTOGRAPHY']->id,
+        'submitted_by' => $this->regularEmployee->id,
+        'status' => 'approved',
+        'submitted_date' => $lastMonthStart->copy()->addDays(4),
+    ]);
+    Reward::factory()->create([
+        'category_id' => $categories['INDUSTRIAL-PHOTOGRAPHY']->id,
+        'submitted_by' => $this->hrEmployee->id,
+        'status' => 'paid',
+        'submitted_date' => $lastMonthStart->copy()->addDays(2),
+    ]);
+    Reward::factory()->create([
+        'category_id' => $categories['INDUSTRIAL-PHOTOGRAPHY']->id,
         'submitted_by' => $additionalEmployees['earlier']->id,
         'status' => 'approved',
-        'submitted_date' => $gbFourthDate,
+        'submitted_date' => $lastMonthStart->copy()->addDay(),
+    ]);
+    // Current month Industrial Photography should not be included
+    Reward::factory()->create([
+        'category_id' => $categories['INDUSTRIAL-PHOTOGRAPHY']->id,
+        'submitted_by' => $additionalEmployees['earlier']->id,
+        'status' => 'paid',
+        'submitted_date' => now()->startOfMonth()->addDay(),
     ]);
 
     $response = $this->withToken($this->regularToken)
@@ -799,51 +783,36 @@ test('employee can fetch recognition recipients by shortcode for the current mon
 
     $response->assertOk()
         ->assertJsonPath('statusCode', 200)
+        ->assertJsonMissingPath('data.EXCEPTIONAL-PERFORMANCE')
+        ->assertJsonMissingPath('data.GB-PLUS')
+        ->assertJsonPath('data.GOAT.id', $categories['GOAT']->id)
+        ->assertJsonPath('data.GOAT.name', 'G.O.A.T')
+        ->assertJsonCount(1, 'data.GOAT.employees')
+        ->assertJsonPath('data.GOAT.employees.0.id', $this->regularEmployee->id)
+        ->assertJsonPath('data.GOAT.employees.0.image', 'https://salescrm.example.test/storage/employees/Regular%20Photo.jpg')
         ->assertJsonPath('data.STAR-OF-QUARTER.id', $categories['STAR-OF-QUARTER']->id)
         ->assertJsonPath('data.STAR-OF-QUARTER.name', 'Star of the Quarter')
-        ->assertJsonCount(1, 'data.STAR-OF-QUARTER.employees')
-        ->assertJsonPath('data.STAR-OF-QUARTER.employees.0.id', $this->regularEmployee->id)
-        ->assertJsonPath('data.STAR-OF-QUARTER.employees.0.image', 'https://salescrm.example.test/storage/employees/Regular%20Photo.jpg')
-        ->assertJsonPath('data.EXCEPTIONAL-PERFORMANCE.id', $categories['EXCEPTIONAL-PERFORMANCE']->id)
-        ->assertJsonPath('data.EXCEPTIONAL-PERFORMANCE.employees', [
+        ->assertJsonPath('data.STAR-OF-QUARTER.employees', null)
+        ->assertJsonPath('data.INDUSTRIAL-PHOTOGRAPHY.id', $categories['INDUSTRIAL-PHOTOGRAPHY']->id)
+        ->assertJsonPath('data.INDUSTRIAL-PHOTOGRAPHY.name', 'Industrial Photography Reward')
+        ->assertJsonPath('data.INDUSTRIAL-PHOTOGRAPHY.employees', [
             [
                 'id' => $latestEmployee->id,
                 'name' => $latestEmployee->user->name,
                 'image' => null,
-                'submitted_date' => $monthStart->copy()->addDays(6)->toDateString(),
+                'submitted_date' => $lastMonthStart->copy()->addDays(6)->toDateString(),
             ],
             [
                 'id' => $this->regularEmployee->id,
                 'name' => $this->regularUser->name,
                 'image' => 'https://salescrm.example.test/storage/employees/Regular%20Photo.jpg',
-                'submitted_date' => $monthStart->copy()->addDays(5)->toDateString(),
+                'submitted_date' => $lastMonthStart->copy()->addDays(4)->toDateString(),
             ],
             [
                 'id' => $this->hrEmployee->id,
                 'name' => $this->hrUser->name,
                 'image' => 'https://images.example.test/hr.jpg',
-                'submitted_date' => $monthStart->copy()->addDays(3)->toDateString(),
-            ],
-        ])
-        ->assertJsonPath('data.GOAT.employees', null)
-        ->assertJsonPath('data.GB-PLUS.employees', [
-            [
-                'id' => $this->regularEmployee->id,
-                'name' => $this->regularUser->name,
-                'image' => 'https://salescrm.example.test/storage/employees/Regular%20Photo.jpg',
-                'submitted_date' => $gbNewestDate->toDateString(),
-            ],
-            [
-                'id' => $this->hrEmployee->id,
-                'name' => $this->hrUser->name,
-                'image' => 'https://images.example.test/hr.jpg',
-                'submitted_date' => $gbSecondDate->toDateString(),
-            ],
-            [
-                'id' => $latestEmployee->id,
-                'name' => $latestEmployee->user->name,
-                'image' => null,
-                'submitted_date' => $gbThirdDate->toDateString(),
+                'submitted_date' => $lastMonthStart->copy()->addDays(2)->toDateString(),
             ],
         ]);
 
@@ -853,6 +822,6 @@ test('employee can fetch recognition recipients by shortcode for the current mon
         ->getJson('/api/v1/hr/rewards/recognition');
 
     $hrResponse->assertOk()
-        ->assertJsonPath('data.STAR-OF-QUARTER.id', $categories['STAR-OF-QUARTER']->id)
-        ->assertJsonPath('data.EXCEPTIONAL-PERFORMANCE.employees', $response->json('data.EXCEPTIONAL-PERFORMANCE.employees'));
+        ->assertJsonPath('data.GOAT.id', $categories['GOAT']->id)
+        ->assertJsonPath('data.INDUSTRIAL-PHOTOGRAPHY.employees', $response->json('data.INDUSTRIAL-PHOTOGRAPHY.employees'));
 });

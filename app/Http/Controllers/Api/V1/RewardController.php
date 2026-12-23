@@ -296,16 +296,16 @@ class RewardController extends Controller
     }
 
     /**
-     * Get current-month recognition recipients grouped by reward category shortcode,
-     * falling back per category to the most recent qualifying recipients when empty.
+     * Get recognition recipients grouped by reward category shortcode:
+     * GOAT & Star of the Quarter for the last quarter, and Industrial Photography for the last month.
      */
     #[OA\Get(
         path: '/api/v1/rewards/recognition',
-        summary: 'Get recognition recipients by category (current month, or most recent if none)',
+        summary: 'Get recognition recipients by category (GOAT & Star of Quarter: last quarter, Industrial Photography: last month)',
         security: [['sanctum' => []]],
         tags: ['Rewards'],
         responses: [
-            new OA\Response(response: 200, description: 'Up to three unique recipients per category from the current month (or most recent qualifying rewards if none in the current month), newest first, with their latest qualifying submitted_date (YYYY-MM-DD)'),
+            new OA\Response(response: 200, description: 'Up to three unique qualifying recipients per category (GOAT and STAR-OF-QUARTER for last quarter; INDUSTRIAL-PHOTOGRAPHY for last month), newest first, with their latest qualifying submitted_date (YYYY-MM-DD)'),
             new OA\Response(response: 401, description: 'Unauthenticated'),
         ]
     )]
@@ -317,10 +317,9 @@ class RewardController extends Controller
         }
 
         $shortCodes = [
-            'STAR-OF-QUARTER',
-            'EXCEPTIONAL-PERFORMANCE',
             'GOAT',
-            'GB-PLUS',
+            'STAR-OF-QUARTER',
+            'INDUSTRIAL-PHOTOGRAPHY',
         ];
 
         $categories = RewardCategory::query()
@@ -329,42 +328,34 @@ class RewardController extends Controller
             ->get(['id', 'reward_name', 'short_code'])
             ->keyBy('short_code');
 
-        $currentMonth = now();
-        $monthStart = $currentMonth->copy()->startOfMonth();
-        $monthEnd = $currentMonth->copy()->endOfMonth();
+        $lastQuarterStart = now()->subQuarterNoOverflow()->startOfQuarter();
+        $lastQuarterEnd = $lastQuarterStart->copy()->endOfQuarter();
+        $lastMonthStart = now()->subMonthNoOverflow()->startOfMonth();
+        $lastMonthEnd = $lastMonthStart->copy()->endOfMonth();
 
-        $currentMonthRewards = $this->recognitionRewardsByCategory(
-            $categories->pluck('id')->all(),
-            fn (Builder $query) => $query->whereBetween('submitted_date', [$monthStart, $monthEnd]),
+        $lastQuarterCategoryIds = collect(['GOAT', 'STAR-OF-QUARTER'])
+            ->map(fn (string $code): ?int => $categories->get($code)?->id)
+            ->filter()
+            ->values()
+            ->all();
+
+        $lastMonthCategoryIds = collect(['INDUSTRIAL-PHOTOGRAPHY'])
+            ->map(fn (string $code): ?int => $categories->get($code)?->id)
+            ->filter()
+            ->values()
+            ->all();
+
+        $lastQuarterRewards = $this->recognitionRewardsByCategory(
+            $lastQuarterCategoryIds,
+            fn (Builder $query) => $query->whereBetween('submitted_date', [$lastQuarterStart, $lastQuarterEnd]),
         );
 
-        $employeesByCategoryId = [];
-        $missingCategoryIds = [];
+        $lastMonthRewards = $this->recognitionRewardsByCategory(
+            $lastMonthCategoryIds,
+            fn (Builder $query) => $query->whereBetween('submitted_date', [$lastMonthStart, $lastMonthEnd]),
+        );
 
-        foreach ($categories as $category) {
-            $employees = $this->formatRecognitionEmployees(
-                $currentMonthRewards->get($category->id, collect()),
-            );
-
-            if ($employees === []) {
-                $missingCategoryIds[] = $category->id;
-            } else {
-                $employeesByCategoryId[$category->id] = $employees;
-            }
-        }
-
-        if ($missingCategoryIds !== []) {
-            $fallbackRewards = $this->recognitionRewardsByCategory(
-                $missingCategoryIds,
-                fn (Builder $query) => $query->where('submitted_date', '<', $monthStart),
-            );
-
-            foreach ($missingCategoryIds as $categoryId) {
-                $employeesByCategoryId[$categoryId] = $this->formatRecognitionEmployees(
-                    $fallbackRewards->get($categoryId, collect()),
-                );
-            }
-        }
+        $rewardsByCategoryId = $lastQuarterRewards->union($lastMonthRewards);
 
         $recognition = [];
 
@@ -381,7 +372,9 @@ class RewardController extends Controller
                 continue;
             }
 
-            $employees = $employeesByCategoryId[$category->id] ?? [];
+            $employees = $this->formatRecognitionEmployees(
+                $rewardsByCategoryId->get($category->id, collect()),
+            );
 
             $recognition[$shortCode] = [
                 'id' => $category->id,

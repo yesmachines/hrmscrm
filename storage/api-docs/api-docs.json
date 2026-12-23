@@ -4427,12 +4427,12 @@
                 "tags": [
                     "Rewards"
                 ],
-                "summary": "Get recognition recipients by category (current month, or most recent if none)",
-                "description": "Get current-month recognition recipients grouped by reward category shortcode,\nfalling back per category to the most recent qualifying recipients when empty.",
+                "summary": "Get recognition recipients by category (GOAT & Star of Quarter: last quarter, Industrial Photography: last month)",
+                "description": "Get recognition recipients grouped by reward category shortcode:\nGOAT & Star of the Quarter for the last quarter, and Industrial Photography for the last month.",
                 "operationId": "769293b40ff1cb3c861630628be6be87",
                 "responses": {
                     "200": {
-                        "description": "Up to three unique recipients per category from the current month (or most recent qualifying rewards if none in the current month), newest first, with their latest qualifying submitted_date (YYYY-MM-DD)"
+                        "description": "Up to three unique qualifying recipients per category (GOAT and STAR-OF-QUARTER for last quarter; INDUSTRIAL-PHOTOGRAPHY for last month), newest first, with their latest qualifying submitted_date (YYYY-MM-DD)"
                     },
                     "401": {
                         "description": "Unauthenticated"
