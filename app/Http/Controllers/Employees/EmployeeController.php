@@ -165,11 +165,12 @@ class EmployeeController extends Controller
         $employee->load(['user:id,name,email', 'department:id,name']);
 
         $managers = $employee->managers()
-            ->with(['user:id,name,email', 'department:id,name'])
+            ->with(['user:id,name,email', 'department:id,name,code'])
             ->get()
             ->map(function (Employee $mgr) {
                 $pivotDeptId = $mgr->pivot?->department_id;
-                $dept = $pivotDeptId ? Department::find($pivotDeptId) ?? Division::find($pivotDeptId) : null;
+                $dept = $mgr->department
+                    ?? ($pivotDeptId ? Department::find($pivotDeptId) ?? Division::find($pivotDeptId) : null);
 
                 return [
                     'id' => $mgr->id,
@@ -178,17 +179,18 @@ class EmployeeController extends Controller
                     'emp_num' => $mgr->emp_num,
                     'designation' => $mgr->designation,
                     'division' => $mgr->division,
-                    'department_id' => $pivotDeptId,
+                    'department_id' => $mgr->department_id ?? $pivotDeptId,
                     'department' => $dept ? ['id' => $dept->id, 'name' => $dept->name, 'code' => $dept->code ?? null] : null,
                 ];
             });
 
         $subordinates = $employee->subordinates()
-            ->with(['user:id,name,email', 'department:id,name'])
+            ->with(['user:id,name,email', 'department:id,name,code'])
             ->get()
             ->map(function (Employee $sub) {
                 $pivotDeptId = $sub->pivot?->department_id;
-                $dept = $pivotDeptId ? Department::find($pivotDeptId) ?? Division::find($pivotDeptId) : null;
+                $dept = $sub->department
+                    ?? ($pivotDeptId ? Department::find($pivotDeptId) ?? Division::find($pivotDeptId) : null);
 
                 return [
                     'id' => $sub->id,
@@ -197,7 +199,7 @@ class EmployeeController extends Controller
                     'emp_num' => $sub->emp_num,
                     'designation' => $sub->designation,
                     'division' => $sub->division,
-                    'department_id' => $pivotDeptId,
+                    'department_id' => $sub->department_id ?? $pivotDeptId,
                     'department' => $dept ? ['id' => $dept->id, 'name' => $dept->name, 'code' => $dept->code ?? null] : null,
                 ];
             });
