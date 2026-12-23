@@ -166,20 +166,14 @@ test('employee wallet api calculates salary rewards benefits and net average per
         ->assertJsonPath('data.salary.total_amount', 20000)
         ->assertJsonPath('data.salary.per_month', 2000)
         ->assertJsonPath('data.salary.latest_net_salary', 10000)
-        ->assertJsonPath('data.rewards.total_amount', 1000)
-        ->assertJsonPath('data.rewards.claim_count', 2)
-        ->assertJsonPath('data.rewards.paid_amount', 1000)
-        ->assertJsonPath('data.rewards.paid_count', 1)
-        ->assertJsonPath('data.rewards.approved_amount', 1200)
-        ->assertJsonPath('data.rewards.approved_count', 1)
-        ->assertJsonPath('data.rewards.pending_amount', 2200)
-        ->assertJsonPath('data.benefits.total_amount', 1000)
-        ->assertJsonPath('data.benefits.claim_count', 2)
-        ->assertJsonPath('data.benefits.paid_amount', 1000)
-        ->assertJsonPath('data.benefits.paid_count', 1)
-        ->assertJsonPath('data.benefits.approved_amount', 800)
-        ->assertJsonPath('data.benefits.approved_count', 1)
-        ->assertJsonPath('data.benefits.pending_amount', 1800)
+        ->assertJsonPath('data.rewards', [
+            'main_amount' => 2200,
+            'sub_amount' => 1200,
+        ])
+        ->assertJsonPath('data.benefits', [
+            'main_amount' => 1800,
+            'sub_amount' => 800,
+        ])
         ->assertJsonPath('data.net_average_earning.combined_total', 22200)
         ->assertJsonPath('data.net_average_earning.combined_total_with_benefits', 24000)
         ->assertJsonPath('data.net_average_earning.per_month', 2220)
