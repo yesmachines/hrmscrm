@@ -42,11 +42,13 @@ class EmployeeWalletService
      *     },
      *     rewards: array{
      *         main_amount: float,
-     *         sub_amount: float
+     *         sub_amount: float,
+     *         claim_count: int
      *     },
      *     benefits: array{
      *         main_amount: float,
-     *         sub_amount: float
+     *         sub_amount: float,
+     *         claim_count: int
      *     },
      *     net_average_earning: array{
      *         combined_total: float,
@@ -81,28 +83,34 @@ class EmployeeWalletService
             ->where('submitted_by', $employee->id)
             ->whereIn('status', ['approved', 'paid'])
             ->whereBetween('submitted_date', [$yearStart, $cutoffEnd])
-            ->selectRaw('status, COALESCE(SUM(amount), 0) as total_amount')
+            ->selectRaw('status, COALESCE(SUM(amount), 0) as total_amount, COUNT(*) as total_count')
             ->groupBy('status')
             ->get()
             ->keyBy('status');
 
         $rewardsApprovedTotal = round((float) ($rewardStats->get('approved')->total_amount ?? 0), 2);
+        $rewardsApprovedCount = (int) ($rewardStats->get('approved')->total_count ?? 0);
         $rewardsPaidTotal = round((float) ($rewardStats->get('paid')->total_amount ?? 0), 2);
+        $rewardsPaidCount = (int) ($rewardStats->get('paid')->total_count ?? 0);
         $rewardsTotal = round($rewardsApprovedTotal + $rewardsPaidTotal, 2);
+        $rewardsCount = $rewardsApprovedCount + $rewardsPaidCount;
 
         // 3. Benefits (Approved + Paid for main_amount, Approved only for sub_amount)
         $benefitStats = BenefitRequest::query()
             ->where('employee_id', $employee->id)
             ->whereIn('status', ['approved', 'paid'])
             ->whereBetween('request_date', [$yearStart->toDateString(), $cutoffEnd->toDateString()])
-            ->selectRaw('status, COALESCE(SUM(amount), 0) as total_amount')
+            ->selectRaw('status, COALESCE(SUM(amount), 0) as total_amount, COUNT(*) as total_count')
             ->groupBy('status')
             ->get()
             ->keyBy('status');
 
         $benefitsApprovedTotal = round((float) ($benefitStats->get('approved')->total_amount ?? 0), 2);
+        $benefitsApprovedCount = (int) ($benefitStats->get('approved')->total_count ?? 0);
         $benefitsPaidTotal = round((float) ($benefitStats->get('paid')->total_amount ?? 0), 2);
+        $benefitsPaidCount = (int) ($benefitStats->get('paid')->total_count ?? 0);
         $benefitsTotal = round($benefitsApprovedTotal + $benefitsPaidTotal, 2);
+        $benefitsCount = $benefitsApprovedCount + $benefitsPaidCount;
 
         $combinedTotal = round($salaryTotal + $rewardsTotal, 2);
         $combinedTotalWithBenefits = round($salaryTotal + $rewardsTotal + $benefitsTotal, 2);
@@ -127,10 +135,12 @@ class EmployeeWalletService
             'rewards' => [
                 'main_amount' => $rewardsTotal,
                 'sub_amount' => $rewardsApprovedTotal,
+                'claim_count' => $rewardsCount,
             ],
             'benefits' => [
                 'main_amount' => $benefitsTotal,
                 'sub_amount' => $benefitsApprovedTotal,
+                'claim_count' => $benefitsCount,
             ],
             'net_average_earning' => [
                 'combined_total' => $combinedTotal,

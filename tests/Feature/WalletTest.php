@@ -169,10 +169,12 @@ test('employee wallet api calculates salary rewards benefits and net average per
         ->assertJsonPath('data.rewards', [
             'main_amount' => 2200,
             'sub_amount' => 1200,
+            'claim_count' => 2,
         ])
         ->assertJsonPath('data.benefits', [
             'main_amount' => 1800,
             'sub_amount' => 800,
+            'claim_count' => 2,
         ])
         ->assertJsonPath('data.net_average_earning.combined_total', 22200)
         ->assertJsonPath('data.net_average_earning.combined_total_with_benefits', 24000)
