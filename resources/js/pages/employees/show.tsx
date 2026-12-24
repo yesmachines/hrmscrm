@@ -5,6 +5,13 @@ import EmployeeController from '@/actions/App/Http/Controllers/Employees/Employe
 import EmployeeCombobox from '@/components/employee-combobox';
 import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { formatDate } from '@/lib/date-format';
 import { dashboard } from '@/routes';
 
@@ -538,20 +545,36 @@ export default function EmployeesShow({
                                     <label className="text-xs font-medium text-foreground">
                                         Select Department
                                     </label>
-                                    <select
-                                        name="department_id"
-                                        className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs"
+                                    <Select
+                                        defaultValue="default"
+                                        onValueChange={(val) => {
+                                            const hiddenInput = document.getElementById('assign-manager-department-id') as HTMLInputElement | null;
+                                            if (hiddenInput) {
+                                                hiddenInput.value = val === 'default' ? '' : val;
+                                            }
+                                        }}
                                     >
-                                        <option value="">
-                                            Default / Sales
-                                        </option>
-                                        {departments.map((d) => (
-                                            <option key={d.id} value={d.id}>
-                                                {d.name}{' '}
-                                                {d.code ? `(${d.code})` : ''}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        <SelectTrigger aria-label="Select Department" className="w-full">
+                                            <SelectValue placeholder="Default / Sales" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="default">
+                                                Default / Sales
+                                            </SelectItem>
+                                            {departments.map((d) => (
+                                                <SelectItem key={d.id} value={String(d.id)}>
+                                                    {d.name}{' '}
+                                                    {d.code ? `(${d.code})` : ''}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    <input
+                                        id="assign-manager-department-id"
+                                        type="hidden"
+                                        name="department_id"
+                                        defaultValue=""
+                                    />
                                 </div>
 
                                 <Button type="submit" size="sm">

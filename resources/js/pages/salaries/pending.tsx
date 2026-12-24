@@ -7,7 +7,8 @@ import { SalaryNavigation, money } from '@/components/salary-list';
 import type { Salary } from '@/components/salary-list';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { pending } from '@/routes/salaries';
+import { dashboard } from '@/routes';
+import { index as salariesIndex, pending } from '@/routes/salaries';
 import { activate as activateDrafts } from '@/routes/salaries/drafts';
 import { activate as activateImportBatch } from '@/routes/salaries/import-batches';
 
@@ -109,17 +110,7 @@ function PendingPage({
             </header>
             <SalaryNavigation current="pending" month={month ?? ''} />
             <section className="space-y-4 rounded-lg border bg-card p-4 sm:p-6">
-                <form
-                    className="flex flex-wrap items-end gap-3"
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        router.get(
-                            pending.url({
-                                query: { month: filterMonth || null },
-                            }),
-                        );
-                    }}
-                >
+                <div className="flex flex-wrap items-end gap-3">
                     <div className="grid gap-1 text-sm">
                         <label htmlFor="salary-pending-month">
                             Salary month
@@ -127,16 +118,33 @@ function PendingPage({
                         <MonthPicker
                             clearable
                             id="salary-pending-month"
-                            onChange={setFilterMonth}
+                            onChange={(nextMonth) => {
+                                setFilterMonth(nextMonth);
+                                router.get(
+                                    pending.url({
+                                        query: { month: nextMonth || null },
+                                    }),
+                                    {},
+                                    { preserveState: true, preserveScroll: true, replace: true },
+                                );
+                            }}
                             placeholder="All months"
                             value={filterMonth}
                         />
                     </div>
-                    <Button type="submit">Apply filter</Button>
-                    <Button asChild type="button" variant="outline">
-                        <Link href={pending.url()}>Show all drafts</Link>
-                    </Button>
-                </form>
+                    {filterMonth !== '' && (
+                        <Button
+                            onClick={() => {
+                                setFilterMonth('');
+                                router.get(pending.url(), {}, { preserveScroll: true });
+                            }}
+                            type="button"
+                            variant="outline"
+                        >
+                            Reset Filters
+                        </Button>
+                    )}
+                </div>
 
                 {canApprove && batchIds.length > 0 && (
                     <div className="space-y-2 rounded-md border bg-muted/20 p-4">
@@ -322,3 +330,11 @@ function PendingPage({
         </div>
     );
 }
+
+PendingSalaryDrafts.layout = {
+    breadcrumbs: [
+        { title: 'Dashboard', href: dashboard() },
+        { title: 'Salaries', href: salariesIndex.url() },
+        { title: 'Pending drafts', href: pending.url() },
+    ],
+};

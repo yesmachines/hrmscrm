@@ -4,7 +4,8 @@ import Pagination from '@/components/pagination';
 import type { PaginationLink } from '@/components/pagination';
 import { SalaryNavigation } from '@/components/salary-list';
 import { formatDateTime } from '@/lib/date-format';
-import { changes, employeeHistory } from '@/routes/salaries';
+import { dashboard } from '@/routes';
+import { changes, employeeHistory, index as salariesIndex } from '@/routes/salaries';
 
 interface Props {
     month: string;
@@ -145,3 +146,11 @@ export default function SalaryChanges({ month, histories }: Props) {
         </div>
     );
 }
+
+SalaryChanges.layout = {
+    breadcrumbs: [
+        { title: 'Dashboard', href: dashboard() },
+        { title: 'Salaries', href: salariesIndex.url() },
+        { title: 'Audit log', href: changes.url() },
+    ],
+};

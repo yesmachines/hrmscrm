@@ -22,7 +22,8 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { destroy, pending, records, store, update } from '@/routes/salaries';
+import { dashboard } from '@/routes';
+import { destroy, index as salariesIndex, pending, records, store, update } from '@/routes/salaries';
 
 interface Props {
     month: string;
@@ -565,3 +566,11 @@ function RecordsPage({
         </div>
     );
 }
+
+SalaryRecords.layout = {
+    breadcrumbs: [
+        { title: 'Dashboard', href: dashboard() },
+        { title: 'Salaries', href: salariesIndex.url() },
+        { title: 'Salary records', href: records.url() },
+    ],
+};

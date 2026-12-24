@@ -7,7 +7,8 @@ import {
 } from '@/components/salary-list';
 import type { Amounts } from '@/components/salary-list';
 import { Button } from '@/components/ui/button';
-import { comparison } from '@/routes/salaries';
+import { dashboard } from '@/routes';
+import { comparison, index as salariesIndex } from '@/routes/salaries';
 
 interface Props {
     month: string;
@@ -107,3 +108,11 @@ export default function SalaryComparison({
         </div>
     );
 }
+
+SalaryComparison.layout = {
+    breadcrumbs: [
+        { title: 'Dashboard', href: dashboard() },
+        { title: 'Salaries', href: salariesIndex.url() },
+        { title: 'Comparison', href: comparison.url() },
+    ],
+};

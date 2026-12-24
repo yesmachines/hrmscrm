@@ -1,7 +1,8 @@
 import { Head, router } from '@inertiajs/react';
 import { EmployeePicker, SalaryNavigation, SalaryTable } from '@/components/salary-list';
 import type { EmployeeOption, SalaryList } from '@/components/salary-list';
-import { employeeHistory } from '@/routes/salaries';
+import { dashboard } from '@/routes';
+import { employeeHistory, index as salariesIndex } from '@/routes/salaries';
 
 interface Props {
     month: string;
@@ -39,3 +40,11 @@ export default function EmployeeSalaryHistory({ month, employee, employees, sala
         </div>
     );
 }
+
+EmployeeSalaryHistory.layout = {
+    breadcrumbs: [
+        { title: 'Dashboard', href: dashboard() },
+        { title: 'Salaries', href: salariesIndex.url() },
+        { title: 'Employee history', href: employeeHistory.url() },
+    ],
+};

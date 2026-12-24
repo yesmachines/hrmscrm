@@ -55,7 +55,10 @@ class EmployeeManagerController extends Controller
             ->get(['id', 'name', 'code']);
 
         $totalAssignments = EmployeeManager::query()->count();
-        $assignedEmployeesCount = EmployeeManager::query()->distinct('employee_id')->count('employee_id');
+        $assignedEmployeesCount = Employee::query()
+            ->where('status', 1)
+            ->has('reportingManagers')
+            ->count();
         $activeManagersCount = Employee::query()
             ->where('status', 1)
             ->whereHas('reportingSubordinates.employee', function (Builder $query) {
