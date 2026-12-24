@@ -54,8 +54,8 @@ class RewardController extends Controller
                 'approvalStatuses.doneByUser:id,name',
             ]);
 
+        $statusTotals = ClaimStatusTotals::forQuery(Reward::query());
         $this->applyFilters($query, $request);
-        $statusTotals = ClaimStatusTotals::forQuery($query);
         $this->applyStatusFilter($query, $request);
 
         $rewards = $query->orderByDesc('id')

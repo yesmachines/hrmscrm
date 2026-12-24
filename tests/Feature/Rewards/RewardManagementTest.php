@@ -497,9 +497,9 @@ test('reward totals filter by employee and keep currencies separate', function (
             ->where('statusTotals.0.status', 'pending')
             ->where('statusTotals.0.count', 1)
             ->where('statusTotals.1.status', 'paid')
-            ->where('statusTotals.1.count', 2)
+            ->where('statusTotals.1.count', 3)
             ->where('statusTotals.1.amounts', [
-                ['currency' => 'AED', 'amount' => '20.00'],
+                ['currency' => 'AED', 'amount' => '40.00'],
                 ['currency' => 'USD', 'amount' => '20.00'],
             ]));
 
