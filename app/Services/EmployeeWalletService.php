@@ -67,16 +67,16 @@ class EmployeeWalletService
         $completedMonths = $this->completedMonthsForEmployee($employee, $cutoffStart);
         $cutoffLabel = 'Till '.$cutoffStart->format('M-Y');
 
-        // 1. Salary (active = Approved/Paid; net_salary is EncryptedDecimal so sum in PHP)
+        // 1. Salary (active = Approved/Paid; gross_salary is EncryptedDecimal so sum in PHP)
         $salaries = MonthlySalary::query()
             ->active()
             ->whereRaw('LOWER(employee_id) = ?', [mb_strtolower(trim((string) $employee->emp_num))])
             ->whereBetween('salary_month', [$yearStart->toDateString(), $cutoffEnd->toDateString()])
             ->orderByDesc('salary_month')
-            ->get(['id', 'net_salary', 'currency', 'salary_month']);
+            ->get(['id', 'gross_salary', 'currency', 'salary_month']);
 
-        $salaryTotal = round((float) $salaries->sum(fn (MonthlySalary $s): float => (float) $s->net_salary), 2);
-        $latestNetSalary = $salaries->isNotEmpty() ? round((float) $salaries->first()->net_salary, 2) : 0.0;
+        $salaryTotal = round((float) $salaries->sum(fn (MonthlySalary $s): float => (float) $s->gross_salary), 2);
+        $latestNetSalary = $salaries->isNotEmpty() ? round((float) $salaries->first()->gross_salary, 2) : 0.0;
 
         // 2. Rewards (Approved + Paid for main_amount, Approved only for sub_amount)
         $rewardStats = Reward::query()
@@ -185,7 +185,7 @@ class EmployeeWalletService
             ->whereIn(DB::raw('LOWER(employee_id)'), $empNumsLower)
             ->whereBetween('salary_month', [$yearStart->toDateString(), $cutoffEnd->toDateString()])
             ->orderByDesc('salary_month')
-            ->get(['employee_id', 'net_salary', 'currency', 'salary_month'])
+            ->get(['employee_id', 'gross_salary', 'currency', 'salary_month'])
             ->groupBy(fn (MonthlySalary $s): string => mb_strtolower(trim((string) $s->employee_id)));
 
         $rewardsByEmp = Reward::query()
@@ -217,8 +217,8 @@ class EmployeeWalletService
             $completedMonths = $this->completedMonthsForEmployee($employee, $cutoffStart);
             $codeKey = mb_strtolower(trim((string) $employee->emp_num));
             $empSalaries = $salariesByCode->get($codeKey, collect());
-            $salaryTotal = round((float) $empSalaries->sum(fn (MonthlySalary $s): float => (float) $s->net_salary), 2);
-            $latestSalary = $empSalaries->isNotEmpty() ? round((float) $empSalaries->first()->net_salary, 2) : 0.0;
+            $salaryTotal = round((float) $empSalaries->sum(fn (MonthlySalary $s): float => (float) $s->gross_salary), 2);
+            $latestSalary = $empSalaries->isNotEmpty() ? round((float) $empSalaries->first()->gross_salary, 2) : 0.0;
 
             $rewardRow = $rewardsByEmp->get($employee->id);
             $rewardsTotal = round((float) ($rewardRow->total_amount ?? 0), 2);
