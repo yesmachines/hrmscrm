@@ -20,12 +20,23 @@ class WorkFromHomeController extends Controller
     public function index(Request $request): Response
     {
         $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
             'employee_id' => ['nullable', 'integer', 'exists:salescrm.employees,id'],
             'status' => ['nullable', Rule::in([0, 1])],
         ]);
 
+        $search = trim((string) ($filters['search'] ?? ''));
+
         $schedules = WorkFromHomeSchedule::query()
             ->with(['employee.user:id,name', 'employee.department:id,name'])
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->whereHas('employee', function ($emp) use ($search): void {
+                    $emp->where('emp_num', 'like', "%{$search}%")
+                        ->orWhere('employee_code', 'like', "%{$search}%")
+                        ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%"))
+                        ->orWhereHas('department', fn ($d) => $d->where('name', 'like', "%{$search}%"));
+                });
+            })
             ->when(isset($filters['employee_id']), fn ($query) => $query->where('employee_id', $filters['employee_id']))
             ->when(isset($filters['status']), fn ($query) => $query->where('status', $filters['status']))
             ->orderByDesc('created_at')
@@ -44,9 +55,24 @@ class WorkFromHomeController extends Controller
             return $schedule;
         });
 
+        $employees = Employee::query()
+            ->with('user:id,name')
+            ->select('id', 'user_id', 'emp_num', 'employee_code')
+            ->where('status', 1)
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Employee $employee): array => [
+                'value' => (string) $employee->id,
+                'label' => $employee->user?->name
+                    ? "{$employee->user->name} ({$employee->emp_num})"
+                    : ($employee->emp_num ?: "Employee #{$employee->id}"),
+            ]);
+
         return Inertia::render('wfh-schedules/index', [
             'schedules' => $schedules,
+            'employees' => $employees,
             'filters' => [
+                'search' => $search,
                 'employee_id' => $filters['employee_id'] ?? null,
                 'status' => $filters['status'] ?? null,
             ],

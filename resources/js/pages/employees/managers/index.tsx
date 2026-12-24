@@ -20,6 +20,7 @@ import EmployeeController from '@/actions/App/Http/Controllers/Employees/Employe
 import EmployeeManagerController from '@/actions/App/Http/Controllers/Employees/EmployeeManagerController';
 import { DeleteConfirmDialog } from '@/components/delete-confirm-dialog';
 import EmployeeCombobox from '@/components/employee-combobox';
+import SearchInput from '@/components/search-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -33,6 +34,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { dashboard } from '@/routes';
 
 type EmployeeSummary = {
@@ -263,18 +271,23 @@ export default function EmployeeManagersIndex({
         priority: 1,
     });
 
-    const handleFilterSubmit = (e: FormEvent) => {
-        e.preventDefault();
+    const applyFilters = (overrides: {
+        search?: string;
+        department_id?: string;
+        manager_id?: string;
+        priority?: string;
+        tab?: string;
+    } = {}) => {
         router.get(
             EmployeeManagerController.index.url(),
             {
-                search,
-                department_id: departmentFilter,
-                manager_id: managerFilter,
-                priority: priorityFilter,
-                tab: currentTab,
+                search: overrides.search ?? search,
+                department_id: overrides.department_id ?? departmentFilter,
+                manager_id: overrides.manager_id ?? managerFilter,
+                priority: overrides.priority ?? priorityFilter,
+                tab: overrides.tab ?? currentTab,
             },
-            { preserveState: true },
+            { preserveState: true, preserveScroll: true, replace: true },
         );
     };
 
@@ -468,7 +481,7 @@ export default function EmployeeManagersIndex({
         <>
             <Head title="Assign Employees to Manager" />
 
-            <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 sm:p-6 md:p-8">
+            <div className="mx-auto flex w-full max-w-full 2xl:max-w-[1600px] flex-1 flex-col gap-6 p-6 md:p-8">
                 {/* Header */}
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
@@ -664,88 +677,82 @@ export default function EmployeeManagersIndex({
                     </div>
 
                     {/* Filter and Search Bar */}
-                    <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-xs">
-                        <form
-                            onSubmit={handleFilterSubmit}
-                            className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
-                        >
-                            <div className="relative flex-1">
-                                <Search className="absolute top-2.5 left-3 h-4 w-4 text-muted-foreground" />
-                                <Input
-                                    type="text"
-                                    placeholder="Search by employee name, manager name, designation, or department..."
-                                    className="bg-background pl-9"
-                                    value={search}
-                                    onChange={(e) => setSearch(e.target.value)}
-                                />
-                            </div>
+                    <div className="rounded-xl border border-border/60 bg-card p-4 shadow-sm">
+                        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                            <SearchInput
+                                value={search}
+                                onChange={setSearch}
+                                onSearch={(val) => applyFilters({ search: val })}
+                                placeholder="Search by employee name, manager name, designation, or department..."
+                                className="relative flex-1"
+                            />
 
                             <div className="flex flex-wrap items-center gap-2.5">
-                                <select
-                                    value={departmentFilter}
-                                    onChange={(e) =>
-                                        setDepartmentFilter(e.target.value)
-                                    }
-                                    className="h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground focus:ring-1 focus:ring-ring focus:outline-hidden"
+                                <Select
+                                    value={departmentFilter || 'all'}
+                                    onValueChange={(val) => {
+                                        const next = val === 'all' ? '' : val;
+                                        setDepartmentFilter(next);
+                                        applyFilters({ department_id: next });
+                                    }}
                                 >
-                                    <option value="">All Departments</option>
-                                    {departments.map((d) => (
-                                        <option key={d.id} value={d.id}>
-                                            {d.name}{' '}
-                                            {d.code ? `(${d.code})` : ''}
-                                        </option>
-                                    ))}
-                                </select>
+                                    <SelectTrigger aria-label="Department" className="w-48">
+                                        <SelectValue placeholder="All Departments" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">All Departments</SelectItem>
+                                        {departments.map((d) => (
+                                            <SelectItem key={d.id} value={String(d.id)}>
+                                                {d.name}{' '}
+                                                {d.code ? `(${d.code})` : ''}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
 
-                                <select
-                                    value={priorityFilter}
-                                    onChange={(e) =>
-                                        setPriorityFilter(e.target.value)
-                                    }
-                                    className="h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground focus:ring-1 focus:ring-ring focus:outline-hidden"
+                                <Select
+                                    value={priorityFilter || 'all'}
+                                    onValueChange={(val) => {
+                                        const next = val === 'all' ? '' : val;
+                                        setPriorityFilter(next);
+                                        applyFilters({ priority: next });
+                                    }}
                                 >
-                                    <option value="">All Priorities</option>
-                                    <option value="1">
-                                        Priority 1 (Primary)
-                                    </option>
-                                    <option value="2">
-                                        Priority 2 (Secondary)
-                                    </option>
-                                    <option value="3">Priority 3</option>
-                                </select>
-
-                                <Button
-                                    type="submit"
-                                    size="sm"
-                                    variant="secondary"
-                                >
-                                    <Filter className="mr-1.5 h-3.5 w-3.5" />
-                                    Filter
-                                </Button>
+                                    <SelectTrigger aria-label="Priority" className="w-44">
+                                        <SelectValue placeholder="All Priorities" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">All Priorities</SelectItem>
+                                        <SelectItem value="1">
+                                            Priority 1 (Primary)
+                                        </SelectItem>
+                                        <SelectItem value="2">
+                                            Priority 2 (Secondary)
+                                        </SelectItem>
+                                        <SelectItem value="3">Priority 3</SelectItem>
+                                    </SelectContent>
+                                </Select>
 
                                 {hasActiveFilters && (
                                     <Button
                                         type="button"
-                                        size="sm"
-                                        variant="ghost"
+                                        variant="outline"
                                         onClick={handleClearFilters}
-                                        className="text-muted-foreground"
                                     >
-                                        <X className="mr-1 h-3.5 w-3.5" />
-                                        Clear
+                                        Reset Filters
                                     </Button>
                                 )}
                             </div>
-                        </form>
+                        </div>
                     </div>
                 </div>
 
                 {/* Employees & Manager Assignments Table */}
-                <div className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs">
+                <div className="overflow-hidden rounded-xl border border-border/60 bg-card shadow-xs">
                     <div className="overflow-x-auto">
                         {isManagersView ? (
                             <table className="w-full text-left text-sm">
-                                <thead className="border-b border-border/70 bg-muted/40 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                                <thead className="border-b border-border/70 bg-muted/40 text-xs font-semibold tracking-wider text-muted-foreground ">
                                     <tr>
                                         <th className="px-6 py-3.5">
                                             Reporting Manager
@@ -1027,7 +1034,7 @@ export default function EmployeeManagersIndex({
                             </table>
                         ) : (
                             <table className="w-full text-left text-sm">
-                                <thead className="border-b border-border/70 bg-muted/40 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                                <thead className="border-b border-border/70 bg-muted/40 text-xs font-semibold tracking-wider text-muted-foreground ">
                                     <tr>
                                         <th className="px-6 py-3.5">
                                             Employee

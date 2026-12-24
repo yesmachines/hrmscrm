@@ -15,16 +15,48 @@ class LeaveBalanceController extends Controller
 {
     public function __construct(private readonly LeaveBalanceAdjustmentService $leaveBalanceAdjustmentService) {}
 
-    public function index()
+    public function index(Request $request)
     {
+        $search = trim($request->string('search')->toString());
+        $leaveTypeId = $request->string('leave_type_id')->toString();
+        $year = $request->string('year')->toString();
+
         $balances = LeaveBalance::with([
             'employee:id,user_id,emp_num,employee_code',
             'employee.user:id,name',
             'leaveType:id,leave_name',
-        ])->orderBy('id', 'desc')->paginate(15);
+        ])
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->whereHas('employee', function ($emp) use ($search): void {
+                    $emp->where('emp_num', 'like', "%{$search}%")
+                        ->orWhere('employee_code', 'like', "%{$search}%")
+                        ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%"));
+                });
+            })
+            ->when($leaveTypeId !== '', fn ($query) => $query->where('leave_type_id', (int) $leaveTypeId))
+            ->when($year !== '', fn ($query) => $query->where('year', (int) $year))
+            ->orderBy('id', 'desc')
+            ->paginate(15)
+            ->withQueryString();
+
+        $years = LeaveBalance::query()
+            ->distinct()
+            ->orderByDesc('year')
+            ->pluck('year')
+            ->merge([now()->year - 1, now()->year, now()->year + 1])
+            ->unique()
+            ->sortDesc()
+            ->values();
 
         return Inertia::render('leave-balances/index', [
             'balances' => $balances,
+            'leaveTypes' => LeaveType::query()->select('id', 'leave_name')->orderBy('leave_name')->get(),
+            'years' => $years,
+            'filters' => [
+                'search' => $search,
+                'leave_type_id' => $leaveTypeId,
+                'year' => $year,
+            ],
         ]);
     }
 

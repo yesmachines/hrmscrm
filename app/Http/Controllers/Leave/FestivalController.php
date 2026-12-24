@@ -14,9 +14,19 @@ use Inertia\Response;
 
 class FestivalController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $search = trim($request->string('search')->toString());
+        $status = $request->string('status')->toString();
+
         $festivals = Festival::query()
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($sub) use ($search): void {
+                    $sub->where('name', 'like', "%{$search}%")
+                        ->orWhere('religion', 'like', "%{$search}%");
+                });
+            })
+            ->when($status !== '', fn ($query) => $query->where('is_active', (bool) (int) $status))
             ->orderByDesc('id')
             ->paginate(10)
             ->withQueryString()
@@ -24,6 +34,10 @@ class FestivalController extends Controller
 
         return Inertia::render('festivals/index', [
             'festivals' => $festivals,
+            'filters' => [
+                'search' => $search,
+                'status' => $status,
+            ],
         ]);
     }
 

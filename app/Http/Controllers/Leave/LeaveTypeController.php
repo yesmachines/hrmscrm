@@ -18,10 +18,20 @@ class LeaveTypeController extends Controller
 {
     public function __construct(private readonly LeavePolicyService $leavePolicyService) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $search = trim($request->string('search')->toString());
+        $status = $request->string('status')->toString();
+
         $leaveTypes = LeaveType::query()
             ->with(['policies.organisation:id,org_name', 'policies.tiers'])
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($sub) use ($search): void {
+                    $sub->where('leave_name', 'like', "%{$search}%")
+                        ->orWhere('code', 'like', "%{$search}%");
+                });
+            })
+            ->when($status !== '', fn ($query) => $query->where('status', (int) $status))
             ->orderByDesc('id')
             ->paginate(10)
             ->withQueryString()
@@ -29,6 +39,10 @@ class LeaveTypeController extends Controller
 
         return Inertia::render('leave-types/index', [
             'leaveTypes' => $leaveTypes,
+            'filters' => [
+                'search' => $search,
+                'status' => $status,
+            ],
         ]);
     }
 

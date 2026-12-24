@@ -1,8 +1,17 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { Eye } from 'lucide-react';
+import { useState } from 'react';
 import IdeaController from '@/actions/App/Http/Controllers/IdeaController';
 import Heading from '@/components/heading';
+import SearchInput from '@/components/search-input';
 import { Button } from '@/components/ui/button';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { formatDate } from '@/lib/date-format';
 import { dashboard } from '@/routes';
 
@@ -24,7 +33,33 @@ type PaginatedIdeas = {
     links: { url: string | null; label: string; active: boolean }[];
 };
 
-export default function IdeasIndex({ ideas }: { ideas: PaginatedIdeas }) {
+type Filters = {
+    search?: string;
+    status?: string;
+};
+
+export default function IdeasIndex({
+    ideas,
+    filters = {},
+}: {
+    ideas: PaginatedIdeas;
+    filters?: Filters;
+}) {
+    const [search, setSearch] = useState(filters?.search ?? '');
+    const [status, setStatus] = useState(filters?.status ?? '');
+    const hasActiveFilters = Boolean(search.trim() || status);
+
+    const applyFilters = (overrides: Filters = {}) => {
+        router.get(
+            IdeaController.index.url(),
+            {
+                search: overrides.search ?? search,
+                status: overrides.status ?? status,
+            },
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
+    };
+
     return (
         <>
             <Head title="Ideas" />
@@ -37,7 +72,51 @@ export default function IdeasIndex({ ideas }: { ideas: PaginatedIdeas }) {
                     />
                 </div>
 
-                <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border/60 bg-card p-4 shadow-sm">
+                    <SearchInput
+                        value={search}
+                        onChange={setSearch}
+                        onSearch={(val) => applyFilters({ search: val })}
+                        placeholder="Search by idea title or employee..."
+                        className="relative flex-1 min-w-[220px] max-w-md"
+                    />
+                    <Select
+                        value={status || 'all'}
+                        onValueChange={(val) => {
+                            const next = val === 'all' ? '' : val;
+                            setStatus(next);
+                            applyFilters({ status: next });
+                        }}
+                    >
+                        <SelectTrigger aria-label="Status" className="w-44">
+                            <SelectValue placeholder="All statuses" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All statuses</SelectItem>
+                            <SelectItem value="submitted">Submitted</SelectItem>
+                            <SelectItem value="accepted">Accepted</SelectItem>
+                            <SelectItem value="approved">Approved</SelectItem>
+                            <SelectItem value="rejected">Rejected</SelectItem>
+                            <SelectItem value="implemented">Implemented</SelectItem>
+                        </SelectContent>
+                    </Select>
+                    {hasActiveFilters && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="ml-auto"
+                            onClick={() => {
+                                setSearch('');
+                                setStatus('');
+                                router.get(IdeaController.index.url(), {}, { preserveScroll: true });
+                            }}
+                        >
+                            Reset Filters
+                        </Button>
+                    )}
+                </div>
+
+                <div className="overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm">
                     <table className="w-full text-left text-sm">
                         <thead className="border-b border-border bg-muted/40 text-muted-foreground">
                             <tr>

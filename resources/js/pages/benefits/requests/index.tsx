@@ -10,6 +10,7 @@ import EmployeeCombobox from '@/components/employee-combobox';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
 import Pagination from '@/components/pagination';
+import SearchInput from '@/components/search-input';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -207,12 +208,19 @@ export default function BenefitRequestsIndex({
         );
     };
 
-    const applyFilters = (event: React.FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
+    const applyFilters = (overrides: Partial<Filters & { per_page?: number }> = {}) => {
         router.get(
             index.url(),
-            { search, status, benefit_type_id: benefitTypeId, employee_id: employeeId, ...dateRange, per_page: requests.per_page },
-            { preserveState: true, replace: true },
+            {
+                search,
+                status,
+                benefit_type_id: benefitTypeId,
+                employee_id: employeeId,
+                ...dateRange,
+                per_page: requests.per_page,
+                ...overrides,
+            },
+            { preserveState: true, preserveScroll: true, replace: true },
         );
     };
 
@@ -253,74 +261,98 @@ export default function BenefitRequestsIndex({
                     </div>
                 </div>
 
-                <form
-                    onSubmit={applyFilters}
-                    className="grid gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1.5fr)]"
-                >
-                    <Input
+                <div className="grid gap-3 rounded-xl border border-border/60 bg-card p-4 shadow-sm sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1.5fr)]">
+                    <SearchInput
                         value={search}
-                        onChange={(event) => setSearch(event.target.value)}
+                        onChange={setSearch}
+                        onSearch={(value) => applyFilters({ search: value })}
                         placeholder="Search request, employee, or benefit"
-                        className="min-w-0"
+                        className="relative min-w-0"
                     />
-                    <select
-                        aria-label="Status"
-                        value={status}
-                        onChange={(event) => setStatus(event.target.value)}
-                        className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm"
+                    <Select
+                        value={status || 'all'}
+                        onValueChange={(val) => {
+                            const next = val === 'all' ? '' : val;
+                            setStatus(next);
+                            applyFilters({ status: next });
+                        }}
                     >
-                        <option value="">All statuses</option>
-                        <option value="submitted">Submitted</option>
-                        <option value="approved">Approved</option>
-                        <option value="rejected">Rejected</option>
-                        <option value="paid">Paid</option>
-                        <option value="cancelled">Cancelled</option>
-                    </select>
-                    <select
-                        aria-label="Benefit type"
-                        value={benefitTypeId}
-                        onChange={(event) => setBenefitTypeId(event.target.value)}
-                        className="h-9 w-full min-w-0 truncate rounded-md border border-input bg-background px-3 text-sm"
+                        <SelectTrigger aria-label="Status" className="w-full">
+                            <SelectValue placeholder="All statuses" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All statuses</SelectItem>
+                            <SelectItem value="submitted">Submitted</SelectItem>
+                            <SelectItem value="approved">Approved</SelectItem>
+                            <SelectItem value="rejected">Rejected</SelectItem>
+                            <SelectItem value="paid">Paid</SelectItem>
+                            <SelectItem value="cancelled">Cancelled</SelectItem>
+                        </SelectContent>
+                    </Select>
+                    <Select
+                        value={benefitTypeId || 'all'}
+                        onValueChange={(val) => {
+                            const next = val === 'all' ? '' : val;
+                            setBenefitTypeId(next);
+                            applyFilters({ benefit_type_id: next });
+                        }}
                     >
-                        <option value="">All benefit types</option>
-                        {benefitTypes.map(({ id, name, code }) => (
-                            <option key={id} value={id}>{name} ({code})</option>
-                        ))}
-                    </select>
+                        <SelectTrigger aria-label="Benefit type" className="w-full">
+                            <SelectValue placeholder="All benefit types" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All benefit types</SelectItem>
+                            {benefitTypes.map(({ id, name, code }) => (
+                                <SelectItem key={id} value={String(id)}>
+                                    {name} ({code})
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
                     <EmployeeCombobox
                         options={employees}
                         value={employeeId}
-                        onChange={setEmployeeId}
+                        onChange={(nextEmployeeId) => {
+                            setEmployeeId(nextEmployeeId);
+                            applyFilters({ employee_id: nextEmployeeId });
+                        }}
                         placeholder="All employees"
                         className="w-full"
                     />
                     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3 sm:col-span-full">
-                        <DateRangeFilters value={dateRange} onChange={setDateRange} />
-                        <div className="ml-auto flex flex-wrap items-center gap-2">
-                            <Button type="submit" variant="secondary">Filter</Button>
-                            {hasActiveFilters && (
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    onClick={() => {
-                                        setSearch('');
-                                        setStatus('');
-                                        setBenefitTypeId('');
-                                        setEmployeeId('');
-                                        setDateRange({});
-                                        router.get(index.url(), { per_page: requests.per_page }, { preserveScroll: true });
-                                    }}
-                                >
-                                    Reset Filters
-                                </Button>
-                            )}
-                        </div>
+                        <DateRangeFilters
+                            value={dateRange}
+                            onChange={(next) => {
+                                setDateRange(next);
+                                applyFilters({
+                                    date_from: next.date_from ?? '',
+                                    date_to: next.date_to ?? '',
+                                });
+                            }}
+                        />
+                        {hasActiveFilters && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className="ml-auto"
+                                onClick={() => {
+                                    setSearch('');
+                                    setStatus('');
+                                    setBenefitTypeId('');
+                                    setEmployeeId('');
+                                    setDateRange({});
+                                    router.get(index.url(), { per_page: requests.per_page }, { preserveScroll: true });
+                                }}
+                            >
+                                Reset Filters
+                            </Button>
+                        )}
                     </div>
-                </form>
+                </div>
 
                 <ClaimStatusTotals totals={statusTotals} />
 
-                <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
+                <div className="overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-sm">
                             <thead className="border-b border-border bg-muted/40 text-muted-foreground">

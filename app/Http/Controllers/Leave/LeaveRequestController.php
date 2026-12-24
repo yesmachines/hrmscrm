@@ -24,11 +24,30 @@ class LeaveRequestController extends Controller
             'employee.user:id,name',
             'leaveType:id,leave_name,is_paid',
         ])
+            ->when($request->filled('employee_id'), fn ($q) => $q->where('employee_id', (int) $request->input('employee_id')))
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->toString()))
+            ->when($request->filled('start_date'), fn ($q) => $q->whereDate('start_date', '>=', $request->string('start_date')->toString()))
+            ->when($request->filled('end_date'), fn ($q) => $q->whereDate('end_date', '<=', $request->string('end_date')->toString()))
             ->orderBy('created_at', 'desc')
-            ->paginate(15);
+            ->paginate(15)
+            ->withQueryString();
+
+        $employees = Employee::query()
+            ->with('user:id,name')
+            ->select('id', 'user_id', 'employee_code')
+            ->where('status', 1)
+            ->orderBy('id')
+            ->get();
 
         return Inertia::render('leave-requests/index', [
             'requests' => $requests,
+            'employees' => $employees,
+            'filters' => [
+                'employee_id' => $request->string('employee_id')->toString(),
+                'status' => $request->string('status')->toString(),
+                'start_date' => $request->string('start_date')->toString(),
+                'end_date' => $request->string('end_date')->toString(),
+            ],
         ]);
     }
 

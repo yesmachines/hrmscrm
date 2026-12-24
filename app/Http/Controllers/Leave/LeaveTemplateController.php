@@ -15,10 +15,24 @@ use Inertia\Response;
 
 class LeaveTemplateController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $search = trim($request->string('search')->toString());
+        $status = $request->string('status')->toString();
+
         $templates = LeaveTemplate::query()
             ->with(['leaveType:id,leave_name,code', 'organisation:id,org_name,short_name'])
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($sub) use ($search): void {
+                    $sub->where('template_name', 'like', "%{$search}%")
+                        ->orWhereHas('leaveType', function ($lt) use ($search): void {
+                            $lt->where('leave_name', 'like', "%{$search}%")
+                                ->orWhere('code', 'like', "%{$search}%");
+                        })
+                        ->orWhereHas('organisation', fn ($org) => $org->where('org_name', 'like', "%{$search}%"));
+                });
+            })
+            ->when($status !== '', fn ($query) => $query->where('status', (int) $status))
             ->orderByDesc('id')
             ->paginate(10)
             ->withQueryString()
@@ -26,6 +40,10 @@ class LeaveTemplateController extends Controller
 
         return Inertia::render('leave-templates/index', [
             'templates' => $templates,
+            'filters' => [
+                'search' => $search,
+                'status' => $status,
+            ],
         ]);
     }
 

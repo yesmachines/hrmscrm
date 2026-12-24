@@ -33,6 +33,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { dashboard } from '@/routes';
 import {
     copyConfirm,
     copyPreview,
@@ -238,38 +239,28 @@ export default function SalariesIndex({
                         Salary overview for {month}.
                     </p>
                 </div>
-                <form
-                    className="flex items-end gap-2"
-                    key={month}
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        const selectedMonth = new FormData(
-                            event.currentTarget,
-                        ).get('month');
-
-                        if (
-                            typeof selectedMonth === 'string' &&
-                            selectedMonth !== month
-                        ) {
-                            router.get(
-                                index.url({ query: { month: selectedMonth } }),
-                            );
-                        }
-                    }}
-                >
+                <div className="flex items-end gap-2" key={month}>
                     <div className="grid gap-1 text-sm">
                         <label htmlFor="salary-overview-month">
                             Salary month
                         </label>
                         <MonthPicker
-                            defaultValue={month}
                             id="salary-overview-month"
                             name="month"
+                            onChange={(selectedMonth) => {
+                                if (selectedMonth && selectedMonth !== month) {
+                                    router.get(
+                                        index.url({
+                                            query: { month: selectedMonth },
+                                        }),
+                                    );
+                                }
+                            }}
                             required
+                            value={month}
                         />
                     </div>
-                    <Button type="submit">Apply</Button>
-                </form>
+                </div>
             </header>
             <SalaryNavigation current="overview" month={month} />
 
@@ -882,3 +873,10 @@ export default function SalariesIndex({
         </div>
     );
 }
+
+SalariesIndex.layout = {
+    breadcrumbs: [
+        { title: 'Dashboard', href: dashboard() },
+        { title: 'Salaries', href: index.url() },
+    ],
+};

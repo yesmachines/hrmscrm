@@ -7,12 +7,18 @@ import {
     Inbox,
     Laptop,
     Plus,
-    Search,
     User,
 } from 'lucide-react';
 import Heading from '@/components/heading';
+import SearchInput from '@/components/search-input';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { dashboard } from '@/routes';
 
 interface AssetRow {
@@ -153,80 +159,102 @@ export default function AssetsIndex({ assets, categories, filters }: Props) {
                 </div>
 
                 {/* Filters */}
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-white p-4 shadow-sm">
-                    <form onSubmit={handleSearch} className="flex flex-1 items-center gap-2 max-w-md">
-                        <div className="relative w-full">
-                            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                            <Input
-                                type="text"
-                                placeholder="Search by asset name, reference no, details..."
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                className="pl-9"
-                            />
-                        </div>
-                        <Button type="submit" variant="secondary" size="sm">
-                            Search
-                        </Button>
-                    </form>
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border/60 bg-card p-4 shadow-sm">
+                    <SearchInput
+                        value={searchTerm}
+                        onChange={setSearchTerm}
+                        onSearch={(val) => applyFilters({ search: val })}
+                        placeholder="Search by asset name, reference no, details..."
+                        className="relative flex-1 min-w-[220px] max-w-md"
+                    />
 
-                    <div className="flex flex-wrap items-center gap-3">
-                        <select
-                            value={categoryId}
-                            onChange={(e) => {
-                                setCategoryId(e.target.value);
-                                applyFilters({ category_id: e.target.value });
-                            }}
-                            className="h-9 rounded-md border border-input bg-background px-3 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-ring"
-                        >
-                            <option value="">All Categories</option>
+                    <Select
+                        value={categoryId || 'all'}
+                        onValueChange={(val) => {
+                            const next = val === 'all' ? '' : val;
+                            setCategoryId(next);
+                            applyFilters({ category_id: next });
+                        }}
+                    >
+                        <SelectTrigger aria-label="Category" className="w-44">
+                            <SelectValue placeholder="All Categories" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All Categories</SelectItem>
                             {categories.map((c) => (
-                                <option key={c.id} value={c.id}>
+                                <SelectItem key={c.id} value={String(c.id)}>
                                     {c.category}
-                                </option>
+                                </SelectItem>
                             ))}
-                        </select>
+                        </SelectContent>
+                    </Select>
 
-                        <select
-                            value={status}
-                            onChange={(e) => {
-                                setStatus(e.target.value);
-                                applyFilters({ status: e.target.value });
-                            }}
-                            className="h-9 rounded-md border border-input bg-background px-3 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-ring"
-                        >
-                            <option value="">All Statuses</option>
-                            <option value="Active">Active / In Use</option>
-                            <option value="Returned">Returned / In Stock</option>
-                            <option value="Under Maintenance">Under Maintenance</option>
-                            <option value="Retired">Retired</option>
-                            <option value="Lost">Lost</option>
-                        </select>
+                    <Select
+                        value={status || 'all'}
+                        onValueChange={(val) => {
+                            const next = val === 'all' ? '' : val;
+                            setStatus(next);
+                            applyFilters({ status: next });
+                        }}
+                    >
+                        <SelectTrigger aria-label="Status" className="w-44">
+                            <SelectValue placeholder="All Statuses" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All Statuses</SelectItem>
+                            <SelectItem value="Active">Active / In Use</SelectItem>
+                            <SelectItem value="Returned">Returned / In Stock</SelectItem>
+                            <SelectItem value="Under Maintenance">Under Maintenance</SelectItem>
+                            <SelectItem value="Retired">Retired</SelectItem>
+                            <SelectItem value="Lost">Lost</SelectItem>
+                        </SelectContent>
+                    </Select>
 
-                        <select
-                            value={condition}
-                            onChange={(e) => {
-                                setCondition(e.target.value);
-                                applyFilters({ condition: e.target.value });
+                    <Select
+                        value={condition || 'all'}
+                        onValueChange={(val) => {
+                            const next = val === 'all' ? '' : val;
+                            setCondition(next);
+                            applyFilters({ condition: next });
+                        }}
+                    >
+                        <SelectTrigger aria-label="Condition" className="w-40">
+                            <SelectValue placeholder="All Conditions" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All Conditions</SelectItem>
+                            <SelectItem value="New">New</SelectItem>
+                            <SelectItem value="Excellent">Excellent</SelectItem>
+                            <SelectItem value="Good">Good</SelectItem>
+                            <SelectItem value="Fair">Fair</SelectItem>
+                            <SelectItem value="Damaged">Damaged</SelectItem>
+                            <SelectItem value="Needs Repair">Needs Repair</SelectItem>
+                        </SelectContent>
+                    </Select>
+
+                    {(searchTerm.trim() !== '' || categoryId !== '' || status !== '' || condition !== '') && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="ml-auto"
+                            onClick={() => {
+                                setSearchTerm('');
+                                setCategoryId('');
+                                setStatus('');
+                                setCondition('');
+                                router.get('/assets', {}, { preserveScroll: true });
                             }}
-                            className="h-9 rounded-md border border-input bg-background px-3 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-ring"
                         >
-                            <option value="">All Conditions</option>
-                            <option value="New">New</option>
-                            <option value="Excellent">Excellent</option>
-                            <option value="Good">Good</option>
-                            <option value="Fair">Fair</option>
-                            <option value="Damaged">Damaged</option>
-                            <option value="Needs Repair">Needs Repair</option>
-                        </select>
-                    </div>
+                            Reset Filters
+                        </Button>
+                    )}
                 </div>
 
                 {/* Table */}
-                <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
+                <div className="overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-sm">
-                            <thead className="border-b border-border bg-muted/40 text-muted-foreground text-xs uppercase">
+                            <thead className="border-b border-border bg-muted/40 text-muted-foreground text-xs ">
                                 <tr>
                                     <th className="px-4 py-3 font-medium">Ref No & Asset Name</th>
                                     <th className="px-4 py-3 font-medium">Category</th>

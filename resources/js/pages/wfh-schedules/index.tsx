@@ -1,7 +1,17 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
+import { useState } from 'react';
+import EmployeeCombobox from '@/components/employee-combobox';
 import Heading from '@/components/heading';
+import SearchInput from '@/components/search-input';
 import { Button } from '@/components/ui/button';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { formatDate } from '@/lib/date-format';
 import { dashboard } from '@/routes';
 
@@ -30,11 +40,48 @@ type PaginatedSchedules = {
     links: { url: string | null; label: string; active: boolean }[];
 };
 
+type Filters = {
+    search?: string;
+    employee_id?: number | string | null;
+    status?: number | string | null;
+};
+
 export default function WorkFromHomeSchedulesIndex({
     schedules,
+    employees = [],
+    filters = {},
 }: {
     schedules: PaginatedSchedules;
+    employees?: { value: string; label: string }[];
+    filters?: Filters;
 }) {
+    const [search, setSearch] = useState(filters?.search ?? '');
+    const [employeeId, setEmployeeId] = useState(filters?.employee_id ? String(filters.employee_id) : '');
+    const [status, setStatus] = useState(
+        filters?.status !== null && filters?.status !== undefined ? String(filters.status) : '',
+    );
+    const hasActiveFilters = Boolean(search.trim() || employeeId || status !== '');
+
+    const applyFilters = (overrides: {
+        search?: string;
+        employee_id?: string;
+        status?: string;
+    } = {}) => {
+        const nextSearch = overrides.search ?? search;
+        const nextEmployee = overrides.employee_id ?? employeeId;
+        const nextStatus = overrides.status ?? status;
+
+        router.get(
+            '/wfh-schedules',
+            {
+                search: nextSearch || undefined,
+                employee_id: nextEmployee || undefined,
+                status: nextStatus !== '' ? nextStatus : undefined,
+            },
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
+    };
+
     const updateStatus = (schedule: Schedule) => {
         router.patch(
             `/wfh-schedules/${schedule.id}/status`,
@@ -61,7 +108,59 @@ export default function WorkFromHomeSchedulesIndex({
                     </Button>
                 </div>
 
-                <div className="overflow-x-auto rounded-2xl border border-border bg-white shadow-sm">
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border/60 bg-card p-4 shadow-sm">
+                    <SearchInput
+                        value={search}
+                        onChange={setSearch}
+                        onSearch={(val) => applyFilters({ search: val })}
+                        placeholder="Search by employee or department..."
+                        className="relative flex-1 min-w-[220px] max-w-md"
+                    />
+                    <EmployeeCombobox
+                        options={employees}
+                        value={employeeId}
+                        onChange={(next) => {
+                            setEmployeeId(next);
+                            applyFilters({ employee_id: next });
+                        }}
+                        placeholder="All employees"
+                        className="w-full sm:w-64"
+                    />
+                    <Select
+                        value={status === '' ? 'all' : status}
+                        onValueChange={(val) => {
+                            const next = val === 'all' ? '' : val;
+                            setStatus(next);
+                            applyFilters({ status: next });
+                        }}
+                    >
+                        <SelectTrigger aria-label="Status" className="w-40">
+                            <SelectValue placeholder="All statuses" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All statuses</SelectItem>
+                            <SelectItem value="1">Active</SelectItem>
+                            <SelectItem value="0">Inactive</SelectItem>
+                        </SelectContent>
+                    </Select>
+                    {hasActiveFilters && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="ml-auto"
+                            onClick={() => {
+                                setSearch('');
+                                setEmployeeId('');
+                                setStatus('');
+                                router.get('/wfh-schedules', {}, { preserveScroll: true });
+                            }}
+                        >
+                            Reset Filters
+                        </Button>
+                    )}
+                </div>
+
+                <div className="overflow-x-auto rounded-xl border border-border/60 bg-card shadow-sm">
                     <table className="w-full text-left text-sm">
                         <thead className="border-b border-border bg-muted/40 text-muted-foreground">
                             <tr>

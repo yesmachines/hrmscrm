@@ -264,7 +264,7 @@ export default function EmployeeDocumentsIndex({
                 </div>
 
                 {/* Search & Filter Bar */}
-                <div className="flex flex-col items-stretch justify-between gap-3 rounded-2xl border border-border bg-white p-4 shadow-sm md:flex-row md:items-center">
+                <div className="flex flex-col items-stretch justify-between gap-3 rounded-xl border border-border/60 bg-card p-4 shadow-sm md:flex-row md:items-center">
                     <SearchInput
                         value={search}
                         onChange={(value) => {
@@ -337,8 +337,8 @@ export default function EmployeeDocumentsIndex({
                             selectedCategory !== 'all' ||
                             selectedStatus !== 'all') && (
                             <Button
-                                variant="ghost"
-                                size="sm"
+                                type="button"
+                                variant="outline"
                                 onClick={() => {
                                     setSearch('');
                                     setSelectedCategory('all');
@@ -350,16 +350,15 @@ export default function EmployeeDocumentsIndex({
                                     };
                                     router.get('/employee-documents');
                                 }}
-                                className="text-muted-foreground hover:text-foreground"
                             >
-                                Reset
+                                Reset Filters
                             </Button>
                         )}
                     </div>
                 </div>
 
                 {/* Table */}
-                <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
+                <div className="overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm">
                     <table className="w-full text-left text-sm">
                         <thead className="border-b border-border bg-muted/40 text-muted-foreground">
                             <tr>

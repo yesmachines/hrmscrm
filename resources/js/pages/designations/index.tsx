@@ -36,7 +36,7 @@ export default function DesignationsIndex({
         <>
             <Head title="Designations" />
 
-            <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 sm:p-6 md:p-8">
+            <div className="mx-auto flex w-full max-w-full 2xl:max-w-[1600px] flex-1 flex-col gap-6 p-6 md:p-8">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <h1 className="text-2xl font-bold tracking-tight text-foreground">
@@ -76,7 +76,7 @@ export default function DesignationsIndex({
                     </div>
                 </div>
 
-                <div className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs">
+                <div className="overflow-hidden rounded-xl border border-border/60 bg-card shadow-xs">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-sm">
                             <thead className="border-b border-border/70 bg-muted/40 text-muted-foreground">

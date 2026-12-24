@@ -1,4 +1,11 @@
 import { Link } from '@inertiajs/react';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 
 export type PaginationLink = {
     url: string | null;
@@ -24,22 +31,24 @@ export default function Pagination({
     return (
         <div className="flex flex-wrap items-center gap-2">
             {onPerPageChange && (
-                <label className="mr-2 flex items-center gap-2 text-sm text-muted-foreground">
-                    Rows per page
-                    <select
-                        value={perPage}
-                        onChange={(event) =>
-                            onPerPageChange(Number(event.target.value))
-                        }
-                        className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground"
+                <div className="mr-2 flex items-center gap-2 text-sm text-muted-foreground">
+                    <span>Rows per page</span>
+                    <Select
+                        value={String(perPage ?? 10)}
+                        onValueChange={(value) => onPerPageChange(Number(value))}
                     >
-                        {[10, 25, 50].map((size) => (
-                            <option key={size} value={size}>
-                                {size}
-                            </option>
-                        ))}
-                    </select>
-                </label>
+                        <SelectTrigger aria-label="Rows per page" className="h-9 w-20">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {[10, 25, 50].map((size) => (
+                                <SelectItem key={size} value={String(size)}>
+                                    {size}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </div>
             )}
             {pageLinks.map((link, index) =>
                 link.url ? (
@@ -49,7 +58,7 @@ export default function Pagination({
                         className={`rounded-md border px-3 py-1.5 text-sm ${
                             link.active
                                 ? 'border-primary bg-primary text-primary-foreground'
-                                : 'border-border bg-white text-foreground hover:bg-muted'
+                                : 'border-border bg-card text-foreground hover:bg-muted'
                         }`}
                         dangerouslySetInnerHTML={{
                             __html: link.label,

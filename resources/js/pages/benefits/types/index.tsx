@@ -3,9 +3,16 @@ import { Head, Link, router } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import Heading from '@/components/heading';
 import Pagination from '@/components/pagination';
+import SearchInput from '@/components/search-input';
 import StatusToggle from '@/components/status-toggle';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { dashboard } from '@/routes';
 
 type BenefitTypeRow = {
@@ -42,13 +49,13 @@ export default function BenefitTypesIndex({
 }) {
     const [search, setSearch] = useState(filters.search);
     const [status, setStatus] = useState(filters.status);
+    const hasActiveFilters = Boolean(search.trim() || status !== '');
 
-    const applyFilters = (event: React.FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
+    const applyFilters = (overrides: Partial<Filters> = {}) => {
         router.get(
             '/benefit-types',
-            { search, status, per_page: benefitTypes.per_page },
-            { preserveState: true, replace: true },
+            { search, status, per_page: benefitTypes.per_page, ...overrides },
+            { preserveState: true, preserveScroll: true, replace: true },
         );
     };
 
@@ -70,31 +77,48 @@ export default function BenefitTypesIndex({
                     </Button>
                 </div>
 
-                <form
-                    onSubmit={applyFilters}
-                    className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-white p-4 shadow-sm"
-                >
-                    <Input
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border/60 bg-card p-4 shadow-sm">
+                    <SearchInput
                         value={search}
-                        onChange={(event) => setSearch(event.target.value)}
+                        onChange={setSearch}
+                        onSearch={(value) => applyFilters({ search: value })}
                         placeholder="Search benefit name or code"
-                        className="max-w-sm"
+                        className="relative flex-1 min-w-[220px] max-w-sm"
                     />
-                    <select
-                        value={status}
-                        onChange={(event) => setStatus(event.target.value)}
-                        className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                    <Select
+                        value={status === '' ? 'all' : status}
+                        onValueChange={(val) => {
+                            const next = val === 'all' ? '' : val;
+                            setStatus(next);
+                            applyFilters({ status: next });
+                        }}
                     >
-                        <option value="">All statuses</option>
-                        <option value="1">Active</option>
-                        <option value="0">Inactive</option>
-                    </select>
-                    <Button type="submit" variant="secondary" size="sm">
-                        Filter
-                    </Button>
-                </form>
+                        <SelectTrigger aria-label="Status" className="w-44">
+                            <SelectValue placeholder="All statuses" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All statuses</SelectItem>
+                            <SelectItem value="1">Active</SelectItem>
+                            <SelectItem value="0">Inactive</SelectItem>
+                        </SelectContent>
+                    </Select>
+                    {hasActiveFilters && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="ml-auto"
+                            onClick={() => {
+                                setSearch('');
+                                setStatus('');
+                                router.get('/benefit-types', { per_page: benefitTypes.per_page }, { preserveScroll: true });
+                            }}
+                        >
+                            Reset Filters
+                        </Button>
+                    )}
+                </div>
 
-                <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
+                <div className="overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-sm">
                             <thead className="border-b border-border bg-muted/40 text-muted-foreground">

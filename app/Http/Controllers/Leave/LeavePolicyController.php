@@ -9,6 +9,7 @@ use App\Models\LeavePolicy;
 use App\Models\LeaveType;
 use App\Services\LeavePolicyService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -17,14 +18,26 @@ class LeavePolicyController extends Controller
 {
     public function __construct(private readonly LeavePolicyService $leavePolicyService) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $search = trim($request->string('search')->toString());
+        $status = $request->string('status')->toString();
+
         $leavePolicies = LeavePolicy::query()
             ->with([
                 'leaveType:id,leave_name,code',
                 'organisation:id,org_name',
                 'tiers',
             ])
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($sub) use ($search): void {
+                    $sub->whereHas('leaveType', function ($lt) use ($search): void {
+                        $lt->where('leave_name', 'like', "%{$search}%")
+                            ->orWhere('code', 'like', "%{$search}%");
+                    })->orWhereHas('organisation', fn ($org) => $org->where('org_name', 'like', "%{$search}%"));
+                });
+            })
+            ->when($status !== '', fn ($query) => $query->where('status', (int) $status))
             ->orderByDesc('id')
             ->paginate(10)
             ->withQueryString()
@@ -32,6 +45,10 @@ class LeavePolicyController extends Controller
 
         return Inertia::render('leave-policies/index', [
             'leavePolicies' => $leavePolicies,
+            'filters' => [
+                'search' => $search,
+                'status' => $status,
+            ],
         ]);
     }
 

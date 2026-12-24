@@ -88,7 +88,7 @@ export default function AssetCategoriesIndex({ categories, filters }: Props) {
         <>
             <Head title="Asset Categories" />
 
-            <div className="mx-auto flex w-full max-w-full 2xl:max-w-[1400px] flex-1 flex-col gap-6 p-6 md:p-8">
+            <div className="mx-auto flex w-full max-w-full 2xl:max-w-[1600px] flex-1 flex-col gap-6 p-6 md:p-8">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <Heading
                         title="Asset Categories"
@@ -110,7 +110,7 @@ export default function AssetCategoriesIndex({ categories, filters }: Props) {
 
                 {/* Create Category Modal */}
                 {showCreateModal && (
-                    <div className="rounded-2xl border border-border bg-white p-6 shadow-sm">
+                    <div className="rounded-xl border border-border/60 bg-card p-6 shadow-sm">
                         <div className="flex items-center justify-between mb-4">
                             <h3 className="text-base font-semibold text-foreground flex items-center gap-2">
                                 <FolderTree className="size-5 text-primary" />
@@ -175,7 +175,7 @@ export default function AssetCategoriesIndex({ categories, filters }: Props) {
 
                 {/* Edit Category Modal */}
                 {editingCategory && (
-                    <div className="rounded-2xl border border-primary/30 bg-primary/5 p-6 shadow-sm">
+                    <div className="rounded-xl border border-primary/30 bg-primary/5 p-6 shadow-sm">
                         <div className="flex items-center justify-between mb-4">
                             <h3 className="text-base font-semibold text-foreground flex items-center gap-2">
                                 <Edit className="size-5 text-primary" />
@@ -237,7 +237,7 @@ export default function AssetCategoriesIndex({ categories, filters }: Props) {
                 )}
 
                 {/* Table */}
-                <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
+                <div className="overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm">
                     <table className="w-full text-left text-sm">
                         <thead className="border-b border-border bg-muted/40 text-muted-foreground text-xs uppercase">
                             <tr>

@@ -126,7 +126,7 @@ export default function DocumentRemindersIndex({ reminders, filters }: Props) {
 
                 {/* Filter Tabs & Search */}
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex w-fit flex-wrap items-center gap-2 rounded-2xl border border-border bg-neutral-100/80 p-1.5">
+                    <div className="flex w-fit flex-wrap items-center gap-2 rounded-xl border border-border bg-neutral-100/80 p-1.5">
                         <Button
                             variant={!filters.urgency ? 'default' : 'ghost'}
                             size="sm"
@@ -183,7 +183,7 @@ export default function DocumentRemindersIndex({ reminders, filters }: Props) {
                 </div>
 
                 {/* Reminders Table */}
-                <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
+                <div className="overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm">
                     <table className="w-full text-left text-sm">
                         <thead className="border-b border-border bg-muted/40 text-muted-foreground">
                             <tr>

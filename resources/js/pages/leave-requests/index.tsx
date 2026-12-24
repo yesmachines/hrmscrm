@@ -1,11 +1,18 @@
 import { Head, Link, router } from '@inertiajs/react';
-import type { FormEvent } from 'react';
 import { Check, Plus, X, Edit2, Ban } from 'lucide-react';
+import { useState } from 'react';
 import { index, update, show } from '@/actions/App/Http/Controllers/Leave/LeaveRequestController';
 import EmployeeCombobox from '@/components/employee-combobox';
 import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { formatDate } from '@/lib/date-format';
 import { dashboard } from '@/routes';
 
@@ -42,38 +49,48 @@ type EmployeeOption = {
 };
 
 type Filters = {
-    employee_id: string;
-    status: string;
-    start_date: string;
-    end_date: string;
+    employee_id?: string;
+    status?: string;
+    start_date?: string;
+    end_date?: string;
 };
 
 export default function LeaveRequestsIndex({
     requests,
-    employees,
-    filters,
+    employees = [],
+    filters = {},
 }: {
     requests: PaginatedRequests;
-    employees: EmployeeOption[];
-    filters: Filters;
+    employees?: EmployeeOption[];
+    filters?: Filters;
 }) {
-    const handleStatusUpdate = (id: number, status: string) => {
-        router.put(update.url(id), { status }, {
+    const [employeeId, setEmployeeId] = useState(String(filters?.employee_id ?? ''));
+    const [statusFilter, setStatusFilter] = useState(filters?.status ?? '');
+    const [startDate, setStartDate] = useState(filters?.start_date ?? '');
+    const [endDate, setEndDate] = useState(filters?.end_date ?? '');
+    const hasActiveFilters = Boolean(employeeId || statusFilter || startDate || endDate);
+
+    const applyFilters = (overrides: {
+        employee_id?: string;
+        status?: string;
+        start_date?: string;
+        end_date?: string;
+    } = {}) => {
+        router.get('/leave-requests', {
+            employee_id: overrides.employee_id ?? employeeId,
+            status: overrides.status ?? statusFilter,
+            start_date: overrides.start_date ?? startDate,
+            end_date: overrides.end_date ?? endDate,
+        }, {
+            preserveState: true,
             preserveScroll: true,
+            replace: true,
         });
     };
 
-    const submitFilters = (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-        const formData = new FormData(event.currentTarget);
-        router.get('/leave-requests', {
-            employee_id: formData.get('employee_id')?.toString() ?? '',
-            status: formData.get('status')?.toString() ?? '',
-            start_date: formData.get('start_date')?.toString() ?? '',
-            end_date: formData.get('end_date')?.toString() ?? '',
-        }, {
-            preserveState: true,
-            replace: true,
+    const handleStatusUpdate = (id: number, status: string) => {
+        router.put(update.url(id), { status }, {
+            preserveScroll: true,
         });
     };
 
@@ -103,52 +120,74 @@ export default function LeaveRequestsIndex({
                     </Button>
                 </div>
 
-                <form
-                    onSubmit={submitFilters}
-                    className="grid gap-3 rounded-2xl border border-border bg-white p-4 shadow-sm md:grid-cols-5"
-                >
+                <div className="grid gap-3 rounded-xl border border-border/60 bg-card p-4 shadow-sm md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
                     <EmployeeCombobox
-                        key={filters.employee_id}
-                        name="employee_id"
-                        defaultValue={String(filters.employee_id ?? '')}
+                        value={employeeId}
+                        onChange={(next) => {
+                            setEmployeeId(next);
+                            applyFilters({ employee_id: next });
+                        }}
                         options={employees.map((employee) => ({
                             value: String(employee.id),
                             label: `${employee.user?.name ?? 'Employee'} (${employee.employee_code ?? employee.id})`,
                         }))}
                         placeholder="All employees"
                     />
-                    <select
-                        name="status"
-                        defaultValue={filters.status}
-                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    <Select
+                        value={statusFilter || 'all'}
+                        onValueChange={(val) => {
+                            const next = val === 'all' ? '' : val;
+                            setStatusFilter(next);
+                            applyFilters({ status: next });
+                        }}
                     >
-                        <option value="">All statuses</option>
-                        <option value="applied">Pending</option>
-                        <option value="approved">Approved</option>
-                        <option value="rejected">Rejected</option>
-                        <option value="cancelled">Cancelled</option>
-                    </select>
+                        <SelectTrigger aria-label="Status" className="w-full">
+                            <SelectValue placeholder="All statuses" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All statuses</SelectItem>
+                            <SelectItem value="applied">Pending</SelectItem>
+                            <SelectItem value="approved">Approved</SelectItem>
+                            <SelectItem value="rejected">Rejected</SelectItem>
+                            <SelectItem value="cancelled">Cancelled</SelectItem>
+                        </SelectContent>
+                    </Select>
                     <Input
                         type="date"
-                        name="start_date"
                         aria-label="Requests from date"
-                        defaultValue={filters.start_date}
+                        value={startDate}
+                        onChange={(event) => {
+                            setStartDate(event.target.value);
+                            applyFilters({ start_date: event.target.value });
+                        }}
                     />
                     <Input
                         type="date"
-                        name="end_date"
                         aria-label="Requests to date"
-                        defaultValue={filters.end_date}
+                        value={endDate}
+                        onChange={(event) => {
+                            setEndDate(event.target.value);
+                            applyFilters({ end_date: event.target.value });
+                        }}
                     />
-                    <div className="flex gap-2">
-                        <Button type="submit">Filter</Button>
-                        <Button variant="outline" asChild>
-                            <Link href="/leave-requests">Clear</Link>
+                    {hasActiveFilters && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => {
+                                setEmployeeId('');
+                                setStatusFilter('');
+                                setStartDate('');
+                                setEndDate('');
+                                router.get('/leave-requests', {}, { preserveScroll: true });
+                            }}
+                        >
+                            Reset Filters
                         </Button>
-                    </div>
-                </form>
+                    )}
+                </div>
 
-                <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
+                <div className="overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm">
                     <table className="w-full text-left text-sm">
                         <thead className="border-b border-border bg-muted/40 text-muted-foreground">
                             <tr>

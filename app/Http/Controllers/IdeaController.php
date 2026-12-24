@@ -10,15 +10,34 @@ class IdeaController extends Controller
 {
     public function index(Request $request)
     {
+        $search = trim($request->string('search')->toString());
+        $status = $request->string('status')->toString();
+
         $ideas = Idea::with([
             'employee:id,user_id,employee_code,image_url',
             'employee.user:id,name',
         ])
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($sub) use ($search): void {
+                    $sub->where('title', 'like', "%{$search}%")
+                        ->orWhere('description', 'like', "%{$search}%")
+                        ->orWhereHas('employee', function ($emp) use ($search): void {
+                            $emp->where('employee_code', 'like', "%{$search}%")
+                                ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%"));
+                        });
+                });
+            })
+            ->when($status !== '', fn ($query) => $query->where('status', $status))
             ->orderBy('created_at', 'desc')
-            ->paginate(15);
+            ->paginate(15)
+            ->withQueryString();
 
         return Inertia::render('ideas/index', [
             'ideas' => $ideas,
+            'filters' => [
+                'search' => $search,
+                'status' => $status,
+            ],
         ]);
     }
 

@@ -35,6 +35,7 @@ import type { DateRange } from '@/components/date-range-filters';
 import EmployeeCombobox from '@/components/employee-combobox';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
+import SearchInput from '@/components/search-input';
 import Pagination from '@/components/pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -755,28 +756,13 @@ return;
 
                     {/* Secondary Filters: Search & Category */}
                     <div className="grid items-center gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
-                        <form onSubmit={handleSearchSubmit} className="relative min-w-0 sm:col-span-full xl:col-span-1">
-                            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                            <Input
-                                type="text"
-                                placeholder="Search by claim #, employee name, or description..."
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                className="pl-9 pr-8"
-                            />
-                            {searchTerm && (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setSearchTerm('');
-                                        applyFilters({ search: '' });
-                                    }}
-                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                                >
-                                    <X className="size-4" />
-                                </button>
-                            )}
-                        </form>
+                        <SearchInput
+                            value={searchTerm}
+                            onChange={setSearchTerm}
+                            onSearch={(value) => applyFilters({ search: value })}
+                            placeholder="Search by claim #, employee name, or description..."
+                            className="relative min-w-0 sm:col-span-full xl:col-span-1"
+                        />
 
                         <div className="min-w-0">
                             <Select
@@ -809,39 +795,37 @@ return;
                         />
                     </div>
 
-                    <form
-                        className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3"
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            setDateFilter('all');
-                            applyFilters({
-                                date_filter: 'all',
-                                date_from: dateRange.date_from ?? '',
-                                date_to: dateRange.date_to ?? '',
-                            });
-                        }}
-                    >
-                        <DateRangeFilters value={dateRange} onChange={setDateRange} />
-                        <div className="ml-auto flex flex-wrap items-center gap-2">
-                            <Button type="submit" variant="secondary">Filter by date</Button>
-                            {hasActiveFilters && (
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    onClick={() => {
-                                        setStatusFilter('all');
-                                        setCategoryFilter('all');
-                                        setDateFilter('all');
-                                        setDateRange({});
-                                        setSearchTerm('');
-                                        router.get(index.url(), { per_page: rewards.per_page }, { preserveScroll: true });
-                                    }}
-                                >
-                                    Reset Filters
-                                </Button>
-                            )}
-                        </div>
-                    </form>
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
+                        <DateRangeFilters
+                            value={dateRange}
+                            onChange={(next) => {
+                                setDateRange(next);
+                                setDateFilter('all');
+                                applyFilters({
+                                    date_filter: 'all',
+                                    date_from: next.date_from ?? '',
+                                    date_to: next.date_to ?? '',
+                                });
+                            }}
+                        />
+                        {hasActiveFilters && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className="ml-auto"
+                                onClick={() => {
+                                    setStatusFilter('all');
+                                    setCategoryFilter('all');
+                                    setDateFilter('all');
+                                    setDateRange({});
+                                    setSearchTerm('');
+                                    router.get(index.url(), { per_page: rewards.per_page }, { preserveScroll: true });
+                                }}
+                            >
+                                Reset Filters
+                            </Button>
+                        )}
+                    </div>
                 </div>
 
                 {/* Claims Data Table */}
@@ -849,7 +833,7 @@ return;
                 <div className="rounded-xl border border-border/60 bg-card shadow-sm overflow-hidden">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-sm">
-                            <thead className="border-b border-border/60 bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
+                            <thead className="border-b border-border/60 bg-muted/40 text-xs tracking-wider text-muted-foreground">
                                 <tr>
                                     <th className="px-5 py-3.5 font-semibold">Claim No</th>
                                     <th className="px-5 py-3.5 font-semibold">Employee</th>

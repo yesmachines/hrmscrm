@@ -11,10 +11,10 @@ import {
     Wallet,
 } from 'lucide-react';
 import Heading from '@/components/heading';
+import SearchInput from '@/components/search-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import {
     Select,
     SelectContent,
@@ -187,53 +187,53 @@ export default function WalletsAverageEarnings({
                 </div>
 
                 {/* Filters */}
-                <Card className="border-border/60 shadow-sm">
-                    <CardContent className="pt-6">
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                applyFilters(search, organisationId);
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 rounded-xl border border-border/60 bg-card p-4 shadow-sm">
+                    <SearchInput
+                        value={search}
+                        onChange={setSearch}
+                        onSearch={(val) => applyFilters(val, organisationId)}
+                        placeholder="Search by employee name, code, or designation..."
+                        className="relative flex-1"
+                    />
+                    <Select
+                        value={organisationId}
+                        onValueChange={(val) => {
+                            setOrganisationId(val);
+                            applyFilters(search, val);
+                        }}
+                    >
+                        <SelectTrigger className="w-full sm:w-64">
+                            <SelectValue placeholder="All Organisations" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All Organisations</SelectItem>
+                            {organisations.map((org) => (
+                                <SelectItem key={org.id} value={String(org.id)}>
+                                    {org.org_name}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                    {(search.trim() !== '' || organisationId !== 'all') && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => {
+                                setSearch('');
+                                setOrganisationId('all');
+                                applyFilters('', 'all');
                             }}
-                            className="flex flex-col sm:flex-row gap-3"
                         >
-                            <div className="relative flex-1">
-                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-                                <Input
-                                    value={search}
-                                    onChange={(e) => setSearch(e.target.value)}
-                                    placeholder="Search by employee name, code, or designation..."
-                                    className="pl-9"
-                                />
-                            </div>
-                            <Select
-                                value={organisationId}
-                                onValueChange={(val) => {
-                                    setOrganisationId(val);
-                                    applyFilters(search, val);
-                                }}
-                            >
-                                <SelectTrigger className="w-full sm:w-64">
-                                    <SelectValue placeholder="All Organisations" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="all">All Organisations</SelectItem>
-                                    {organisations.map((org) => (
-                                        <SelectItem key={org.id} value={String(org.id)}>
-                                            {org.org_name}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <Button type="submit">Filter</Button>
-                        </form>
-                    </CardContent>
-                </Card>
+                            Reset Filters
+                        </Button>
+                    )}
+                </div>
 
                 {/* Table */}
                 <Card className="border-border/60 shadow-sm overflow-hidden">
                     <div className="overflow-x-auto">
                         <table className="w-full text-sm">
-                            <thead className="bg-muted/50 border-b text-xs uppercase text-muted-foreground">
+                            <thead className="bg-muted/50 border-b text-xs text-muted-foreground">
                                 <tr>
                                     <th className="px-4 py-3 text-left font-medium">Employee</th>
                                     <th className="px-4 py-3 text-right font-medium">

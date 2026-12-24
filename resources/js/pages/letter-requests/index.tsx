@@ -137,7 +137,7 @@ export default function LetterRequestsIndex({ requests, filters }: Props) {
                 </div>
 
                 {/* Filters */}
-                <div className="flex flex-col items-stretch justify-between gap-3 rounded-2xl border border-border bg-white p-4 shadow-sm md:flex-row md:items-center">
+                <div className="flex flex-col items-stretch justify-between gap-3 rounded-xl border border-border/60 bg-card p-4 shadow-sm md:flex-row md:items-center">
                     <form
                         onSubmit={(e) => {
                             e.preventDefault();
@@ -200,8 +200,8 @@ export default function LetterRequestsIndex({ requests, filters }: Props) {
 
                         {(search || status !== 'all') && (
                             <Button
-                                variant="ghost"
-                                size="sm"
+                                type="button"
+                                variant="outline"
                                 onClick={() => {
                                     if (searchTimerRef.current) {
                                         clearTimeout(searchTimerRef.current);
@@ -212,14 +212,14 @@ export default function LetterRequestsIndex({ requests, filters }: Props) {
                                     router.get('/letter-requests');
                                 }}
                             >
-                                Reset
+                                Reset Filters
                             </Button>
                         )}
                     </div>
                 </div>
 
                 {/* Table */}
-                <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
+                <div className="overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm">
                     <table className="w-full text-left text-sm">
                         <thead className="border-b border-border bg-muted/40 text-muted-foreground">
                             <tr>

@@ -309,7 +309,7 @@ export default function HrPoliciesIndex({
                 {/* Policies Cards Grid (Matching Figma iPhone 16 Plus - 11) */}
                 <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
                     {policies.data.length === 0 ? (
-                        <div className="col-span-full rounded-2xl border border-dashed border-border bg-white p-12 text-center text-muted-foreground">
+                        <div className="col-span-full rounded-xl border border-dashed border-border bg-card p-12 text-center text-muted-foreground">
                             <FileText className="mx-auto mb-3 size-12 text-muted-foreground/40" />
                             <p className="text-base font-semibold">
                                 No Policy Documents Yet
@@ -326,12 +326,12 @@ export default function HrPoliciesIndex({
                             return (
                                 <div
                                     key={policy.id}
-                                    className="flex flex-col justify-between rounded-3xl border border-border bg-white p-6 shadow-sm transition-shadow hover:shadow-md"
+                                    className="flex flex-col justify-between rounded-xl border border-border/60 bg-card p-6 shadow-sm transition-shadow hover:shadow-md"
                                 >
                                     <div className="space-y-4">
                                         <div className="flex items-start gap-4">
                                             <div
-                                                className={`flex size-14 items-center justify-center rounded-2xl border ${colors.bg}`}
+                                                className={`flex size-14 items-center justify-center rounded-xl border ${colors.bg}`}
                                             >
                                                 <FileText className="size-7" />
                                             </div>

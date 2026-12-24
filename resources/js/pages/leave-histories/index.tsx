@@ -1,8 +1,17 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
+import { useState } from 'react';
 import { index, create } from '@/actions/App/Http/Controllers/Leave/LeaveHistoryController';
 import Heading from '@/components/heading';
+import SearchInput from '@/components/search-input';
 import { Button } from '@/components/ui/button';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { formatDate, formatDateTime } from '@/lib/date-format';
 import { dashboard } from '@/routes';
 
@@ -27,12 +36,38 @@ type PaginatedHistories = {
     links: { url: string | null; label: string; active: boolean }[];
 };
 
-export default function LeaveHistoriesIndex({ histories }: { histories: PaginatedHistories }) {
+type Filters = {
+    search?: string;
+    action_type?: string;
+};
+
+export default function LeaveHistoriesIndex({
+    histories,
+    filters = {},
+}: {
+    histories: PaginatedHistories;
+    filters?: Filters;
+}) {
+    const [search, setSearch] = useState(filters?.search ?? '');
+    const [actionType, setActionType] = useState(filters?.action_type ?? '');
+    const hasActiveFilters = Boolean(search.trim() || actionType);
+
+    const applyFilters = (overrides: Filters = {}) => {
+        router.get(
+            index.url(),
+            {
+                search: overrides.search ?? search,
+                action_type: overrides.action_type ?? actionType,
+            },
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
+    };
+
     return (
         <>
             <Head title="Leave Histories" />
 
-            <div className="mx-auto flex w-full max-w-full 2xl:max-w-[1400px] flex-1 flex-col gap-6 p-6 md:p-8">
+            <div className="mx-auto flex w-full max-w-full 2xl:max-w-[1600px] flex-1 flex-col gap-6 p-6 md:p-8">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <Heading
                         title="Leave Histories"
@@ -46,7 +81,50 @@ export default function LeaveHistoriesIndex({ histories }: { histories: Paginate
                     </Button>
                 </div>
 
-                <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm overflow-x-auto">
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border/60 bg-card p-4 shadow-sm">
+                    <SearchInput
+                        value={search}
+                        onChange={setSearch}
+                        onSearch={(val) => applyFilters({ search: val })}
+                        placeholder="Search by request #, remarks, or user..."
+                        className="relative flex-1 min-w-[220px] max-w-md"
+                    />
+                    <Select
+                        value={actionType || 'all'}
+                        onValueChange={(val) => {
+                            const next = val === 'all' ? '' : val;
+                            setActionType(next);
+                            applyFilters({ action_type: next });
+                        }}
+                    >
+                        <SelectTrigger aria-label="Action Type" className="w-44">
+                            <SelectValue placeholder="All actions" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All actions</SelectItem>
+                            <SelectItem value="applied">Applied</SelectItem>
+                            <SelectItem value="approved">Approved</SelectItem>
+                            <SelectItem value="rejected">Rejected</SelectItem>
+                            <SelectItem value="cancelled">Cancelled</SelectItem>
+                        </SelectContent>
+                    </Select>
+                    {hasActiveFilters && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="ml-auto"
+                            onClick={() => {
+                                setSearch('');
+                                setActionType('');
+                                router.get(index.url(), {}, { preserveScroll: true });
+                            }}
+                        >
+                            Reset Filters
+                        </Button>
+                    )}
+                </div>
+
+                <div className="overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm overflow-x-auto">
                     <table className="w-full text-left text-sm whitespace-nowrap">
                         <thead className="border-b border-border bg-muted/40 text-muted-foreground">
                             <tr>

@@ -13,15 +13,33 @@ use Inertia\Inertia;
 
 class LeaveHistoryController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
+        $search = trim($request->string('search')->toString());
+        $actionType = $request->string('action_type')->toString();
+
         $histories = LeaveHistory::with([
             'leaveRequest:id,start_date,end_date',
             'doneBy:id,name',
-        ])->orderBy('id', 'desc')->paginate(15);
+        ])
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($sub) use ($search): void {
+                    $sub->where('remarks', 'like', "%{$search}%")
+                        ->orWhere('leave_request_id', 'like', "%{$search}%")
+                        ->orWhereHas('doneBy', fn ($u) => $u->where('name', 'like', "%{$search}%"));
+                });
+            })
+            ->when($actionType !== '', fn ($query) => $query->where('action_type', $actionType))
+            ->orderBy('id', 'desc')
+            ->paginate(15)
+            ->withQueryString();
 
         return Inertia::render('leave-histories/index', [
             'histories' => $histories,
+            'filters' => [
+                'search' => $search,
+                'action_type' => $actionType,
+            ],
         ]);
     }
 

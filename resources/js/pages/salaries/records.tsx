@@ -158,26 +158,25 @@ function RecordsPage({
             </header>
             <SalaryNavigation current="records" month={month} />
             <section className="space-y-4 rounded-lg border bg-card p-4 sm:p-6">
-                <form
-                    className="flex flex-wrap items-end gap-3"
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        router.get(
-                            records.url({
-                                query: {
-                                    month: filterMonth,
-                                    employee: employee || null,
-                                    code: code.trim() || null,
-                                },
-                            }),
-                        );
-                    }}
-                >
+                <div className="flex flex-wrap items-end gap-3">
                     <div className="grid gap-1 text-sm">
                         <span>Employee</span>
                         <EmployeePicker
                             employees={employees}
-                            onChange={setEmployee}
+                            onChange={(nextEmployee) => {
+                                setEmployee(nextEmployee);
+                                router.get(
+                                    records.url({
+                                        query: {
+                                            month: filterMonth,
+                                            employee: nextEmployee || null,
+                                            code: code.trim() || null,
+                                        },
+                                    }),
+                                    {},
+                                    { preserveState: true, preserveScroll: true, replace: true },
+                                );
+                            }}
                             value={employee}
                         />
                     </div>
@@ -185,7 +184,21 @@ function RecordsPage({
                         Employee number
                         <Input
                             maxLength={255}
-                            onChange={(event) => setCode(event.target.value)}
+                            onChange={(event) => {
+                                const nextCode = event.target.value;
+                                setCode(nextCode);
+                                router.get(
+                                    records.url({
+                                        query: {
+                                            month: filterMonth,
+                                            employee: employee || null,
+                                            code: nextCode.trim() || null,
+                                        },
+                                    }),
+                                    {},
+                                    { preserveState: true, preserveScroll: true, replace: true },
+                                );
+                            }}
                             placeholder="Enter employee number"
                             value={code}
                         />
@@ -196,22 +209,38 @@ function RecordsPage({
                         </label>
                         <MonthPicker
                             id="salary-records-filter-month"
-                            onChange={setFilterMonth}
+                            onChange={(nextMonth) => {
+                                setFilterMonth(nextMonth);
+                                if (nextMonth) {
+                                    router.get(
+                                        records.url({
+                                            query: {
+                                                month: nextMonth,
+                                                employee: employee || null,
+                                                code: code.trim() || null,
+                                            },
+                                        }),
+                                        {},
+                                        { preserveState: true, preserveScroll: true, replace: true },
+                                    );
+                                }
+                            }}
                             required
                             value={filterMonth}
                         />
                     </div>
-                    <Button type="submit">Apply filters</Button>
-                    <Button
-                        onClick={() =>
-                            router.get(records.url({ query: { month } }))
-                        }
-                        type="button"
-                        variant="outline"
-                    >
-                        Clear filters
-                    </Button>
-                </form>
+                    {(employee !== '' || code.trim() !== '') && (
+                        <Button
+                            onClick={() =>
+                                router.get(records.url({ query: { month } }))
+                            }
+                            type="button"
+                            variant="outline"
+                        >
+                            Reset Filters
+                        </Button>
+                    )}
+                </div>
                 <SalaryTable
                     list={salaries}
                     onPerPageChange={(per_page) =>

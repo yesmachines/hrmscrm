@@ -1,10 +1,19 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
+import { useState } from 'react';
 import LeaveTemplateController from '@/actions/App/Http/Controllers/Leave/LeaveTemplateController';
 import Heading from '@/components/heading';
 import RowActionsMenu from '@/components/row-actions-menu';
+import SearchInput from '@/components/search-input';
 import StatusToggle from '@/components/status-toggle';
 import { Button } from '@/components/ui/button';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { dashboard } from '@/routes';
 
 type TemplateRow = {
@@ -25,16 +34,38 @@ type PaginatedTemplates = {
     links: { url: string | null; label: string; active: boolean }[];
 };
 
+type Filters = {
+    search?: string;
+    status?: string;
+};
+
 export default function LeaveTemplatesIndex({
     templates,
+    filters = {},
 }: {
     templates: PaginatedTemplates;
+    filters?: Filters;
 }) {
+    const [search, setSearch] = useState(filters?.search ?? '');
+    const [status, setStatus] = useState(filters?.status ?? '');
+    const hasActiveFilters = Boolean(search.trim() || status !== '');
+
+    const applyFilters = (overrides: Filters = {}) => {
+        router.get(
+            LeaveTemplateController.index.url(),
+            {
+                search: overrides.search ?? search,
+                status: overrides.status ?? status,
+            },
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
+    };
+
     return (
         <>
             <Head title="Leave templates" />
 
-            <div className="mx-auto flex w-full max-w-full flex-1 flex-col gap-6 p-6 md:p-8">
+            <div className="mx-auto flex w-full max-w-full 2xl:max-w-[1600px] flex-1 flex-col gap-6 p-6 md:p-8">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <Heading
                         title="Leave templates"
@@ -48,7 +79,48 @@ export default function LeaveTemplatesIndex({
                     </Button>
                 </div>
 
-                <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border/60 bg-card p-4 shadow-sm">
+                    <SearchInput
+                        value={search}
+                        onChange={setSearch}
+                        onSearch={(val) => applyFilters({ search: val })}
+                        placeholder="Search by template, leave type, or organisation..."
+                        className="relative flex-1 min-w-[220px] max-w-md"
+                    />
+                    <Select
+                        value={status === '' ? 'all' : status}
+                        onValueChange={(val) => {
+                            const next = val === 'all' ? '' : val;
+                            setStatus(next);
+                            applyFilters({ status: next });
+                        }}
+                    >
+                        <SelectTrigger aria-label="Status" className="w-40">
+                            <SelectValue placeholder="All statuses" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All statuses</SelectItem>
+                            <SelectItem value="1">Active</SelectItem>
+                            <SelectItem value="0">Inactive</SelectItem>
+                        </SelectContent>
+                    </Select>
+                    {hasActiveFilters && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="ml-auto"
+                            onClick={() => {
+                                setSearch('');
+                                setStatus('');
+                                router.get(LeaveTemplateController.index.url(), {}, { preserveScroll: true });
+                            }}
+                        >
+                            Reset Filters
+                        </Button>
+                    )}
+                </div>
+
+                <div className="overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm">
                     <table className="w-full text-left text-sm">
                         <thead className="border-b border-border bg-muted/40 text-muted-foreground">
                             <tr>

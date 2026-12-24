@@ -7,15 +7,21 @@ import {
     Clock,
     Eye,
     MapPin,
-    Search,
     User,
     Users,
     X,
 } from 'lucide-react';
 import Heading from '@/components/heading';
+import SearchInput from '@/components/search-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { formatDate, formatTime } from '@/lib/date-format';
 import { dashboard } from '@/routes';
 
@@ -120,42 +126,56 @@ export default function VisitsIndex({ visits, filters }: Props) {
                 </div>
 
                 {/* Filters and Search Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-white p-4 shadow-sm">
-                    <form onSubmit={handleSearch} className="flex flex-1 items-center gap-2 max-w-md">
-                        <div className="relative w-full">
-                            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                            <Input
-                                type="text"
-                                placeholder="Search by company, location, visitor name..."
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                className="pl-9"
-                            />
-                        </div>
-                        <Button type="submit" variant="secondary" size="sm">
-                            Search
-                        </Button>
-                    </form>
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border/60 bg-card p-4 shadow-sm">
+                    <SearchInput
+                        value={searchTerm}
+                        onChange={setSearchTerm}
+                        onSearch={(val) =>
+                            router.get(
+                                '/visits',
+                                { status: statusFilter, search: val },
+                                { preserveState: true, preserveScroll: true, replace: true },
+                            )
+                        }
+                        placeholder="Search by company, location, visitor name..."
+                        className="relative flex-1 min-w-[220px] max-w-md"
+                    />
 
-                    <div className="flex items-center gap-2">
-                        <span className="text-xs font-medium text-muted-foreground">Status:</span>
-                        <select
-                            value={statusFilter}
-                            onChange={(e) => handleFilterChange(e.target.value)}
-                            className="h-9 rounded-md border border-input bg-background px-3 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-ring"
+                    <Select
+                        value={statusFilter || 'all'}
+                        onValueChange={(val) => handleFilterChange(val === 'all' ? '' : val)}
+                    >
+                        <SelectTrigger aria-label="Status" className="w-44">
+                            <SelectValue placeholder="All Statuses" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All Statuses</SelectItem>
+                            <SelectItem value="pending">Pending</SelectItem>
+                            <SelectItem value="approved">Approved</SelectItem>
+                            <SelectItem value="rejected">Rejected</SelectItem>
+                            <SelectItem value="completed">Completed</SelectItem>
+                            <SelectItem value="cancelled">Cancelled</SelectItem>
+                        </SelectContent>
+                    </Select>
+
+                    {(searchTerm.trim() !== '' || statusFilter !== '') && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="ml-auto"
+                            onClick={() => {
+                                setSearchTerm('');
+                                setStatusFilter('');
+                                router.get('/visits', {}, { preserveScroll: true });
+                            }}
                         >
-                            <option value="">All Statuses</option>
-                            <option value="pending">Pending</option>
-                            <option value="approved">Approved</option>
-                            <option value="rejected">Rejected</option>
-                            <option value="completed">Completed</option>
-                            <option value="cancelled">Cancelled</option>
-                        </select>
-                    </div>
+                            Reset Filters
+                        </Button>
+                    )}
                 </div>
 
                 {/* Visits Table */}
-                <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
+                <div className="overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-sm">
                             <thead className="border-b border-border bg-muted/40 text-muted-foreground">

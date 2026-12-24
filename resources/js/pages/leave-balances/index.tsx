@@ -1,8 +1,17 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { Pencil, Trash2, Plus } from 'lucide-react';
+import { useState } from 'react';
 import { index, create, edit, destroy } from '@/actions/App/Http/Controllers/Leave/LeaveBalanceController';
 import Heading from '@/components/heading';
+import SearchInput from '@/components/search-input';
 import { Button } from '@/components/ui/button';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { dashboard } from '@/routes';
 
 type LeaveBalanceRow = {
@@ -32,7 +41,45 @@ type PaginatedBalances = {
     links: { url: string | null; label: string; active: boolean }[];
 };
 
-export default function LeaveBalancesIndex({ balances }: { balances: PaginatedBalances }) {
+type LeaveTypeOption = {
+    id: number;
+    leave_name: string;
+};
+
+type Filters = {
+    search?: string;
+    leave_type_id?: string;
+    year?: string;
+};
+
+export default function LeaveBalancesIndex({
+    balances,
+    leaveTypes = [],
+    years = [],
+    filters = {},
+}: {
+    balances: PaginatedBalances;
+    leaveTypes?: LeaveTypeOption[];
+    years?: number[];
+    filters?: Filters;
+}) {
+    const [search, setSearch] = useState(filters?.search ?? '');
+    const [leaveTypeId, setLeaveTypeId] = useState(filters?.leave_type_id ?? '');
+    const [year, setYear] = useState(filters?.year ?? '');
+    const hasActiveFilters = Boolean(search.trim() || leaveTypeId || year.trim());
+
+    const applyFilters = (overrides: Filters = {}) => {
+        router.get(
+            index.url(),
+            {
+                search: overrides.search ?? search,
+                leave_type_id: overrides.leave_type_id ?? leaveTypeId,
+                year: overrides.year ?? year,
+            },
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
+    };
+
     const handleDelete = (id: number) => {
         if (confirm('Are you sure you want to delete this leave balance?')) {
             router.delete(destroy.url(id));
@@ -57,7 +104,72 @@ export default function LeaveBalancesIndex({ balances }: { balances: PaginatedBa
                     </Button>
                 </div>
 
-                <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm overflow-x-auto">
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border/60 bg-card p-4 shadow-sm">
+                    <SearchInput
+                        value={search}
+                        onChange={setSearch}
+                        onSearch={(val) => applyFilters({ search: val })}
+                        placeholder="Search by employee name or code..."
+                        className="relative flex-1 min-w-[220px] max-w-md"
+                    />
+                    <Select
+                        value={leaveTypeId || 'all'}
+                        onValueChange={(val) => {
+                            const next = val === 'all' ? '' : val;
+                            setLeaveTypeId(next);
+                            applyFilters({ leave_type_id: next });
+                        }}
+                    >
+                        <SelectTrigger aria-label="Leave type" className="w-52">
+                            <SelectValue placeholder="All leave types" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All leave types</SelectItem>
+                            {leaveTypes.map((lt) => (
+                                <SelectItem key={lt.id} value={String(lt.id)}>
+                                    {lt.leave_name}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                    <Select
+                        value={year || 'all'}
+                        onValueChange={(val) => {
+                            const next = val === 'all' ? '' : val;
+                            setYear(next);
+                            applyFilters({ year: next });
+                        }}
+                    >
+                        <SelectTrigger aria-label="Year" className="w-36">
+                            <SelectValue placeholder="All years" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All years</SelectItem>
+                            {years.map((y) => (
+                                <SelectItem key={y} value={String(y)}>
+                                    {y}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                    {hasActiveFilters && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="ml-auto"
+                            onClick={() => {
+                                setSearch('');
+                                setLeaveTypeId('');
+                                setYear('');
+                                router.get(index.url(), {}, { preserveScroll: true });
+                            }}
+                        >
+                            Reset Filters
+                        </Button>
+                    )}
+                </div>
+
+                <div className="overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm overflow-x-auto">
                     <table className="w-full text-left text-sm whitespace-nowrap">
                         <thead className="border-b border-border bg-muted/40 text-muted-foreground">
                             <tr>

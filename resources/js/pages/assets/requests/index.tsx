@@ -8,13 +8,19 @@ import {
     Inbox,
     Laptop,
     Plus,
-    Search,
     User,
     X,
 } from 'lucide-react';
 import Heading from '@/components/heading';
+import SearchInput from '@/components/search-input';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { formatDate } from '@/lib/date-format';
 import { dashboard } from '@/routes';
 
@@ -147,80 +153,102 @@ export default function AssetRequestsIndex({ requests, filters }: Props) {
                 </div>
 
                 {/* Filters */}
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-white p-4 shadow-sm">
-                    <form onSubmit={handleSearch} className="flex flex-1 items-center gap-2 max-w-md">
-                        <div className="relative w-full">
-                            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                            <Input
-                                type="text"
-                                placeholder="Search by request #, employee, asset, description..."
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                className="pl-9"
-                            />
-                        </div>
-                        <Button type="submit" variant="secondary" size="sm">
-                            Search
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border/60 bg-card p-4 shadow-sm">
+                    <SearchInput
+                        value={searchTerm}
+                        onChange={setSearchTerm}
+                        onSearch={(val) => applyFilters({ search: val })}
+                        placeholder="Search by request #, employee, asset, description..."
+                        className="relative flex-1 min-w-[220px] max-w-md"
+                    />
+
+                    <Select
+                        value={requestType || 'all'}
+                        onValueChange={(val) => {
+                            const next = val === 'all' ? '' : val;
+                            setRequestType(next);
+                            applyFilters({ request_type: next });
+                        }}
+                    >
+                        <SelectTrigger aria-label="Request Type" className="w-40">
+                            <SelectValue placeholder="All Types" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All Types</SelectItem>
+                            <SelectItem value="New">New Asset</SelectItem>
+                            <SelectItem value="Repair">Repair</SelectItem>
+                            <SelectItem value="Replacement">Replacement</SelectItem>
+                            <SelectItem value="Lost">Lost Report</SelectItem>
+                            <SelectItem value="Damage">Damage Report</SelectItem>
+                        </SelectContent>
+                    </Select>
+
+                    <Select
+                        value={priority || 'all'}
+                        onValueChange={(val) => {
+                            const next = val === 'all' ? '' : val;
+                            setPriority(next);
+                            applyFilters({ priority: next });
+                        }}
+                    >
+                        <SelectTrigger aria-label="Priority" className="w-36">
+                            <SelectValue placeholder="All Priorities" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All Priorities</SelectItem>
+                            <SelectItem value="Low">Low</SelectItem>
+                            <SelectItem value="Normal">Normal</SelectItem>
+                            <SelectItem value="High">High</SelectItem>
+                            <SelectItem value="Urgent">Urgent</SelectItem>
+                        </SelectContent>
+                    </Select>
+
+                    <Select
+                        value={status || 'all'}
+                        onValueChange={(val) => {
+                            const next = val === 'all' ? '' : val;
+                            setStatus(next);
+                            applyFilters({ status: next });
+                        }}
+                    >
+                        <SelectTrigger aria-label="Status" className="w-44">
+                            <SelectValue placeholder="All Statuses" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All Statuses</SelectItem>
+                            <SelectItem value="Pending">Pending Review</SelectItem>
+                            <SelectItem value="Under Review">Under Review</SelectItem>
+                            <SelectItem value="Approved">Approved</SelectItem>
+                            <SelectItem value="In Progress">In Progress</SelectItem>
+                            <SelectItem value="Completed">Completed</SelectItem>
+                            <SelectItem value="Rejected">Rejected</SelectItem>
+                            <SelectItem value="Cancelled">Cancelled</SelectItem>
+                        </SelectContent>
+                    </Select>
+
+                    {(searchTerm.trim() !== '' || requestType !== '' || priority !== '' || status !== '') && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="ml-auto"
+                            onClick={() => {
+                                setSearchTerm('');
+                                setRequestType('');
+                                setPriority('');
+                                setStatus('');
+                                router.get('/asset-requests', {}, { preserveScroll: true });
+                            }}
+                        >
+                            Reset Filters
                         </Button>
-                    </form>
-
-                    <div className="flex flex-wrap items-center gap-3">
-                        <select
-                            value={requestType}
-                            onChange={(e) => {
-                                setRequestType(e.target.value);
-                                applyFilters({ request_type: e.target.value });
-                            }}
-                            className="h-9 rounded-md border border-input bg-background px-3 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-ring"
-                        >
-                            <option value="">All Types</option>
-                            <option value="New">New Asset</option>
-                            <option value="Repair">Repair</option>
-                            <option value="Replacement">Replacement</option>
-                            <option value="Lost">Lost Report</option>
-                            <option value="Damage">Damage Report</option>
-                        </select>
-
-                        <select
-                            value={priority}
-                            onChange={(e) => {
-                                setPriority(e.target.value);
-                                applyFilters({ priority: e.target.value });
-                            }}
-                            className="h-9 rounded-md border border-input bg-background px-3 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-ring"
-                        >
-                            <option value="">All Priorities</option>
-                            <option value="Low">Low</option>
-                            <option value="Normal">Normal</option>
-                            <option value="High">High</option>
-                            <option value="Urgent">Urgent</option>
-                        </select>
-
-                        <select
-                            value={status}
-                            onChange={(e) => {
-                                setStatus(e.target.value);
-                                applyFilters({ status: e.target.value });
-                            }}
-                            className="h-9 rounded-md border border-input bg-background px-3 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-ring"
-                        >
-                            <option value="">All Statuses</option>
-                            <option value="Pending">Pending Review</option>
-                            <option value="Under Review">Under Review</option>
-                            <option value="Approved">Approved</option>
-                            <option value="In Progress">In Progress</option>
-                            <option value="Completed">Completed</option>
-                            <option value="Rejected">Rejected</option>
-                            <option value="Cancelled">Cancelled</option>
-                        </select>
-                    </div>
+                    )}
                 </div>
 
                 {/* Table */}
-                <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
+                <div className="overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-sm">
-                            <thead className="border-b border-border bg-muted/40 text-muted-foreground text-xs uppercase">
+                            <thead className="border-b border-border bg-muted/40 text-muted-foreground text-xs ">
                                 <tr>
                                     <th className="px-4 py-3 font-medium">Request # & Type</th>
                                     <th className="px-4 py-3 font-medium">Requester</th>

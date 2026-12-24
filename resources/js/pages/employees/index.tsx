@@ -243,13 +243,9 @@ export default function EmployeesIndex({
                     </div>
                 </div>
 
-                <form
+                <div
                     aria-label="Employee filters"
-                    className="grid gap-3 rounded-2xl border border-border bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6"
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        applyFilters(search, selectedFilters);
-                    }}
+                    className="grid gap-3 rounded-xl border border-border/60 bg-card p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6"
                 >
                     {filterFields.map(({ name, label, placeholder, options }) => (
                         <EmployeeCombobox
@@ -259,30 +255,33 @@ export default function EmployeesIndex({
                             noMatchesMessage="No matching options."
                             options={options}
                             value={selectedFilters[name] ?? ''}
-                            onChange={(value) =>
-                                setSelectedFilters((current) => ({
-                                    ...current,
+                            onChange={(value) => {
+                                const next = {
+                                    ...selectedFilters,
                                     [name]: value,
-                                }))
-                            }
+                                };
+                                setSelectedFilters(next);
+                                applyFilters(search, next);
+                            }}
                         />
                     ))}
-                    <div className="flex gap-2">
-                        <Button type="submit">Filter</Button>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => {
-                                setSelectedFilters({});
-                                applyFilters(search, {});
-                            }}
-                        >
-                            Clear
-                        </Button>
-                    </div>
-                </form>
+                    {Object.values(selectedFilters).some(Boolean) && (
+                        <div className="flex items-end">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => {
+                                    setSelectedFilters({});
+                                    applyFilters(search, {});
+                                }}
+                            >
+                                Reset Filters
+                            </Button>
+                        </div>
+                    )}
+                </div>
 
-                <div className="overflow-x-auto rounded-2xl border border-border bg-white shadow-sm">
+                <div className="overflow-x-auto rounded-xl border border-border/60 bg-card shadow-sm">
                     <table className="w-full text-left text-sm">
                         <thead className="border-b border-border bg-muted/40 text-muted-foreground">
                             <tr>
