@@ -6,7 +6,6 @@ use App\Models\EmployeeDocument;
 use App\Support\GeneratedDocumentExpiry;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * @mixin EmployeeDocument
@@ -35,7 +34,7 @@ class HrLetterRequestResource extends JsonResource
             : null;
         $isExpired = GeneratedDocumentExpiry::isExpired($this->resource);
         $fileUrl = $latestFile && ! $isExpired
-            ? Storage::disk('public')->url($latestFile->file_path)
+            ? $latestFile->fileUrl()
             : null;
 
         return [

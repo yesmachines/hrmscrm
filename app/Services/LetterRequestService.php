@@ -193,7 +193,7 @@ class LetterRequestService
                 $filename = 'letters/'.Str::slug($letterRequest->document_number ?: 'doc-'.$letterRequest->id).'-'.time().'.pdf';
 
                 $generatedAt = Carbon::now();
-                if (! Storage::disk('public')->put($filename, $pdf->output())) {
+                if (! Storage::disk('s3')->put($filename, $pdf->output())) {
                     throw new RuntimeException('Failed to store the generated letter PDF.');
                 }
 

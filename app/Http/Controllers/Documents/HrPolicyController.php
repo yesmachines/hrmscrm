@@ -10,7 +10,6 @@ use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -48,11 +47,11 @@ class HrPolicyController extends Controller
                     'version' => 'Version '.($doc->current_version ?? '1.0'),
                     'remarks' => $doc->remarks,
                     'updated_at' => $doc->updated_at?->toISOString(),
-                    'file_url' => $latestFile ? Storage::disk('public')->url($latestFile->file_path) : null,
+                    'file_url' => $latestFile?->fileUrl(),
                     'files' => $doc->files->map(fn ($f) => [
                         'id' => $f->id,
                         'version_no' => $f->version_no,
-                        'file_url' => Storage::disk('public')->url($f->file_path),
+                        'file_url' => $f->fileUrl(),
                         'uploaded_date' => $f->uploaded_date?->toISOString(),
                         'change_notes' => $f->change_notes,
                     ]),
@@ -93,7 +92,7 @@ class HrPolicyController extends Controller
                 'created_by' => $request->user()?->id,
             ]);
 
-            $filePath = $request->file('file')->store('company_policies', 'public');
+            $filePath = $request->file('file')->store('company_policies', 's3');
             EmployeeDocumentFile::query()->create([
                 'employee_document_id' => $document->id,
                 'version_no' => $request->input('version'),

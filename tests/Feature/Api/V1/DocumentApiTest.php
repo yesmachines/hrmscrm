@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
-    Storage::fake('public');
+    Storage::fake('s3');
     DB::connection('salescrm')->table('personal_access_tokens')->delete();
     DB::connection('salescrm')->table('employees')->delete();
     DB::connection('salescrm')->table('users')->delete();

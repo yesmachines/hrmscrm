@@ -20,7 +20,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class EmployeeDocumentController extends Controller
 {
@@ -472,35 +472,51 @@ class EmployeeDocumentController extends Controller
         return back();
     }
 
-    public function file(EmployeeDocument $employeeDocument): BinaryFileResponse
+    public function file(EmployeeDocument $employeeDocument): HttpResponse
     {
         if (GeneratedDocumentExpiry::isExpired($employeeDocument)) {
             abort(403, 'This letter request has expired and is no longer available.');
         }
 
         $latestFile = $employeeDocument->files()->latest('id')->first();
-        if (! $latestFile || ! Storage::disk('public')->exists($latestFile->file_path)) {
+        if (! $latestFile) {
             abort(404, 'Document file not found on disk.');
         }
 
-        return response()->file(Storage::disk('public')->path($latestFile->file_path));
+        if (Storage::disk('s3')->exists($latestFile->file_path)) {
+            return Storage::disk('s3')->response($latestFile->file_path);
+        }
+
+        if (Storage::disk('public')->exists($latestFile->file_path)) {
+            return response()->file(Storage::disk('public')->path($latestFile->file_path));
+        }
+
+        abort(404, 'Document file not found on disk.');
     }
 
-    public function download(EmployeeDocument $employeeDocument): BinaryFileResponse
+    public function download(EmployeeDocument $employeeDocument): HttpResponse
     {
         if (GeneratedDocumentExpiry::isExpired($employeeDocument)) {
             abort(403, 'This letter request has expired and is no longer available.');
         }
 
         $latestFile = $employeeDocument->files()->latest('id')->first();
-        if (! $latestFile || ! Storage::disk('public')->exists($latestFile->file_path)) {
+        if (! $latestFile) {
             abort(404, 'Document file not found on disk.');
         }
 
         $ext = pathinfo($latestFile->file_path, PATHINFO_EXTENSION);
         $filename = Str::slug($employeeDocument->document_title ?: $employeeDocument->documentType?->document_name ?: 'document').'.'.$ext;
 
-        return response()->download(Storage::disk('public')->path($latestFile->file_path), $filename);
+        if (Storage::disk('s3')->exists($latestFile->file_path)) {
+            return Storage::disk('s3')->download($latestFile->file_path, $filename);
+        }
+
+        if (Storage::disk('public')->exists($latestFile->file_path)) {
+            return response()->download(Storage::disk('public')->path($latestFile->file_path), $filename);
+        }
+
+        abort(404, 'Document file not found on disk.');
     }
 
     protected function renderDocumentHtml(EmployeeDocument $doc, ?Employee $employee): ?string

@@ -25,7 +25,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -56,7 +55,7 @@ class DocumentController extends Controller
             return null;
         }
 
-        return Storage::disk('public')->url($file->file_path);
+        return $file->fileUrl();
     }
 
     private function expiryAlert(EmployeeDocument $document): ?string
@@ -914,7 +913,7 @@ class DocumentController extends Controller
             ->paginate($perPage)
             ->through(function (EmployeeDocument $doc) {
                 $latestFile = $doc->files->first();
-                $fileUrl = $latestFile ? Storage::disk('public')->url($latestFile->file_path) : null;
+                $fileUrl = $latestFile?->fileUrl();
 
                 return [
                     'id' => $doc->id,

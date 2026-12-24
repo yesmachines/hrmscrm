@@ -15,7 +15,7 @@ beforeEach(function () {
     DB::connection('salescrm')->table('employee_managers')->delete();
     DB::connection('salescrm')->table('employees')->delete();
     DB::connection('salescrm')->table('users')->delete();
-    Storage::fake('public');
+    Storage::fake('s3');
     $this->seed(DocumentSeeder::class);
 });
 

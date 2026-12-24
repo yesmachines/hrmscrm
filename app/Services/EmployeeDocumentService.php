@@ -145,7 +145,7 @@ class EmployeeDocumentService
                 EmployeeDocumentFile::query()->create([
                     'employee_document_id' => $document->id,
                     'version_no' => '1.0',
-                    'file_path' => $file->store('employee_documents', 'public'),
+                    'file_path' => $file->store('employee_documents', 's3'),
                     'uploaded_by' => $uploadedBy,
                     'uploaded_date' => Carbon::now(),
                     'change_notes' => $fileChangeNotes,
@@ -266,7 +266,7 @@ class EmployeeDocumentService
                 EmployeeDocumentFile::query()->create([
                     'employee_document_id' => $document->id,
                     'version_no' => $newVersion,
-                    'file_path' => $file->store('employee_documents', 'public'),
+                    'file_path' => $file->store('employee_documents', 's3'),
                     'uploaded_by' => $updatedBy,
                     'uploaded_date' => Carbon::now(),
                     'change_notes' => $changeNotes,

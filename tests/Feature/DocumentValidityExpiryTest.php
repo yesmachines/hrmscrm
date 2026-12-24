@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
     Storage::fake('local');
-    Storage::fake('public');
+    Storage::fake('s3');
     DB::connection('salescrm')->table('personal_access_tokens')->delete();
     DB::connection('salescrm')->table('employees')->delete();
     DB::connection('salescrm')->table('users')->delete();
@@ -91,7 +91,7 @@ test('salary documents use the matching monthly payroll and keep the approved fi
         ->assertSessionHasNoErrors();
     $approved = $document->fresh();
     expect($approved->status)->toBe('approved');
-    Storage::disk('public')->assertExists($approved->files()->firstOrFail()->file_path);
+    Storage::disk('s3')->assertExists($approved->files()->firstOrFail()->file_path);
 
     $salary->update(['gross_salary' => '6000.00', 'net_salary' => '5500.00']);
     expect($service->renderDocumentHtml($document->fresh()))->toBe($expected);
@@ -179,18 +179,18 @@ test('approved letter generation saves expiry days and stores the PDF publicly',
     expect($document->status)->toBe('approved')
         ->and($document->expiry_date?->format('Y-m-d'))->toBe('2026-11-06')
         ->and($file->uploaded_date?->format('Y-m-d H:i:s'))->toBe('2026-11-03 10:00:00');
-    Storage::disk('public')->assertExists($file->file_path);
+    Storage::disk('s3')->assertExists($file->file_path);
     Storage::disk('local')->assertMissing($file->file_path);
 
     $employeeToken = $employeeUser->createToken('expiry-test')->plainTextToken;
-    $publicFileUrl = Storage::disk('public')->url($file->file_path);
+    $s3FileUrl = $file->fileUrl();
     $this->withToken($employeeToken)
         ->getJson("/api/v1/documents/letters/{$document->id}")
         ->assertOk()
         ->assertJsonPath('data.purpose', 'Visa application')
         ->assertJsonPath('data.details', 'Employment verification for visa application')
-        ->assertJsonPath('data.file_url', $publicFileUrl)
-        ->assertJsonPath('data.download_url', $publicFileUrl);
+        ->assertJsonPath('data.file_url', $s3FileUrl)
+        ->assertJsonPath('data.download_url', $s3FileUrl);
 
     $this->travelTo(Carbon::parse('2026-11-07 10:00:00'));
 
@@ -215,8 +215,8 @@ test('approved letter generation saves expiry days and stores the PDF publicly',
         'status' => 'expired',
     ]);
     $uploadedPath = 'employee_documents/expired-passport.pdf';
-    Storage::disk('public')->put($uploadedPath, 'test pdf');
-    $uploadedDocument->files()->create([
+    Storage::disk('s3')->put($uploadedPath, 'test pdf');
+    $uploadedFile = $uploadedDocument->files()->create([
         'version_no' => '1.0',
         'file_path' => $uploadedPath,
         'uploaded_date' => Carbon::now(),
@@ -228,7 +228,7 @@ test('approved letter generation saves expiry days and stores the PDF publicly',
         ->assertOk()
         ->assertJsonPath('data.status', 'expired')
         ->assertJsonPath('data.is_expired', false)
-        ->assertJsonPath('data.files.0.file_url', Storage::disk('public')->url($uploadedPath));
+        ->assertJsonPath('data.files.0.file_url', $uploadedFile->fileUrl());
 
     $hrUser = createHrmsLoginUser('hr', [
         'name' => 'Expiry Test HR',
