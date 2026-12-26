@@ -177,15 +177,19 @@ test('strictly isolates employee notifications from hr, finance, and admin lists
         ->assertInertia(fn (Assert $page) => $page->where('unreadCount', 2));
 });
 
-test('registers device tokens, sends multicast FCM push, and prunes stale tokens', function (): void {
+test('registers device tokens via login, sends multicast FCM push, prunes stale tokens, and unregisters on logout', function (): void {
     [$user, $employee] = createEmployeeWithUser('Push Employee');
 
-    Sanctum::actingAs($user);
-    $this->postJson('/api/v1/device-tokens', [
-        'token' => 'valid-fcm-token',
-        'platform' => 'android',
+    $loginResponse = $this->postJson('/api/v1/login', [
+        'phone' => $employee->phone,
+        'password' => 'Password123!',
         'device_name' => 'Pixel 9',
+        'fcm_token' => 'valid-fcm-token',
     ])->assertSuccessful();
+
+    $accessToken = (string) $loginResponse->json('data.access_token');
+
+    expect(DeviceToken::query()->where('token', 'valid-fcm-token')->value('platform'))->toBeNull();
 
     DeviceToken::query()->create([
         'user_id' => $user->id,
@@ -220,7 +224,8 @@ test('registers device tokens, sends multicast FCM push, and prunes stale tokens
     expect(DeviceToken::query()->where('token', 'valid-fcm-token')->exists())->toBeTrue()
         ->and(DeviceToken::query()->where('token', 'stale-fcm-token')->exists())->toBeFalse();
 
-    $this->deleteJson('/api/v1/device-tokens', ['token' => 'valid-fcm-token'])
+    $this->withToken($accessToken)
+        ->postJson('/api/v1/logout', ['fcm_token' => 'valid-fcm-token'])
         ->assertSuccessful();
 
     expect(DeviceToken::query()->where('user_id', $user->id)->count())->toBe(0);
@@ -253,9 +258,9 @@ test('supports mark as read, mark all as read, and unread count in home and api'
         ->assertJsonPath('data.marked_count', 1)
         ->assertJsonPath('data.unread_count', 0);
 
-    $this->getJson('/api/v1/notifications/unread-count')
+    $this->getJson('/api/v1/home')
         ->assertSuccessful()
-        ->assertJsonPath('data.unread_count', 0);
+        ->assertJsonPath('data.unread_notifications_count', 0);
 });
 
 test('salary drafts do not notify, while activating drafts notifies affected employees', function (): void {

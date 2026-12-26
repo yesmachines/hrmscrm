@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\EmployeeController;
 use App\Http\Controllers\Api\V1\EventController;
 use App\Http\Controllers\Api\V1\HomeController;
 use App\Http\Controllers\Api\V1\HrBenefitController;
+use App\Http\Controllers\Api\V1\HrHomeController;
 use App\Http\Controllers\Api\V1\HrLeaveBalanceController;
 use App\Http\Controllers\Api\V1\HrLeaveController;
 use App\Http\Controllers\Api\V1\HrLetterRequestController;
@@ -42,11 +43,11 @@ Route::prefix('v1')->group(function () {
         // Notifications & FCM Device Tokens (Employee Mobile App)
         Route::get('notifications', [NotificationController::class, 'index'])->name('api.v1.notifications.index');
         Route::get('notifications/meta', [NotificationController::class, 'meta'])->name('api.v1.notifications.meta');
-        Route::get('notifications/unread-count', [NotificationController::class, 'unreadCount'])->name('api.v1.notifications.unread-count');
+        // Route::get('notifications/unread-count', [NotificationController::class, 'unreadCount'])->name('api.v1.notifications.unread-count');
         Route::post('notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('api.v1.notifications.read-all');
         Route::post('notifications/{id}/read', [NotificationController::class, 'markAsRead'])->name('api.v1.notifications.read');
-        Route::post('device-tokens', [NotificationController::class, 'registerDeviceToken'])->name('api.v1.device-tokens.store');
-        Route::delete('device-tokens', [NotificationController::class, 'unregisterDeviceToken'])->name('api.v1.device-tokens.destroy');
+        // Route::post('device-tokens', [NotificationController::class, 'registerDeviceToken'])->name('api.v1.device-tokens.store');
+        // Route::delete('device-tokens', [NotificationController::class, 'unregisterDeviceToken'])->name('api.v1.device-tokens.destroy');
 
         // Benefits Endpoints (Employee Mobile App)
         Route::get('benefits', [BenefitController::class, 'index'])->name('api.v1.benefits.index');
@@ -215,6 +216,8 @@ Route::middleware(['auth:sanctum', 'role:hr,admin'])->prefix('v1/hr/wfh')->group
 
 // HR APIs
 Route::middleware(['auth:sanctum', 'role:hr,admin,finance'])->prefix('v1/hr')->group(function () {
+    Route::get('home', [HrHomeController::class, 'index'])->name('api.v1.hr.home');
+
     // Assets dashboard for HR
     Route::get('assets/dashboard', [AssetDashboardController::class, 'index'])->name('api.v1.hr.assets.dashboard');
     Route::get('assets/', [AssetController::class, 'listAssets'])->name('api.v1.hr.assets.index');

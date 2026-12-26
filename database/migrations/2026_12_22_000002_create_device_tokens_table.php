@@ -15,7 +15,7 @@ return new class extends Migration
             $table->id();
             $table->unsignedBigInteger('user_id')->index();
             $table->string('token', 512)->unique();
-            $table->string('platform', 20)->default('android');
+            $table->string('platform', 20)->nullable();
             $table->string('device_name')->nullable();
             $table->timestamp('last_used_at')->nullable();
             $table->timestamps();

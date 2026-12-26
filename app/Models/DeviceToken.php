@@ -14,7 +14,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $user_id
  * @property string $token
- * @property string $platform
+ * @property ?string $platform
  * @property string|null $device_name
  * @property Carbon|null $last_used_at
  * @property Carbon|null $created_at

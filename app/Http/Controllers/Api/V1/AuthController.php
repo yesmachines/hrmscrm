@@ -36,6 +36,8 @@ class AuthController extends Controller
                     new OA\Property(property: 'phone', type: 'string', example: '+971542791582'),
                     new OA\Property(property: 'password', type: 'string', format: 'password', example: 'password123'),
                     new OA\Property(property: 'device_name', type: 'string', example: 'mobile'),
+                    new OA\Property(property: 'fcm_token', type: 'string', example: 'fcm-device-token'),
+                    new OA\Property(property: 'platform', type: 'string', enum: ['android', 'ios', 'web'], example: 'android'),
                 ]
             )
         ),
@@ -90,11 +92,11 @@ class AuthController extends Controller
 
         $fcmToken = trim($request->string('fcm_token')->toString());
         if ($fcmToken !== '') {
-            $platform = $request->string('platform')->toString();
+            $platform = trim($request->string('platform')->toString());
             app(NotificationService::class)->registerDeviceToken(
                 user: $user,
                 token: $fcmToken,
-                platform: $platform !== '' ? $platform : 'android',
+                platform: $platform !== '' ? $platform : null,
                 deviceName: $deviceName,
             );
         }
@@ -322,6 +324,14 @@ class AuthController extends Controller
         summary: 'User logout',
         security: [['sanctum' => []]],
         tags: ['Authentication'],
+        requestBody: new OA\RequestBody(
+            required: false,
+            content: new OA\JsonContent(
+                properties: [
+                    new OA\Property(property: 'fcm_token', type: 'string', example: 'fcm-device-token'),
+                ]
+            )
+        ),
         responses: [
             new OA\Response(response: 200, description: 'Logged out successfully'),
             new OA\Response(response: 401, description: 'Unauthenticated'),

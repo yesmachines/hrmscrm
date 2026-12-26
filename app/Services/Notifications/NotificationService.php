@@ -355,7 +355,7 @@ class NotificationService
     public function registerDeviceToken(
         User $user,
         string $token,
-        string $platform = 'android',
+        ?string $platform = null,
         ?string $deviceName = null,
     ): DeviceToken {
         return DeviceToken::query()->updateOrCreate(

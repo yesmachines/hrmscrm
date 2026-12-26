@@ -194,7 +194,7 @@ class NotificationController extends Controller
         $deviceToken = $this->notifications->registerDeviceToken(
             user: $user,
             token: trim((string) $validated['token']),
-            platform: (string) ($validated['platform'] ?? 'android'),
+            platform: isset($validated['platform']) ? (string) $validated['platform'] : null,
             deviceName: $validated['device_name'] ?? null,
         );
 
