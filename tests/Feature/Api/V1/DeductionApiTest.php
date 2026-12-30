@@ -50,6 +50,19 @@ beforeEach(function () {
     ]);
 });
 
+test('authenticated employee can list deduction statuses', function () {
+    $this->getJson('/api/v1/deductions/statuses')->assertUnauthorized();
+
+    $this->withToken($this->regularToken)
+        ->getJson('/api/v1/deductions/statuses')
+        ->assertOk()
+        ->assertJsonPath('data.statuses.0', ['value' => 'pending', 'label' => 'Pending'])
+        ->assertJsonPath('data.statuses.1', ['value' => 'active', 'label' => 'Active'])
+        ->assertJsonPath('data.statuses.2', ['value' => 'completed', 'label' => 'Completed'])
+        ->assertJsonPath('data.statuses.3', ['value' => 'cancelled', 'label' => 'Cancelled'])
+        ->assertJsonCount(4, 'data.statuses');
+});
+
 test('authenticated employee can list active deduction types', function () {
     $this->getJson('/api/v1/deductions/types')->assertUnauthorized();
 

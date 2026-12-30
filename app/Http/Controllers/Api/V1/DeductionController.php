@@ -22,6 +22,26 @@ use OpenApi\Attributes as OA;
 class DeductionController extends Controller
 {
     #[OA\Get(
+        path: '/api/v1/deductions/statuses',
+        summary: 'List deduction status values and labels',
+        security: [['sanctum' => []]],
+        tags: ['Deductions'],
+        responses: [
+            new OA\Response(response: 200, description: 'Deduction statuses fetched successfully'),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+        ]
+    )]
+    public function statuses(): JsonResponse
+    {
+        return $this->successResponse([
+            'statuses' => array_map(
+                fn (string $status): array => ['value' => $status, 'label' => ucfirst($status)],
+                Deduction::STATUSES,
+            ),
+        ], 'Deduction statuses fetched successfully.');
+    }
+
+    #[OA\Get(
         path: '/api/v1/deductions/types',
         summary: 'List active deduction types',
         security: [['sanctum' => []]],

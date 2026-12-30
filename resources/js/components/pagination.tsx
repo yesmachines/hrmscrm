@@ -40,7 +40,7 @@ export default function Pagination({
                         <SelectTrigger aria-label="Rows per page" className="h-9 w-20">
                             <SelectValue />
                         </SelectTrigger>
-                        <SelectContent>
+                        <SelectContent side="top" avoidCollisions>
                             {[10, 25, 50].map((size) => (
                                 <SelectItem key={size} value={String(size)}>
                                     {size}

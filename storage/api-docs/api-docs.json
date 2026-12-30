@@ -903,6 +903,28 @@
                 ]
             }
         },
+        "/api/v1/deductions/statuses": {
+            "get": {
+                "tags": [
+                    "Deductions"
+                ],
+                "summary": "List deduction status values and labels",
+                "operationId": "4a0538ff0e5d491622e059cf8d458c81",
+                "responses": {
+                    "200": {
+                        "description": "Deduction statuses fetched successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/v1/deductions/types": {
             "get": {
                 "tags": [

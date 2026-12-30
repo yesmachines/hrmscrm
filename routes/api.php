@@ -145,6 +145,7 @@ Route::prefix('v1')->group(function () {
         Route::get('salary', [SalaryController::class, 'index'])->name('api.v1.salary.index');
 
         // Deductions Endpoints (Employee Self-Service)
+        Route::get('deductions/statuses', [DeductionController::class, 'statuses'])->name('api.v1.deductions.statuses');
         Route::get('deductions/types', [DeductionController::class, 'types'])->name('api.v1.deductions.types');
         Route::get('deductions', [DeductionController::class, 'index'])->name('api.v1.deductions.index');
         Route::get('deductions/{id}', [DeductionController::class, 'show'])->whereNumber('id')->name('api.v1.deductions.show');
@@ -323,6 +324,7 @@ Route::middleware(['auth:sanctum', 'role:hr,admin,finance'])->prefix('v1/hr')->g
     Route::post('rewards/{id}/status', [RewardController::class, 'updateHrStatus'])->name('api.v1.hr.rewards.status');
 
     // Deductions (HR & Finance)
+    Route::get('deductions/statuses', [DeductionController::class, 'statuses'])->name('api.v1.hr.deductions.statuses');
     Route::get('deductions/types', [DeductionController::class, 'types'])->name('api.v1.hr.deductions.types');
     Route::get('deductions', [DeductionController::class, 'hrIndex'])->name('api.v1.hr.deductions.index');
     Route::post('deductions', [DeductionController::class, 'hrStore'])->name('api.v1.hr.deductions.store');
