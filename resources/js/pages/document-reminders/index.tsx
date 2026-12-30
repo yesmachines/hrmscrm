@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import Heading from '@/components/heading';
-import Pagination from '@/components/pagination';
+import { PaginationFooter } from '@/components/pagination';
 import SearchInput from '@/components/search-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -274,9 +274,15 @@ export default function DocumentRemindersIndex({ reminders, filters }: Props) {
                             )}
                         </tbody>
                     </table>
-                </div>
 
-                <Pagination links={reminders.links} />
+                    <PaginationFooter
+                        currentPage={reminders.current_page}
+                        lastPage={reminders.last_page}
+                        total={reminders.total}
+                        itemLabel="reminders"
+                        links={reminders.links}
+                    />
+                </div>
             </div>
         </>
     );

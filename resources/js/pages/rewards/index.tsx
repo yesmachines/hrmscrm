@@ -36,7 +36,7 @@ import EmployeeCombobox from '@/components/employee-combobox';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
 import SearchInput from '@/components/search-input';
-import Pagination from '@/components/pagination';
+import Pagination, { PaginationFooter } from '@/components/pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -1086,19 +1086,17 @@ export default function RewardsIndex({
                         </table>
                     </div>
 
-                    {/* Pagination */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 px-5 py-3 bg-muted/20">
-                        <span className="text-xs text-muted-foreground">
-                            Showing page {rewards.current_page} of {rewards.last_page} ({rewards.total} total claims)
-                        </span>
-                        <Pagination
-                            links={rewards.links}
-                            perPage={rewards.per_page}
-                            onPerPageChange={(per_page) =>
-                                router.get(index.url(), { ...filters, per_page }, { preserveScroll: true })
-                            }
-                        />
-                    </div>
+                    <PaginationFooter
+                        currentPage={rewards.current_page}
+                        lastPage={rewards.last_page}
+                        total={rewards.total}
+                        itemLabel="claims"
+                        links={rewards.links}
+                        perPage={rewards.per_page}
+                        onPerPageChange={(per_page) =>
+                            router.get(index.url(), { ...filters, per_page }, { preserveScroll: true })
+                        }
+                    />
                 </div>
             </div>
 
