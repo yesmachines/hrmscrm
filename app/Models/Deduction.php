@@ -25,6 +25,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Deduction extends Model
 {
+    public const STATUSES = ['pending', 'active', 'completed', 'cancelled'];
+
     /**
      * @return array<string, string>
      */
