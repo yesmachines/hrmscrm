@@ -909,6 +909,7 @@ class DocumentController extends Controller
         $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
         $policies = EmployeeDocument::query()
             ->with(['documentType', 'files' => fn ($q) => $q->orderByDesc('id')])
+            ->where('status', '!=', 'cancelled')
             ->whereHas('documentType.category', function ($q) {
                 $q->where('short_code', 'hr_docs');
             })

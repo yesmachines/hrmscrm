@@ -2,6 +2,7 @@
 
 use App\Models\DocumentType;
 use App\Models\EmployeeDocument;
+use App\Models\EmployeeDocumentFile;
 use App\Models\HrmsNotification;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User as SalesCrmUser;
@@ -788,4 +789,120 @@ test('document reminder filters api returns filter options for employee and hr',
         ->assertOk()
         ->assertJsonPath('statusCode', 200)
         ->assertJsonPath('data.filters', $expectedFilters);
+});
+
+test('admin can cancel an hr policy document and exclude it from all policy listings', function () {
+    $admin = createHrmsLoginUser('admin');
+    $regularUser = SalesCrmUser::query()->create([
+        'name' => 'Regular Policy User',
+        'email' => 'regular.policy@example.com',
+        'password' => Hash::make('Password123!'),
+    ]);
+    $employee = Employee::query()->create([
+        'user_id' => $regularUser->id,
+        'emp_num' => 'EMP-POLICY-CANCEL-001',
+        'designation' => 'Analyst',
+        'division' => 'Operations',
+        'status' => 1,
+        'has_report' => false,
+    ]);
+
+    $policyType = DocumentType::query()->where('document_code', 'hr_policy')->firstOrFail();
+    $leavePolicyType = DocumentType::query()->where('document_code', 'leave_policy')->firstOrFail();
+    $passportType = DocumentType::query()->where('document_code', 'passport')->firstOrFail();
+
+    $storedPath = UploadedFile::fake()->create('hr-policy-2026.pdf', 200, 'application/pdf')
+        ->store('company_policies', 's3');
+
+    $policy = EmployeeDocument::query()->create([
+        'employee_id' => 0,
+        'document_type_id' => $policyType->id,
+        'document_title' => 'HR Policy 2026',
+        'current_version' => '1.0',
+        'status' => 'approved',
+        'created_by' => $admin->id,
+    ]);
+
+    $activePolicy = EmployeeDocument::query()->create([
+        'employee_id' => 0,
+        'document_type_id' => $leavePolicyType->id,
+        'document_title' => 'Leave Policy 2026',
+        'current_version' => '1.0',
+        'status' => 'approved',
+        'created_by' => $admin->id,
+    ]);
+
+    $policyFile = EmployeeDocumentFile::query()->create([
+        'employee_document_id' => $policy->id,
+        'version_no' => '1.0',
+        'file_path' => $storedPath,
+        'uploaded_by' => $admin->id,
+        'uploaded_date' => now(),
+    ]);
+
+    $personalDoc = EmployeeDocument::query()->create([
+        'employee_id' => $employee->id,
+        'document_type_id' => $passportType->id,
+        'document_title' => 'Employee Passport',
+        'status' => 'approved',
+    ]);
+
+    $this->delete(route('hr-policies.destroy', $policy))->assertRedirect(route('login'));
+
+    $this->actingAs($regularUser)
+        ->delete(route('hr-policies.destroy', $policy))
+        ->assertRedirect(route('login'));
+
+    expect($policy->fresh()->status)->toBe('approved');
+
+    $this->actingAs($admin)
+        ->delete(route('hr-policies.destroy', $personalDoc))
+        ->assertNotFound();
+
+    expect($personalDoc->fresh()->status)->toBe('approved');
+
+    $this->actingAs($admin)
+        ->from(route('hr-policies.index'))
+        ->delete(route('hr-policies.destroy', $policy))
+        ->assertRedirect(route('hr-policies.index'))
+        ->assertSessionHas('toast.message', 'Policy document cancelled successfully.');
+
+    expect($policy->fresh()->status)->toBe('cancelled')
+        ->and($policy->histories()->where('action_type', 'cancelled')->exists())->toBeTrue()
+        ->and(EmployeeDocumentFile::query()->whereKey($policyFile->id)->exists())->toBeTrue()
+        ->and(Storage::disk('s3')->exists($storedPath))->toBeTrue();
+
+    $this->actingAs($admin)
+        ->withoutVite()
+        ->get(route('hr-policies.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('hr-policies/index')
+            ->where('policies.data', fn ($policies) => collect($policies)->pluck('id')->all() === [$activePolicy->id]));
+
+    $employeeToken = $regularUser->createToken('test')->plainTextToken;
+    $this->withToken($employeeToken)
+        ->getJson('/api/v1/documents/policies')
+        ->assertOk()
+        ->assertJsonPath('data.pagination.total', 1)
+        ->assertJsonPath('data.policies.0.id', $activePolicy->id);
+
+    $this->withToken($employeeToken)
+        ->getJson('/api/v1/documents?category_code=hr_docs')
+        ->assertOk()
+        ->assertJsonPath('data.pagination.total', 1)
+        ->assertJsonPath('data.documents.0.id', $activePolicy->id);
+
+    $adminToken = $admin->createToken('test')->plainTextToken;
+    $this->withToken($adminToken)
+        ->getJson('/api/v1/hr/documents/policies')
+        ->assertOk()
+        ->assertJsonPath('data.pagination.total', 1)
+        ->assertJsonPath('data.policies.0.id', $activePolicy->id);
+
+    $this->withToken($adminToken)
+        ->getJson('/api/v1/hr/documents?category_code=hr_docs')
+        ->assertOk()
+        ->assertJsonPath('data.pagination.total', 1)
+        ->assertJsonPath('data.documents.0.id', $activePolicy->id);
 });
