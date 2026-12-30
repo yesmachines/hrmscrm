@@ -6,6 +6,8 @@ use App\Http\Controllers\Assets\AssetRequestController;
 use App\Http\Controllers\Benefits\BenefitRequestController;
 use App\Http\Controllers\Benefits\BenefitTypeController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Deductions\DeductionController;
+use App\Http\Controllers\Deductions\DeductionTypeController;
 use App\Http\Controllers\Designation\DesignationController;
 use App\Http\Controllers\Documents\DocumentCategoryController;
 use App\Http\Controllers\Documents\DocumentReminderController;
@@ -208,6 +210,16 @@ Route::middleware(['auth', EnsureHrmsLoginRole::class])->group(function () {
     Route::resource('rewards', RewardController::class)->only(['index', 'store', 'update', 'destroy']);
     Route::resource('reward-categories', RewardCategoryController::class);
     Route::patch('reward-categories/{reward_category}/status', [RewardCategoryController::class, 'updateStatus'])->name('reward-categories.update-status');
+
+    // Deductions Module
+    Route::resource('deductions', DeductionController::class)
+        ->only(['index', 'create', 'store', 'edit', 'update', 'destroy']);
+    Route::get('deductions/apply', [DeductionController::class, 'apply'])->name('deductions.apply');
+    Route::post('deductions/apply', [DeductionController::class, 'storeRecovery'])->name('deductions.apply.store');
+    Route::resource('deduction-types', DeductionTypeController::class)
+        ->only(['index', 'store', 'update', 'destroy']);
+    Route::patch('deduction-types/{deduction_type}/status', [DeductionTypeController::class, 'updateStatus'])
+        ->name('deduction-types.update-status');
 
     // Monthly Salary Management
     Route::get('salaries/template', [MonthlySalaryController::class, 'downloadTemplate'])->name('salaries.template');

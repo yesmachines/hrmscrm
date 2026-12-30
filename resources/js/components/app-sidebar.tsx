@@ -291,6 +291,23 @@ const mainNavItems: NavItem[] = [
                     },
                 ],
             },
+            {
+                title: 'Deductions',
+                icon: Wallet,
+                href: '/deductions',
+                items: [
+                    {
+                        title: 'Deductions',
+                        href: '/deductions',
+                        icon: Wallet,
+                    },
+                    {
+                        title: 'Deduction Types',
+                        href: '/deduction-types',
+                        icon: FolderTree,
+                    },
+                ],
+            },
         ],
     },
     {
