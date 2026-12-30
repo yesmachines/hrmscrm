@@ -31,3 +31,7 @@ yarn-error.log
 /storage/*
 /laradock/*
 /laradock
+/storage/framework/*
+/storage/log/*
+/storage/testing/*
+/storage/app/public/*
