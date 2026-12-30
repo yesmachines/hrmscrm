@@ -106,6 +106,7 @@ Route::middleware(['auth', EnsureHrmsLoginRole::class])->group(function () {
 
     Route::get('hr-policies', [HrPolicyController::class, 'index'])->name('hr-policies.index');
     Route::post('hr-policies', [HrPolicyController::class, 'store'])->name('hr-policies.store');
+    Route::delete('hr-policies/{employee_document}', [HrPolicyController::class, 'destroy'])->name('hr-policies.destroy');
 
     Route::get('document-reminders', [DocumentReminderController::class, 'index'])->name('document-reminders.index');
 

@@ -54,7 +54,6 @@ test('employee wallet api calculates salary rewards benefits and net average per
     MonthlySalary::query()->create([
         'employee_id' => $employee->emp_num,
         'gross_salary' => 10000,
-        'total_deductions' => 1500,
         'net_salary' => 8500,
         'currency' => 'AED',
         'salary_month' => '2026-09-01',
@@ -63,7 +62,6 @@ test('employee wallet api calculates salary rewards benefits and net average per
     MonthlySalary::query()->create([
         'employee_id' => $employee->emp_num,
         'gross_salary' => 10000,
-        'total_deductions' => 1500,
         'net_salary' => 8500,
         'currency' => 'AED',
         'salary_month' => '2026-10-01',
@@ -73,7 +71,6 @@ test('employee wallet api calculates salary rewards benefits and net average per
     MonthlySalary::query()->create([
         'employee_id' => $employee->emp_num,
         'gross_salary' => 5000,
-        'total_deductions' => 0,
         'net_salary' => 5000,
         'currency' => 'AED',
         'salary_month' => '2026-08-01',
@@ -82,7 +79,6 @@ test('employee wallet api calculates salary rewards benefits and net average per
     MonthlySalary::query()->create([
         'employee_id' => $employee->emp_num,
         'gross_salary' => 10000,
-        'total_deductions' => 0,
         'net_salary' => 10000,
         'currency' => 'AED',
         'salary_month' => '2026-11-01',
@@ -204,7 +200,6 @@ test('wallet divides by months worked from joining_date when employee joined in 
     MonthlySalary::query()->create([
         'employee_id' => $employee->emp_num,
         'gross_salary' => 8000,
-        'total_deductions' => 0,
         'net_salary' => 8000,
         'currency' => 'AED',
         'salary_month' => '2026-03-01',

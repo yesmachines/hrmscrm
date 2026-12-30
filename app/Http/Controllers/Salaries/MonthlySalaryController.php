@@ -116,11 +116,11 @@ class MonthlySalaryController extends Controller
     }
 
     /**
-     * @return array{gross_salary: float, total_deductions: float, net_salary: float}
+     * @return array{gross_salary: float, net_salary: float}
      */
     private function zeroTotals(): array
     {
-        return ['gross_salary' => 0.0, 'total_deductions' => 0.0, 'net_salary' => 0.0];
+        return ['gross_salary' => 0.0, 'net_salary' => 0.0];
     }
 
     public function records(Request $request): InertiaResponse
@@ -151,7 +151,6 @@ class MonthlySalaryController extends Controller
             'currencies' => config('params.salary.currencies'),
             'defaultCurrency' => config('params.salary.default_currency'),
             'canManageSalaryStatus' => $this->canManageSalaryStatus($request),
-            'deductionTypes' => MonthlySalary::DEDUCTION_TYPES,
         ]);
     }
 
@@ -475,34 +474,18 @@ class MonthlySalaryController extends Controller
             'employee_id' => ['required', 'string', 'max:255'],
             'salary_month' => ['required', 'date_format:Y-m'],
             'gross_salary' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99'],
-            'total_deductions' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'net_salary' => ['required', 'numeric', 'min:0', 'max:9999999999.99'],
-            'deduction_type' => ['nullable', 'string', Rule::in(MonthlySalary::DEDUCTION_TYPES)],
             'currency' => ['nullable', Rule::in(config('params.salary.currencies'))],
             'remark' => ['nullable', 'string'],
             'remark_visible_to_employee' => ['nullable', 'boolean'],
         ]);
 
         $gross = round((float) $validated['gross_salary'], 2);
-        $hasDeductions = isset($validated['total_deductions']) && $validated['total_deductions'] !== '';
-        $deductions = $hasDeductions ? round((float) $validated['total_deductions'], 2) : 0.0;
         $net = round((float) $validated['net_salary'], 2);
-
-        if ($deductions > $gross) {
-            throw ValidationException::withMessages([
-                'total_deductions' => 'Deductions must be non-negative and cannot exceed gross salary.',
-            ]);
-        }
 
         if ($net > $gross) {
             throw ValidationException::withMessages([
                 'net_salary' => 'Net salary cannot exceed gross salary.',
-            ]);
-        }
-
-        if ($hasDeductions && round($gross - $deductions, 2) !== $net) {
-            throw ValidationException::withMessages([
-                'net_salary' => 'Net salary must equal gross salary minus deductions.',
             ]);
         }
 
@@ -565,18 +548,17 @@ class MonthlySalaryController extends Controller
     }
 
     /**
-     * @return array<string, array{gross_salary: float, total_deductions: float, net_salary: float}>
+     * @return array<string, array{gross_salary: float, net_salary: float}>
      */
     private function currencyTotals(string $month): array
     {
         return MonthlySalary::query()
             ->active()
             ->forMonth($month)
-            ->get(['currency', 'gross_salary', 'total_deductions', 'net_salary'])
+            ->get(['currency', 'gross_salary', 'net_salary'])
             ->groupBy('currency')
             ->map(fn ($rows): array => [
                 'gross_salary' => round($rows->sum(fn (MonthlySalary $row): float => (float) $row->gross_salary), 2),
-                'total_deductions' => round($rows->sum(fn (MonthlySalary $row): float => (float) $row->total_deductions), 2),
                 'net_salary' => round($rows->sum(fn (MonthlySalary $row): float => (float) $row->net_salary), 2),
             ])
             ->all();

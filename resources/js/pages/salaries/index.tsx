@@ -49,7 +49,6 @@ import {
 type PreviewRow = Amounts<number | string> & {
     employee_id: string;
     employee_name: string | null;
-    deduction_type: string | null;
     currency: string;
 };
 type ImportMode = 'upload' | 'copy';
@@ -87,8 +86,6 @@ const templateUrl = (month: string, format: 'csv' | 'xlsx') =>
 const totalCardStyles = {
     gross_salary:
         'border-purple-200/60 from-purple-500/5 to-purple-500/15 text-purple-800 dark:border-purple-900/50 dark:text-purple-300',
-    total_deductions:
-        'border-rose-200/60 from-rose-500/5 to-rose-500/15 text-rose-800 dark:border-rose-900/50 dark:text-rose-300',
     net_salary:
         'border-teal-200/60 from-teal-500/5 to-teal-500/15 text-teal-800 dark:border-teal-900/50 dark:text-teal-300',
 };
@@ -303,8 +300,7 @@ export default function SalariesIndex({
                         </p>
                         <p className="mt-2 text-sm text-muted-foreground">
                             Enter the employee number, salary month, gross
-                            salary, and net salary. Deductions and remarks are
-                            optional.
+                            salary, and net salary. Remarks are optional.
                         </p>
                     </div>
                     <DropdownMenu>
@@ -387,9 +383,6 @@ export default function SalariesIndex({
                                     <thead className="sticky top-0 bg-muted">
                                         <tr>
                                             <th className="p-3">Employee</th>
-                                            <th className="p-3">
-                                                Deduction type
-                                            </th>
                                             {salaryFields.map(
                                                 ({ key, label }) => (
                                                     <th
@@ -412,9 +405,6 @@ export default function SalariesIndex({
                                                     {row.employee_name ??
                                                         'Employee'}{' '}
                                                     ({row.employee_id})
-                                                </td>
-                                                <td className="p-3">
-                                                    {row.deduction_type ?? '—'}
                                                 </td>
                                                 {salaryFields.map(({ key }) => (
                                                     <td
@@ -550,7 +540,10 @@ export default function SalariesIndex({
             >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h2 className="font-semibold" id="salary-listing-heading">
+                        <h2
+                            className="font-semibold"
+                            id="salary-listing-heading"
+                        >
                             Salary records ({month})
                         </h2>
                         <p className="mt-1 text-sm text-muted-foreground">
@@ -577,7 +570,10 @@ export default function SalariesIndex({
                         <Button asChild size="sm" variant="outline">
                             <Link
                                 href={records.url({
-                                    query: { month, employee: salary.employee_id },
+                                    query: {
+                                        month,
+                                        employee: salary.employee_id,
+                                    },
                                 })}
                             >
                                 Manage
@@ -737,10 +733,10 @@ export default function SalariesIndex({
                                                 setSelected(
                                                     event.target.checked
                                                         ? copyRows.map(
-                                                            ({
-                                                                employee_id,
-                                                            }) => employee_id,
-                                                        )
+                                                              ({
+                                                                  employee_id,
+                                                              }) => employee_id,
+                                                          )
                                                         : [],
                                                 )
                                             }
@@ -766,16 +762,16 @@ export default function SalariesIndex({
                                                                     event.target
                                                                         .checked
                                                                         ? [
-                                                                            ...codes,
-                                                                            row.employee_id,
-                                                                        ]
+                                                                              ...codes,
+                                                                              row.employee_id,
+                                                                          ]
                                                                         : codes.filter(
-                                                                            (
-                                                                                code,
-                                                                            ) =>
-                                                                                code !==
-                                                                                row.employee_id,
-                                                                        ),
+                                                                              (
+                                                                                  code,
+                                                                              ) =>
+                                                                                  code !==
+                                                                                  row.employee_id,
+                                                                          ),
                                                             )
                                                         }
                                                         type="checkbox"
@@ -861,10 +857,10 @@ export default function SalariesIndex({
                                 {busy
                                     ? 'Working...'
                                     : mode === 'upload'
-                                        ? 'Preview import'
-                                        : copyRows === null
-                                            ? 'Review previous month'
-                                            : `Copy selected (${selected.length})`}
+                                      ? 'Preview import'
+                                      : copyRows === null
+                                        ? 'Review previous month'
+                                        : `Copy selected (${selected.length})`}
                             </Button>
                         </DialogFooter>
                     </form>

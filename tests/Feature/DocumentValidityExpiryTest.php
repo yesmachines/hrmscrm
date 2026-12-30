@@ -65,7 +65,6 @@ test('salary documents use the matching monthly payroll and keep the approved fi
     $salaryData = [
         'employee_id' => $employee->emp_num,
         'gross_salary' => '5000.00',
-        'total_deductions' => '500.00',
         'net_salary' => '4500.00',
         'currency' => 'USD',
     ];
@@ -96,8 +95,8 @@ test('salary documents use the matching monthly payroll and keep the approved fi
     $salary->update(['gross_salary' => '6000.00', 'net_salary' => '5500.00']);
     expect($service->renderDocumentHtml($document->fresh()))->toBe($expected);
 })->with([
-    'payslip exact month' => ['pay_slip', 'letter-requests.approve', 'November 2026 | USD | 5,000.00 | 500.00 | 4,500.00'],
-    'certificate latest eligible month' => ['salary_certificate', 'employee-documents.approve', 'October 2026 | USD | 5,000.00 | 500.00 | 4,500.00'],
+    'payslip exact month' => ['pay_slip', 'letter-requests.approve', 'November 2026 | USD | 5,000.00 | 0.00 | 4,500.00'],
+    'certificate latest eligible month' => ['salary_certificate', 'employee-documents.approve', 'October 2026 | USD | 5,000.00 | 0.00 | 4,500.00'],
 ]);
 
 test('document type admin form exposes optional validity days and rejects values below one', function () {

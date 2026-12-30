@@ -3,7 +3,14 @@ import EmployeeCombobox from '@/components/employee-combobox';
 import Pagination from '@/components/pagination';
 import type { PaginationLink } from '@/components/pagination';
 import { Button } from '@/components/ui/button';
-import { changes, comparison, employeeHistory, index, pending, records } from '@/routes/salaries';
+import {
+    changes,
+    comparison,
+    employeeHistory,
+    index,
+    pending,
+    records,
+} from '@/routes/salaries';
 
 export interface EmployeeOption {
     code: string;
@@ -15,8 +22,6 @@ export interface Salary {
     id: number;
     employee_id: string;
     gross_salary: string;
-    deduction_type: string | null;
-    total_deductions: string;
     net_salary: string;
     currency: string;
     salary_month: string;
@@ -40,13 +45,27 @@ export const money = (amount: number | string, currency: string) =>
 
 export const salaryFields = [
     { key: 'gross_salary', label: 'Gross salary' },
-    { key: 'total_deductions', label: 'Deductions' },
     { key: 'net_salary', label: 'Net salary' },
 ] as const;
 
-export type Amounts<T = number> = Record<(typeof salaryFields)[number]['key'], T>;
+export type Amounts<T = number> = Record<
+    (typeof salaryFields)[number]['key'],
+    T
+>;
 
-export function SalaryNavigation({ month, current }: { month: string; current: 'overview' | 'records' | 'history' | 'comparison' | 'changes' | 'pending' }) {
+export function SalaryNavigation({
+    month,
+    current,
+}: {
+    month: string;
+    current:
+        | 'overview'
+        | 'records'
+        | 'history'
+        | 'comparison'
+        | 'changes'
+        | 'pending';
+}) {
     const options = { query: { month } };
     const links = [
         ['overview', 'Overview', index.url(options)],
@@ -60,20 +79,40 @@ export function SalaryNavigation({ month, current }: { month: string; current: '
     return (
         <nav aria-label="Salary pages" className="flex flex-wrap gap-2">
             {links.map(([key, title, href]) => (
-                <Button asChild key={key} variant={key === current ? 'default' : 'outline'}>
-                    <Link aria-current={key === current ? 'page' : undefined} href={href}>{title}</Link>
+                <Button
+                    asChild
+                    key={key}
+                    variant={key === current ? 'default' : 'outline'}
+                >
+                    <Link
+                        aria-current={key === current ? 'page' : undefined}
+                        href={href}
+                    >
+                        {title}
+                    </Link>
                 </Button>
             ))}
         </nav>
     );
 }
 
-export function EmployeePicker({ employees, value, onChange }: { employees: EmployeeOption[]; value: string; onChange: (code: string) => void }) {
+export function EmployeePicker({
+    employees,
+    value,
+    onChange,
+}: {
+    employees: EmployeeOption[];
+    value: string;
+    onChange: (code: string) => void;
+}) {
     return (
         <EmployeeCombobox
             className="w-72 max-w-full"
             onChange={onChange}
-            options={employees.map(({ code, name, active }) => ({ value: code, label: `${name ?? 'Employee'} (${code})${active ? '' : ' - inactive'}` }))}
+            options={employees.map(({ code, name, active }) => ({
+                value: code,
+                label: `${name ?? 'Employee'} (${code})${active ? '' : ' - inactive'}`,
+            }))}
             value={value}
         />
     );
@@ -97,8 +136,6 @@ export function SalaryTable({
                             {actions && <th className="p-3">Employee</th>}
                             <th className="p-3">Month</th>
                             <th className="p-3">Gross</th>
-                            <th className="p-3">Deduction type</th>
-                            <th className="p-3">Deductions</th>
                             <th className="p-3">Net</th>
                             <th className="p-3">Remark</th>
                             {actions && <th className="p-3">Actions</th>}
@@ -106,25 +143,64 @@ export function SalaryTable({
                     </thead>
                     <tbody>
                         {list.data.map((salary) => (
-                            <tr className="border-b last:border-0" key={salary.id}>
-                                {actions && <td className="p-3"><div className="font-medium">{salary.employee?.user?.name ?? 'Employee'}</div><div className="text-xs text-muted-foreground">{salary.employee_id}</div></td>}
-                                <td className="p-3">{salary.salary_month.slice(0, 7)}</td>
-                                <td className="p-3">{money(salary.gross_salary, salary.currency)}</td>
-                                <td className="p-3">{salary.deduction_type ?? '—'}</td>
-                                <td className="p-3">{money(salary.total_deductions, salary.currency)}</td>
-                                <td className="p-3 font-medium">{money(salary.net_salary, salary.currency)}</td>
-                                <td className="p-3">{salary.remark ?? '—'}{salary.remark && actions && salary.remark_visible_to_employee ? ' (visible)' : ''}</td>
-                                {actions && <td className="p-3">{actions(salary)}</td>}
+                            <tr
+                                className="border-b last:border-0"
+                                key={salary.id}
+                            >
+                                {actions && (
+                                    <td className="p-3">
+                                        <div className="font-medium">
+                                            {salary.employee?.user?.name ??
+                                                'Employee'}
+                                        </div>
+                                        <div className="text-xs text-muted-foreground">
+                                            {salary.employee_id}
+                                        </div>
+                                    </td>
+                                )}
+                                <td className="p-3">
+                                    {salary.salary_month.slice(0, 7)}
+                                </td>
+                                <td className="p-3">
+                                    {money(
+                                        salary.gross_salary,
+                                        salary.currency,
+                                    )}
+                                </td>
+                                <td className="p-3 font-medium">
+                                    {money(salary.net_salary, salary.currency)}
+                                </td>
+                                <td className="p-3">
+                                    {salary.remark ?? '—'}
+                                    {salary.remark &&
+                                    actions &&
+                                    salary.remark_visible_to_employee
+                                        ? ' (visible)'
+                                        : ''}
+                                </td>
+                                {actions && (
+                                    <td className="p-3">{actions(salary)}</td>
+                                )}
                             </tr>
                         ))}
                         {list.data.length === 0 && (
-                            <tr><td className="p-8 text-center text-muted-foreground" colSpan={actions ? 8 : 6}>No salary records found.</td></tr>
+                            <tr>
+                                <td
+                                    className="p-8 text-center text-muted-foreground"
+                                    colSpan={actions ? 6 : 4}
+                                >
+                                    No salary records found.
+                                </td>
+                            </tr>
                         )}
                     </tbody>
                 </table>
             </div>
             {(list.links.length > 3 || onPerPageChange) && (
-                <nav aria-label="Salary results pagination" className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <nav
+                    aria-label="Salary results pagination"
+                    className="mt-4 flex flex-wrap items-center justify-between gap-3"
+                >
                     {typeof list.total === 'number' && (
                         <span className="text-sm text-muted-foreground">
                             {list.total} record{list.total === 1 ? '' : 's'}

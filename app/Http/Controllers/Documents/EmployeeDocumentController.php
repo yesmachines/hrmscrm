@@ -585,6 +585,7 @@ class EmployeeDocumentController extends Controller
             '{{deductions_unpaid}}' => '0.00',
             '{{deductions_other}}' => '0.00',
             '{{total_deductions}}' => '0.00',
+            '{{total_monthly_deductions}}' => '0.00',
             '{{transport_allowance}}' => '0.00',
             '{{bank_account_masked}}' => '•••• •••• •••• 1234',
             '{{bank_name}}' => 'Emirates NBD',
