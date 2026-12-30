@@ -49,7 +49,7 @@ class BenefitController extends Controller
 
     #[OA\Get(
         path: '/api/v1/benefits/statuses',
-        summary: 'List benefit request status values and labels',
+        summary: 'List benefit request status values, labels, and employee request counts',
         security: [['sanctum' => []]],
         tags: ['Benefits'],
         responses: [
@@ -61,10 +61,11 @@ class BenefitController extends Controller
                     new OA\Property(property: 'message', type: 'string'),
                     new OA\Property(property: 'data', properties: [
                         new OA\Property(property: 'statuses', type: 'array', items: new OA\Items(
-                            required: ['value', 'label'],
+                            required: ['value', 'label', 'total_count'],
                             properties: [
                                 new OA\Property(property: 'value', type: 'string', enum: BenefitRequestStatus::ALL_STATUSES, example: 'paid'),
                                 new OA\Property(property: 'label', type: 'string', example: 'Paid'),
+                                new OA\Property(property: 'total_count', type: 'integer', example: 2),
                             ],
                             type: 'object',
                         )),
@@ -74,11 +75,28 @@ class BenefitController extends Controller
             new OA\Response(response: 401, description: 'Unauthenticated'),
         ]
     )]
-    public function statuses(): JsonResponse
+    public function statuses(Request $request): JsonResponse
     {
+        $user = $request->user();
+        $employeeId = $user
+            ? Employee::query()->where('user_id', $user->getAuthIdentifier())->value('id')
+            : null;
+
+        $countsByStatus = $employeeId
+            ? BenefitRequest::query()
+                ->where('employee_id', $employeeId)
+                ->selectRaw('status, COUNT(*) AS status_count')
+                ->groupBy('status')
+                ->pluck('status_count', 'status')
+            : collect();
+
         return $this->successResponse([
             'statuses' => array_map(
-                fn (string $status): array => ['value' => $status, 'label' => ucfirst($status)],
+                fn (string $status): array => [
+                    'value' => $status,
+                    'label' => ucfirst($status),
+                    'total_count' => (int) ($countsByStatus->get($status) ?? 0),
+                ],
                 BenefitRequestStatus::ALL_STATUSES,
             ),
         ], 'Benefit statuses fetched successfully.');
