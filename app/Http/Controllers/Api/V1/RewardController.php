@@ -66,7 +66,7 @@ class RewardController extends Controller
 
     #[OA\Get(
         path: '/api/v1/rewards/statuses',
-        summary: 'List reward status values and labels',
+        summary: 'List reward status values, labels, and employee reward counts',
         security: [['sanctum' => []]],
         tags: ['Rewards'],
         responses: [
@@ -74,11 +74,28 @@ class RewardController extends Controller
             new OA\Response(response: 401, description: 'Unauthenticated'),
         ]
     )]
-    public function statuses(): JsonResponse
+    public function statuses(Request $request): JsonResponse
     {
+        $user = $request->user();
+        $employeeId = $user
+            ? Employee::query()->where('user_id', $user->id)->value('id')
+            : null;
+
+        $countsByStatus = $employeeId
+            ? Reward::query()
+                ->where('submitted_by', $employeeId)
+                ->selectRaw('status, COUNT(*) AS status_count')
+                ->groupBy('status')
+                ->pluck('status_count', 'status')
+            : collect();
+
         return $this->successResponse([
             'statuses' => array_map(
-                fn (string $status): array => ['value' => $status, 'label' => ucfirst($status)],
+                fn (string $status): array => [
+                    'value' => $status,
+                    'label' => ucfirst($status),
+                    'total_count' => (int) ($countsByStatus->get($status) ?? 0),
+                ],
                 Reward::STATUSES,
             ),
             'payment_statuses' => array_map(

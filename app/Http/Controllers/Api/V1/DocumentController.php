@@ -38,6 +38,16 @@ class DocumentController extends Controller
     use ApiResponse;
 
     /**
+     * Document types hidden from employee-facing document creation listings.
+     *
+     * @var list<string>
+     */
+    private const EMPLOYEE_EXCLUDED_TYPE_CODES = [
+        'education_allowance_claim',
+        'air_ticket_claim',
+    ];
+
+    /**
      * Resolve employee from current authenticated user.
      */
     protected function getEmployee(Request $request): ?Employee
@@ -104,7 +114,9 @@ class DocumentController extends Controller
             ->where('status', 1)
             ->get();
 
-        $data = $categories->map(function (DocumentCategory $cat) use ($employee) {
+        $excludeEmployeeRestricted = ! $request->routeIs('api.v1.hr.*');
+
+        $data = $categories->map(function (DocumentCategory $cat) use ($employee, $excludeEmployeeRestricted) {
             $typeIds = $cat->documentTypes->pluck('id');
 
             $docCount = EmployeeDocument::query()
@@ -112,7 +124,13 @@ class DocumentController extends Controller
                 ->whereIn('document_type_id', $typeIds)
                 ->count();
 
-            $subcategories = $cat->documentTypes->pluck('document_name')->values();
+            $visibleTypes = $excludeEmployeeRestricted
+                ? $cat->documentTypes->reject(
+                    fn (DocumentType $type): bool => in_array($type->document_code, self::EMPLOYEE_EXCLUDED_TYPE_CODES, true),
+                )
+                : $cat->documentTypes;
+
+            $subcategories = $visibleTypes->pluck('document_name')->values();
 
             return [
                 'id' => $cat->id,
@@ -146,10 +164,42 @@ class DocumentController extends Controller
     )]
     public function types(Request $request): JsonResponse
     {
+        return $this->listTypes($request, excludeEmployeeRestricted: true);
+    }
+
+    /**
+     * Document Types options for HR/Admin API.
+     */
+    #[OA\Get(
+        path: '/api/v1/hr/documents/types',
+        summary: 'Get all document types for HR',
+        security: [['sanctum' => []]],
+        tags: ['Documents'],
+        parameters: [
+            new OA\Parameter(name: 'category_id', in: 'query', required: false, schema: new OA\Schema(type: 'integer')),
+            new OA\Parameter(name: 'category_code', in: 'query', required: false, schema: new OA\Schema(type: 'string')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Document types retrieved successfully'),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+            new OA\Response(response: 403, description: 'Forbidden'),
+        ]
+    )]
+    public function hrTypes(Request $request): JsonResponse
+    {
+        return $this->listTypes($request, excludeEmployeeRestricted: false);
+    }
+
+    private function listTypes(Request $request, bool $excludeEmployeeRestricted): JsonResponse
+    {
         $query = DocumentType::query()->with([
             'category:id,category_name,short_code',
             'documentTemplates' => fn ($q) => $q->where('status', 1),
         ]);
+
+        if ($excludeEmployeeRestricted) {
+            $query->whereNotIn('document_code', self::EMPLOYEE_EXCLUDED_TYPE_CODES);
+        }
 
         if ($request->filled('category_id')) {
             $query->where('category_id', $request->input('category_id'));

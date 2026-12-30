@@ -83,16 +83,36 @@ test('reward categories can be searched by name or short code', function () {
         ->assertJsonPath('data.0.reward_name', $name);
 });
 
-test('authenticated users can list reward statuses', function () {
+test('authenticated users can list reward statuses with total counts', function () {
     $this->getJson('/api/v1/rewards/statuses')->assertUnauthorized();
+
+    $category = RewardCategory::factory()->create();
+
+    Reward::factory()->count(2)->create([
+        'category_id' => $category->id,
+        'submitted_by' => $this->regularEmployee->id,
+        'status' => 'pending',
+    ]);
+    Reward::factory()->create([
+        'category_id' => $category->id,
+        'submitted_by' => $this->regularEmployee->id,
+        'status' => 'paid',
+    ]);
+    // Other employee's rewards must not be included in the authenticated employee's counts.
+    Reward::factory()->create([
+        'category_id' => $category->id,
+        'submitted_by' => $this->hrEmployee->id,
+        'status' => 'approved',
+    ]);
 
     $this->withToken($this->regularToken)
         ->getJson('/api/v1/rewards/statuses')
         ->assertOk()
-        ->assertJsonPath('data.statuses.0', ['value' => 'pending', 'label' => 'Pending'])
-        ->assertJsonPath('data.statuses.2', ['value' => 'rejected', 'label' => 'Rejected'])
-        ->assertJsonCount(4, 'data.statuses')
-        ->assertJsonCount(4, 'data.payment_statuses');
+        ->assertJsonPath('data.statuses.0', ['value' => 'pending', 'label' => 'Pending', 'total_count' => 2])
+        ->assertJsonPath('data.statuses.1', ['value' => 'approved', 'label' => 'Approved', 'total_count' => 0])
+        ->assertJsonPath('data.statuses.2', ['value' => 'paid', 'label' => 'Paid', 'total_count' => 1])
+        ->assertJsonPath('data.statuses.3', ['value' => 'rejected', 'label' => 'Rejected', 'total_count' => 0])
+        ->assertJsonCount(4, 'data.statuses');
 });
 
 test('hr user can list all rewards across employees via hr endpoint', function () {
