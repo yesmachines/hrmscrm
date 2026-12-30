@@ -211,7 +211,6 @@ class DeductionController extends Controller
                 ->whereIn('status', ['pending', 'active'])
                 ->orderByDesc('id')
                 ->get();
-          //   dd($deductionRows);
 
             $deductions = $deductionRows->map(fn (Deduction $deduction): array => [
                 'id' => $deduction->id,
@@ -240,6 +239,7 @@ class DeductionController extends Controller
                 'amount' => $this->rewardSourceAmount($reward),
                 'currency' => $reward->currency,
             ])->all();
+
             $sourceTotals['reward'] = $rewardRows->sum(fn (Reward $reward): float => $this->rewardSourceAmount($reward));
 
             $benefitRows = BenefitRequest::query()
@@ -247,6 +247,7 @@ class DeductionController extends Controller
                 ->where('status', 'approved')
                 ->orderByDesc('id')
                 ->get(['id', 'request_no', 'amount', 'currency']);
+
             $benefits = $benefitRows->map(fn (BenefitRequest $benefit): array => [
                 'id' => $benefit->id,
                 'label' => $benefit->request_no,
@@ -260,13 +261,15 @@ class DeductionController extends Controller
                 ->where('employee_id', $employee->emp_num)
                 ->orderByDesc('salary_month')
                 ->get(['id', 'salary_month', 'net_salary', 'currency']);
+
             $salaries = $salaryRows->map(fn (MonthlySalary $salary): array => [
                 'id' => $salary->id,
                 'label' => $salary->salary_month->format('F Y'),
-                'amount' => (float) $salary->net_salary,
+                'amount' => (float) $salary->gross_salary,
                 'currency' => $salary->currency,
             ])->all();
-            $sourceTotals['salary'] = $salaryRows->sum(fn (MonthlySalary $salary): float => (float) $salary->net_salary);
+
+            $sourceTotals['salary'] = $salaryRows->sum(fn (MonthlySalary $salary): float => (float) $salary->gross_salary);
         }
 
         return Inertia::render('deductions/apply', [
@@ -379,7 +382,7 @@ class DeductionController extends Controller
     private function rewardSourceAmount(Reward $reward): float
     {
         $remaining = (float) $reward->remaining_payable;
-        if ($remaining > 0) {
+        if ($remaining > 0 && array_in($reward->payment_status, ['OTP', 'OTPAD'])) {
             return $remaining;
         }
 
@@ -391,7 +394,7 @@ class DeductionController extends Controller
         return match ($sourceType) {
             'reward' => Reward::query()->where('submitted_by', $employee->id)->where('status', 'approved')->where('payment_status', '!=', 'paid')->findOrFail($sourceId),
             'benefits' => BenefitRequest::query()->where('employee_id', $employee->id)->where('status', 'approved')->findOrFail($sourceId),
-            'salary' => MonthlySalary::query()->active()->where('employee_id', $employee->emp_num)->findOrFail($sourceId),
+            'salary' => MonthlySalary::query()->active()->where('employee_id', $employee->id)->findOrFail($sourceId),
         };
     }
 
@@ -492,7 +495,7 @@ class DeductionController extends Controller
         if (request()->route()?->getName() === 'deductions.store') {
             $year = date('Y');
             $prefix = "DED-{$year}-";
-            $lastClaim = Deduction::withTrashed()->where('deduction_no', 'like', "{$prefix}%")->orderByDesc('id')->value('deduction_no');
+            $lastClaim = Deduction::where('deduction_no', 'like', "{$prefix}%")->orderByDesc('id')->value('deduction_no');
             $nextSeq = 1;
             if ($lastClaim && preg_match('/DED-\d{4}-(\d+)/', $lastClaim, $matches)) {
                 $nextSeq = (int) $matches[1] + 1;
