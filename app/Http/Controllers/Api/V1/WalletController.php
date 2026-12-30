@@ -13,7 +13,7 @@ class WalletController extends Controller
 {
     #[OA\Get(
         path: '/api/v1/wallet',
-        summary: 'Get authenticated employee wallet summary (Salary, Rewards, Benefits & Net Average Earning per Month)',
+        summary: 'Get authenticated employee wallet summary (Salary, Rewards, Benefits, Deductions & Net Average Earning per Month)',
         security: [['sanctum' => []]],
         tags: ['Wallet'],
         responses: [

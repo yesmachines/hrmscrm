@@ -5904,8 +5904,21 @@
                                         "enum": [
                                             "approved",
                                             "paid",
-                                            "rejected"
+                                            "rejected",
+                                            "cancelled"
                                         ]
+                                    },
+                                    "approval_amount": {
+                                        "description": "Optional approved amount when approving (defaults to claim amount)",
+                                        "type": "number",
+                                        "format": "float",
+                                        "example": 800
+                                    },
+                                    "paid_amount": {
+                                        "description": "Optional payment amount when marking as paid (defaults to remaining payable)",
+                                        "type": "number",
+                                        "format": "float",
+                                        "example": 500
                                     },
                                     "comments": {
                                         "description": "Mandatory when rejecting",
@@ -6483,7 +6496,7 @@
                 "tags": [
                     "Wallet"
                 ],
-                "summary": "Get authenticated employee wallet summary (Salary, Rewards, Benefits & Net Average Earning per Month)",
+                "summary": "Get authenticated employee wallet summary (Salary, Rewards, Benefits, Deductions & Net Average Earning per Month)",
                 "operationId": "ebc7f1bada3c7e13d41a18c0a3240dd0",
                 "responses": {
                     "200": {

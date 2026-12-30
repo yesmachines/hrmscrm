@@ -1156,7 +1156,9 @@ class RewardController extends Controller
             content: new OA\JsonContent(
                 required: ['status'],
                 properties: [
-                    new OA\Property(property: 'status', type: 'string', enum: ['approved', 'paid', 'rejected'], example: 'approved'),
+                    new OA\Property(property: 'status', type: 'string', enum: ['approved', 'paid', 'rejected', 'cancelled'], example: 'approved'),
+                    new OA\Property(property: 'approval_amount', type: 'number', format: 'float', description: 'Optional approved amount when approving (defaults to claim amount)', example: 800.00),
+                    new OA\Property(property: 'paid_amount', type: 'number', format: 'float', description: 'Optional payment amount when marking as paid (defaults to remaining payable)', example: 500.00),
                     new OA\Property(property: 'comments', type: 'string', description: 'Mandatory when rejecting', example: 'Approved by HR manager'),
                 ]
             )
