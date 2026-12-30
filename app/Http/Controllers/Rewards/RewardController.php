@@ -65,6 +65,7 @@ class RewardController extends Controller
             ]);
 
         $statusTotals = ClaimStatusTotals::forQuery(Reward::query());
+        $listingTotals = $this->buildListingTotals();
         $this->applyFilters($query, $request);
         $this->applyStatusFilter($query, $request);
 
@@ -94,6 +95,7 @@ class RewardController extends Controller
             'summary' => $summary,
             'rewards' => $rewards,
             'statusTotals' => $statusTotals,
+            'listingTotals' => $listingTotals,
             'categories' => $categories,
             'employees' => $employees->where('status', 1)->values(),
             'employeeOptions' => $employees->map(fn (Employee $employee): array => [
@@ -105,6 +107,93 @@ class RewardController extends Controller
             'filters' => $request->only(['status', 'category_id', 'employee_id', 'date_filter', 'search', 'date_from', 'date_to']),
             'isHrOrFinance' => $isHrOrFinance,
         ]);
+    }
+
+    /**
+     * Build reward listing totals grouped by currency for Claim, Approved, Rejected, Paid, OTP, and OTPAD.
+     *
+     * @return list<array{status: string, count: int, amounts: list<array{currency: ?string, amount: string}>}>
+     */
+    private function buildListingTotals(): array
+    {
+        $rewards = Reward::query()->get([
+            'status',
+            'payment_status',
+            'amount',
+            'approval_amount',
+            'total_paid',
+            'remaining_payable',
+            'currency',
+        ]);
+
+        $buckets = [
+            'Total Claim' => ['count' => 0, 'currencies' => []],
+            'Total Approved' => ['count' => 0, 'currencies' => []],
+            'Total Rejected' => ['count' => 0, 'currencies' => []],
+            'Total Paid' => ['count' => 0, 'currencies' => []],
+            'Total OTP' => ['count' => 0, 'currencies' => []],
+            'Total OTPAD' => ['count' => 0, 'currencies' => []],
+        ];
+
+        $addToBucket = static function (string $label, ?string $currency, float $amount) use (&$buckets): void {
+            $curr = $currency ?: 'AED';
+            $buckets[$label]['count']++;
+            $buckets[$label]['currencies'][$curr] = ($buckets[$label]['currencies'][$curr] ?? 0.0) + $amount;
+        };
+
+        foreach ($rewards as $reward) {
+            $claimAmount = (float) $reward->amount;
+            $approvalAmount = (float) $reward->approval_amount > 0 ? (float) $reward->approval_amount : $claimAmount;
+            $totalPaid = (float) $reward->total_paid > 0
+                ? (float) $reward->total_paid
+                : ($reward->payment_status === 'paid' ? $approvalAmount : 0.0);
+            $remainingPayable = (float) $reward->remaining_payable > 0
+                ? (float) $reward->remaining_payable
+                : $approvalAmount;
+
+            $addToBucket('Total Claim', $reward->currency, $claimAmount);
+
+            if ($reward->status === 'approved') {
+                $addToBucket('Total Approved', $reward->currency, $approvalAmount);
+                if ((float) $reward->approval_amount > 0 && $claimAmount > (float) $reward->approval_amount) {
+                    $addToBucket('Total Rejected', $reward->currency, $claimAmount - (float) $reward->approval_amount);
+                }
+            } elseif ($reward->status === 'rejected') {
+                $addToBucket('Total Rejected', $reward->currency, $claimAmount);
+            }
+
+            if ($totalPaid > 0 || $reward->payment_status === 'paid') {
+                $addToBucket('Total Paid', $reward->currency, $totalPaid);
+            }
+
+            if ($reward->status === 'approved' && $reward->payment_status === 'OTP') {
+                $addToBucket('Total OTP', $reward->currency, $remainingPayable);
+            }
+
+            if ($reward->status === 'approved' && $reward->payment_status === 'OTPAD') {
+                $addToBucket('Total OTPAD', $reward->currency, $remainingPayable);
+            }
+        }
+
+        $result = [];
+        foreach ($buckets as $label => $data) {
+            ksort($data['currencies']);
+            $amounts = [];
+            foreach ($data['currencies'] as $currency => $amount) {
+                $amounts[] = [
+                    'currency' => $currency,
+                    'amount' => number_format($amount, 2, '.', ''),
+                ];
+            }
+
+            $result[] = [
+                'status' => $label,
+                'count' => $data['count'],
+                'amounts' => $amounts,
+            ];
+        }
+
+        return $result;
     }
 
     /**

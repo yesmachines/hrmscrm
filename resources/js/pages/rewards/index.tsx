@@ -154,6 +154,7 @@ interface Props {
     employees: EmployeeItem[];
     employeeOptions: { value: string; label: string }[];
     statusTotals: ClaimStatusTotal[];
+    listingTotals?: ClaimStatusTotal[];
     organisations: { id: number; org_name: string }[];
     importResult: { importedCount: number; errors: string[] } | null;
     filters: DateRange & {
@@ -173,6 +174,7 @@ export default function RewardsIndex({
     employees,
     employeeOptions,
     statusTotals,
+    listingTotals,
     organisations,
     importResult,
     filters,
@@ -909,7 +911,7 @@ export default function RewardsIndex({
                 </div>
 
                 {/* Claims Data Table */}
-                <ClaimStatusTotals totals={statusTotals} />
+                <ClaimStatusTotals totals={listingTotals ?? statusTotals} />
                 <div className="rounded-xl border border-border/60 bg-card shadow-sm overflow-hidden">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-sm">

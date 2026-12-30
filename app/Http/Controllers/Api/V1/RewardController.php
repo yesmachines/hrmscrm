@@ -1350,11 +1350,22 @@ class RewardController extends Controller
         $rows = $query
             ->reorder()
             ->setEagerLoads([])
-            ->selectRaw('status, payment_status, COUNT(*) AS status_count, COALESCE(SUM(amount), 0) AS status_amount')
+            ->selectRaw('
+                status,
+                payment_status,
+                COUNT(*) AS status_count,
+                COALESCE(SUM(amount), 0) AS status_amount,
+                COALESCE(SUM(CASE WHEN approval_amount > 0 THEN approval_amount ELSE amount END), 0) AS approved_sum,
+                COALESCE(SUM(CASE WHEN total_paid > 0 THEN total_paid WHEN payment_status = "paid" THEN (CASE WHEN approval_amount > 0 THEN approval_amount ELSE amount END) ELSE 0 END), 0) AS paid_sum,
+                COALESCE(SUM(CASE WHEN remaining_payable > 0 THEN remaining_payable WHEN approval_amount > 0 THEN approval_amount ELSE amount END), 0) AS payable_sum,
+                COALESCE(SUM(CASE WHEN status = "rejected" THEN amount WHEN status = "approved" AND approval_amount > 0 AND amount > approval_amount THEN (amount - approval_amount) ELSE 0 END), 0) AS rejected_sum
+            ')
             ->groupBy('status', 'payment_status')
             ->get();
 
         $totals = [
+            'total_amount_claim' => 0.0,
+            'total_count_claim' => 0,
             'total_amount_pending' => 0.0,
             'total_count_pending' => 0,
             'total_amount_approved' => 0.0,
@@ -1363,9 +1374,16 @@ class RewardController extends Controller
             'total_count_paid' => 0,
             'total_amount_rejected' => 0.0,
             'total_count_rejected' => 0,
+            'total_amount_otp' => 0.0,
+            'total_count_otp' => 0,
+            'total_amount_otpad' => 0.0,
+            'total_count_otpad' => 0,
         ];
 
         foreach ($rows as $row) {
+            $totals['total_amount_claim'] = round($totals['total_amount_claim'] + (float) $row->status_amount, 2);
+            $totals['total_count_claim'] += (int) $row->status_count;
+
             $key = match (true) {
                 $row->status === 'approved' && $row->payment_status === 'paid' => 'paid',
                 $row->status === 'approved' => 'approved',
@@ -1377,6 +1395,16 @@ class RewardController extends Controller
             if ($key !== null) {
                 $totals["total_amount_{$key}"] = round($totals["total_amount_{$key}"] + (float) $row->status_amount, 2);
                 $totals["total_count_{$key}"] += (int) $row->status_count;
+            }
+
+            if ($row->status === 'approved' && $row->payment_status === 'OTP') {
+                $totals['total_amount_otp'] = round($totals['total_amount_otp'] + (float) $row->payable_sum, 2);
+                $totals['total_count_otp'] += (int) $row->status_count;
+            }
+
+            if ($row->status === 'approved' && $row->payment_status === 'OTPAD') {
+                $totals['total_amount_otpad'] = round($totals['total_amount_otpad'] + (float) $row->payable_sum, 2);
+                $totals['total_count_otpad'] += (int) $row->status_count;
             }
         }
 
