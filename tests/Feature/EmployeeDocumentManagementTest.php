@@ -791,7 +791,7 @@ test('document reminder filters api returns filter options for employee and hr',
         ->assertJsonPath('data.filters', $expectedFilters);
 });
 
-test('admin can cancel an hr policy document and exclude it from all policy listings', function () {
+test('admin can soft delete an hr policy document and exclude it from all policy listings while preserving files', function () {
     $admin = createHrmsLoginUser('admin');
     $regularUser = SalesCrmUser::query()->create([
         'name' => 'Regular Policy User',
@@ -800,7 +800,7 @@ test('admin can cancel an hr policy document and exclude it from all policy list
     ]);
     $employee = Employee::query()->create([
         'user_id' => $regularUser->id,
-        'emp_num' => 'EMP-POLICY-CANCEL-001',
+        'emp_num' => 'EMP-POLICY-DELETE-001',
         'designation' => 'Analyst',
         'division' => 'Operations',
         'status' => 1,
@@ -853,22 +853,26 @@ test('admin can cancel an hr policy document and exclude it from all policy list
         ->delete(route('hr-policies.destroy', $policy))
         ->assertRedirect(route('login'));
 
-    expect($policy->fresh()->status)->toBe('approved');
+    expect(EmployeeDocument::query()->whereKey($policy->id)->exists())->toBeTrue();
 
     $this->actingAs($admin)
         ->delete(route('hr-policies.destroy', $personalDoc))
         ->assertNotFound();
 
-    expect($personalDoc->fresh()->status)->toBe('approved');
+    expect(EmployeeDocument::query()->whereKey($personalDoc->id)->exists())->toBeTrue();
 
     $this->actingAs($admin)
         ->from(route('hr-policies.index'))
         ->delete(route('hr-policies.destroy', $policy))
         ->assertRedirect(route('hr-policies.index'))
-        ->assertSessionHas('toast.message', 'Policy document cancelled successfully.');
+        ->assertSessionHas('toast.message', 'Policy document deleted successfully.');
 
-    expect($policy->fresh()->status)->toBe('cancelled')
-        ->and($policy->histories()->where('action_type', 'cancelled')->exists())->toBeTrue()
+    $trashedPolicy = EmployeeDocument::withTrashed()->find($policy->id);
+
+    expect($trashedPolicy)->not->toBeNull()
+        ->and($trashedPolicy?->trashed())->toBeTrue()
+        ->and($trashedPolicy?->status)->toBe('approved')
+        ->and(EmployeeDocument::query()->whereKey($policy->id)->exists())->toBeFalse()
         ->and(EmployeeDocumentFile::query()->whereKey($policyFile->id)->exists())->toBeTrue()
         ->and(Storage::disk('s3')->exists($storedPath))->toBeTrue();
 
@@ -905,4 +909,40 @@ test('admin can cancel an hr policy document and exclude it from all policy list
         ->assertOk()
         ->assertJsonPath('data.pagination.total', 1)
         ->assertJsonPath('data.documents.0.id', $activePolicy->id);
+});
+
+test('document fileUrl falls back to public disk when s3 bucket is empty outside production', function () {
+    Storage::forgetDisk('s3');
+    Storage::fake('public');
+
+    config([
+        'filesystems.disks.s3.bucket' => '',
+        'filesystems.disks.s3.region' => 'us-east-1',
+        'filesystems.disks.s3.key' => 'test-key',
+        'filesystems.disks.s3.secret' => 'test-secret',
+    ]);
+
+    $missingFile = new EmployeeDocumentFile([
+        'file_path' => 'company_policies/missing.pdf',
+    ]);
+
+    expect(EmployeeDocumentFile::usesLocalFallbackDisk())->toBeTrue()
+        ->and($missingFile->fileUrl())->toBeNull();
+
+    $storedPublicPath = UploadedFile::fake()->create('policy.pdf', 100, 'application/pdf')
+        ->store('company_policies', 'public');
+
+    $publicFile = new EmployeeDocumentFile([
+        'file_path' => $storedPublicPath,
+    ]);
+
+    expect($publicFile->fileUrl())->toBe(Storage::disk('public')->url($storedPublicPath));
+
+    app()->detectEnvironment(fn () => 'production');
+    try {
+        expect(EmployeeDocumentFile::usesLocalFallbackDisk())->toBeFalse()
+            ->and(fn () => $publicFile->fileUrl())->toThrow(InvalidArgumentException::class);
+    } finally {
+        app()->detectEnvironment(fn () => 'testing');
+    }
 });

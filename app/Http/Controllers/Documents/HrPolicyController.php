@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\DocumentType;
 use App\Models\EmployeeDocument;
 use App\Models\EmployeeDocumentFile;
-use App\Models\EmployeeDocumentHistory;
 use App\Services\Notifications\NotificationService;
 use App\Support\NotificationModule;
 use App\Support\NotificationType;
@@ -25,7 +24,6 @@ class HrPolicyController extends Controller
 
         $policies = EmployeeDocument::query()
             ->with(['documentType', 'files' => fn ($q) => $q->orderByDesc('id')])
-            ->where('status', '!=', 'cancelled')
             ->whereHas('documentType.category', function ($q) {
                 $q->where('short_code', 'hr_docs');
             })
@@ -97,7 +95,8 @@ class HrPolicyController extends Controller
                 'created_by' => $request->user()?->id,
             ]);
 
-            $filePath = $request->file('file')->store('company_policies', 's3');
+            $disk = EmployeeDocumentFile::usesLocalFallbackDisk() ? 'public' : 's3';
+            $filePath = $request->file('file')->store('company_policies', $disk);
             EmployeeDocumentFile::query()->create([
                 'employee_document_id' => $document->id,
                 'version_no' => $request->input('version'),
@@ -124,7 +123,7 @@ class HrPolicyController extends Controller
         return back()->with('toast', ['type' => 'success', 'message' => 'Policy document uploaded successfully.']);
     }
 
-    public function destroy(Request $request, EmployeeDocument $employeeDocument): RedirectResponse
+    public function destroy(EmployeeDocument $employeeDocument): RedirectResponse
     {
         $employeeDocument->loadMissing('documentType.category');
 
@@ -132,18 +131,8 @@ class HrPolicyController extends Controller
             abort(404);
         }
 
-        DB::transaction(function () use ($request, $employeeDocument): void {
-            $employeeDocument->update(['status' => 'cancelled']);
+        $employeeDocument->delete();
 
-            EmployeeDocumentHistory::query()->create([
-                'employee_document_id' => $employeeDocument->id,
-                'action_type' => 'cancelled',
-                'remarks' => 'Policy document cancelled by HR',
-                'done_by' => $request->user()?->id,
-                'action_on' => Carbon::now(),
-            ]);
-        });
-
-        return back()->with('toast', ['type' => 'success', 'message' => 'Policy document cancelled successfully.']);
+        return back()->with('toast', ['type' => 'success', 'message' => 'Policy document deleted successfully.']);
     }
 }

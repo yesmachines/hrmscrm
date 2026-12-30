@@ -48,7 +48,6 @@ class EmployeeDocumentService
                 $q->where('employee_id', $employeeId)
                     ->orWhere(function ($globalDocuments) {
                         $globalDocuments->where('employee_id', 0)
-                            ->where('status', '!=', 'cancelled')
                             ->whereHas('documentType.category', function ($category) {
                                 $category->where('short_code', 'hr_docs');
                             });
@@ -76,13 +75,6 @@ class EmployeeDocumentService
 
         if ($request->filled('status')) {
             $query->where('status', $request->input('status'));
-        } else {
-            $query->where(function ($q) {
-                $q->where('status', '!=', 'cancelled')
-                    ->orWhereDoesntHave('documentType.category', function ($category) {
-                        $category->where('short_code', 'hr_docs');
-                    });
-            });
         }
 
         if ($request->filled('organisation_id')) {
