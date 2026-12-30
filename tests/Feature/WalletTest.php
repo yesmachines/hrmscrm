@@ -187,7 +187,7 @@ test('hr user can view wallets net average earnings page in crm', function () {
         ->assertInertia(fn ($page) => $page
             ->component('wallets/average-earnings')
             ->has('records.data')
-            ->where('completedMonths', 10)
+            ->where('completedMonths', 11)
         );
 });
 

@@ -91,7 +91,10 @@ interface EmployeeItem {
 interface ApprovalStatusItem {
     id: number;
     reward_id: number;
-    status: 'pending' | 'approved' | 'paid' | 'rejected';
+    status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'paid';
+    payment_status?: 'not_applicable' | 'OTP' | 'OTPAD' | 'paid';
+    amount?: number | string;
+    currency?: string;
     done_by: number | null;
     done_on: string;
     comments: string | null;
@@ -108,7 +111,13 @@ interface RewardItem {
     submitted_by: number | null;
     amount: number | string;
     currency?: string;
-    status: 'pending' | 'approved' | 'paid' | 'rejected';
+    approval_amount?: number | string;
+    total_deduction?: number | string;
+    total_paid?: number | string;
+    remaining_payable?: number | string;
+    rejected_amount?: number | string;
+    status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'paid';
+    payment_status?: 'not_applicable' | 'OTP' | 'OTPAD' | 'paid';
     description: string;
     document_path: string | null;
     document_file?: string | null;
@@ -192,8 +201,10 @@ export default function RewardsIndex({
     const [formCategoryId, setFormCategoryId] = useState('');
     const [formSubmittedBy, setFormSubmittedBy] = useState('');
     const [formAmount, setFormAmount] = useState('');
+    const [formApprovalAmount, setFormApprovalAmount] = useState('');
     const [formCurrency, setFormCurrency] = useState('AED');
-    const [formStatus, setFormStatus] = useState<'pending' | 'approved' | 'paid'>('pending');
+    const [formStatus, setFormStatus] = useState<'pending' | 'approved'>('pending');
+    const [formPaymentStatus, setFormPaymentStatus] = useState<'not_applicable' | 'OTP' | 'OTPAD' | 'paid'>('not_applicable');
     const [formSubmittedDate, setFormSubmittedDate] = useState(new Date().toISOString().split('T')[0]);
     const [formComments, setFormComments] = useState('');
     const [formDescription, setFormDescription] = useState('');
@@ -206,6 +217,8 @@ export default function RewardsIndex({
     const importForm = useForm<{ award_year: string; file: File | null }>({ award_year: '', file: null });
     const [selectedReward, setSelectedReward] = useState<RewardItem | null>(null);
     const [actionComment, setActionComment] = useState('');
+    const [actionApprovalAmount, setActionApprovalAmount] = useState('');
+    const [actionPaidAmount, setActionPaidAmount] = useState('');
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
     // Dialog state for Edit Reward Claim
@@ -214,6 +227,7 @@ export default function RewardsIndex({
     const [editCategoryId, setEditCategoryId] = useState('');
     const [editSubmittedBy, setEditSubmittedBy] = useState('');
     const [editAmount, setEditAmount] = useState('');
+    const [editApprovalAmount, setEditApprovalAmount] = useState('');
     const [editCurrency, setEditCurrency] = useState('AED');
     const [editOriginalAmount, setEditOriginalAmount] = useState('');
     const [editOriginalCurrency, setEditOriginalCurrency] = useState('AED');
@@ -253,8 +267,10 @@ export default function RewardsIndex({
         setFormCategoryId('');
         setFormSubmittedBy('');
         setFormAmount('');
+        setFormApprovalAmount('');
         setFormCurrency('AED');
         setFormStatus('pending');
+        setFormPaymentStatus('not_applicable');
         setFormSubmittedDate(new Date().toISOString().split('T')[0]);
         setFormComments('');
         setFormDescription('');
@@ -287,8 +303,12 @@ export default function RewardsIndex({
         }
 
         formData.append('amount', formAmount);
+        if (formStatus === 'approved' && formApprovalAmount.trim() !== '') {
+            formData.append('approval_amount', formApprovalAmount);
+        }
         formData.append('currency', formCurrency);
         formData.append('status', formStatus);
+        formData.append('payment_status', formStatus === 'pending' ? 'not_applicable' : formPaymentStatus);
 
         if (formSubmittedDate) {
             formData.append('submitted_date', formSubmittedDate);
@@ -316,16 +336,32 @@ export default function RewardsIndex({
         });
     };
 
+    const openDetailDialog = (reward: RewardItem) => {
+        setSelectedReward(reward);
+        setActionComment('');
+        const claimAmount = String(reward.amount ?? '');
+        const approvalAmt = Number(reward.approval_amount) > 0 ? Number(reward.approval_amount) : Number(reward.amount || 0);
+        const remainingAmt = Number(reward.remaining_payable) > 0 ? Number(reward.remaining_payable) : approvalAmt;
+        setActionApprovalAmount(claimAmount);
+        setActionPaidAmount(remainingAmt > 0 ? String(remainingAmt) : '');
+        setDetailDialogOpen(true);
+    };
+
     const openEditDialog = (reward: RewardItem) => {
-        const origAmount = String(reward.amount ?? '');
+        const isApproved = reward.status === 'approved';
+        const claimAmount = String(reward.amount ?? '');
+        const apprAmount = isApproved && Number(reward.approval_amount) > 0
+            ? String(reward.approval_amount)
+            : claimAmount;
         const origCurrency = reward.currency || 'AED';
 
         setEditingReward(reward);
         setEditCategoryId(String(reward.category_id));
         setEditSubmittedBy(reward.submitted_by ? String(reward.submitted_by) : 'none');
-        setEditAmount(origAmount);
+        setEditAmount(claimAmount);
+        setEditApprovalAmount(apprAmount);
         setEditCurrency(origCurrency);
-        setEditOriginalAmount(origAmount);
+        setEditOriginalAmount(apprAmount);
         setEditOriginalCurrency(origCurrency);
         setEditSubmittedDate(reward.submitted_date ? reward.submitted_date.split('T')[0] : '');
         setEditDescription(reward.description || '');
@@ -367,6 +403,9 @@ export default function RewardsIndex({
         }
 
         formData.append('amount', editAmount);
+        if (editingReward.status === 'approved') {
+            formData.append('approval_amount', editApprovalAmount);
+        }
         formData.append('currency', editCurrency);
 
         if (editSubmittedDate) {
@@ -396,10 +435,10 @@ export default function RewardsIndex({
         });
     };
 
-    const handleUpdateStatus = (newStatus: 'approved' | 'paid' | 'rejected') => {
+    const handleUpdateStatus = (newStatus: 'approved' | 'paid' | 'rejected' | 'cancelled') => {
         if (!selectedReward) {
-return;
-}
+            return;
+        }
 
         if (newStatus === 'rejected' && !actionComment.trim()) {
             alert('Rejection reason / comment is required when rejecting a reward claim.');
@@ -408,25 +447,33 @@ return;
         }
 
         setIsUpdatingStatus(true);
-        router.post(
-            `/rewards/${selectedReward.id}/status`,
-            {
-                status: newStatus,
-                comments: actionComment,
+        const payload: Record<string, string> = {
+            status: newStatus,
+            comments: actionComment,
+        };
+
+        if (newStatus === 'approved' && actionApprovalAmount.trim() !== '') {
+            payload.approval_amount = actionApprovalAmount;
+        }
+
+        if (newStatus === 'paid' && actionPaidAmount.trim() !== '') {
+            payload.paid_amount = actionPaidAmount;
+        }
+
+        router.post(`/rewards/${selectedReward.id}/status`, payload, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setIsUpdatingStatus(false);
+                setActionComment('');
+                setActionApprovalAmount('');
+                setActionPaidAmount('');
+                setDetailDialogOpen(false);
+                setSelectedReward(null);
             },
-            {
-                preserveScroll: true,
-                onSuccess: () => {
-                    setIsUpdatingStatus(false);
-                    setActionComment('');
-                    setDetailDialogOpen(false);
-                    setSelectedReward(null);
-                },
-                onError: () => {
-                    setIsUpdatingStatus(false);
-                },
-            }
-        );
+            onError: () => {
+                setIsUpdatingStatus(false);
+            },
+        });
     };
 
     const handleDeleteReward = (reward: RewardItem) => {
@@ -487,8 +534,41 @@ return;
                         Rejected
                     </Badge>
                 );
+            case 'cancelled':
+                return (
+                    <Badge variant="outline" className="border-slate-400 bg-slate-50 text-slate-700 dark:bg-slate-900/40 dark:text-slate-300 flex items-center gap-1 font-medium">
+                        <X className="size-3" />
+                        Cancelled
+                    </Badge>
+                );
             default:
                 return <Badge variant="secondary">{status}</Badge>;
+        }
+    };
+
+    const getPaymentStatusBadge = (paymentStatus?: string) => {
+        switch (paymentStatus) {
+            case 'paid':
+                return (
+                    <Badge variant="outline" className="border-emerald-400 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 flex items-center gap-1 font-medium">
+                        <DollarSign className="size-3" />
+                        Paid
+                    </Badge>
+                );
+            case 'OTP':
+                return (
+                    <Badge variant="outline" className="border-cyan-400 bg-cyan-50 text-cyan-700 dark:bg-cyan-950/40 dark:text-cyan-400 font-medium">
+                        OTP
+                    </Badge>
+                );
+            case 'OTPAD':
+                return (
+                    <Badge variant="outline" className="border-purple-400 bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-400 font-medium">
+                        OTPAD
+                    </Badge>
+                );
+            default:
+                return null;
         }
     };
 
@@ -838,9 +918,13 @@ return;
                                     <th className="px-5 py-3.5 font-semibold">Claim No</th>
                                     <th className="px-5 py-3.5 font-semibold">Employee</th>
                                     <th className="px-5 py-3.5 font-semibold">Category</th>
-                                    <th className="px-5 py-3.5 font-semibold text-right">Amount</th>
+                                    <th className="px-5 py-3.5 font-semibold text-right">Claim Amount</th>
+                                    <th className="px-5 py-3.5 font-semibold text-right">Approved</th>
+                                    <th className="px-5 py-3.5 font-semibold text-right">Total Paid</th>
+                                    <th className="px-5 py-3.5 font-semibold text-right">Remaining</th>
                                     <th className="px-5 py-3.5 font-semibold">Submitted Date</th>
                                     <th className="px-5 py-3.5 font-semibold">Status</th>
+                                    <th className="px-5 py-3.5 font-semibold">Payment Status</th>
                                     <th className="px-5 py-3.5 font-semibold text-center">Attachment</th>
                                     <th className="px-5 py-3.5 font-semibold text-right">Actions</th>
                                 </tr>
@@ -848,7 +932,7 @@ return;
                             <tbody className="divide-y divide-border/40">
                                 {rewards.data.length === 0 ? (
                                     <tr>
-                                        <td colSpan={8} className="py-12 text-center">
+                                        <td colSpan={12} className="py-12 text-center">
                                             <div className="mx-auto flex flex-col items-center justify-center text-muted-foreground">
                                                 <Award className="size-10 stroke-[1.5] text-muted-foreground/50 mb-2" />
                                                 <p className="text-base font-medium text-foreground">No reward claims found</p>
@@ -899,14 +983,34 @@ return;
                                                     )}
                                                 </div>
                                             </td>
-                                            <td className="px-5 py-3.5 text-right font-semibold text-foreground">
+                                            <td className="px-5 py-3.5 text-right font-semibold text-foreground whitespace-nowrap">
                                                 {formatCurrency(reward.amount, reward.currency)}
                                             </td>
-                                            <td className="px-5 py-3.5 text-xs text-muted-foreground">
+                                            <td className="px-5 py-3.5 text-right font-medium text-foreground whitespace-nowrap">
+                                                {Number(reward.approval_amount) > 0
+                                                    ? formatCurrency(reward.approval_amount ?? 0, reward.currency)
+                                                    : <span className="text-xs text-muted-foreground/60">—</span>}
+                                            </td>
+                                            <td className="px-5 py-3.5 text-right font-medium text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                                                {Number(reward.total_paid) > 0
+                                                    ? formatCurrency(reward.total_paid ?? 0, reward.currency)
+                                                    : <span className="text-xs text-muted-foreground/60">—</span>}
+                                            </td>
+                                            <td className="px-5 py-3.5 text-right font-medium text-blue-600 dark:text-blue-400 whitespace-nowrap">
+                                                {Number(reward.remaining_payable) > 0
+                                                    ? formatCurrency(reward.remaining_payable ?? 0, reward.currency)
+                                                    : <span className="text-xs text-muted-foreground/60">—</span>}
+                                            </td>
+                                            <td className="px-5 py-3.5 text-xs text-muted-foreground whitespace-nowrap">
                                                 {formatDate(reward.submitted_date)}
                                             </td>
                                             <td className="px-5 py-3.5">
                                                 {getStatusBadge(reward.status)}
+                                            </td>
+                                            <td className="px-5 py-3.5">
+                                                {getPaymentStatusBadge(reward.payment_status) ?? (
+                                                    <span className="text-xs text-muted-foreground/70">N/A</span>
+                                                )}
                                             </td>
                                             <td className="px-5 py-3.5 text-center">
                                                 {reward.document_path ? (
@@ -938,13 +1042,7 @@ return;
                                                         </Button>
                                                     </DropdownMenuTrigger>
                                                     <DropdownMenuContent align="end" className="w-44">
-                                                        <DropdownMenuItem
-                                                            onClick={() => {
-                                                                setSelectedReward(reward);
-                                                                setActionComment('');
-                                                                setDetailDialogOpen(true);
-                                                            }}
-                                                        >
+                                                        <DropdownMenuItem onClick={() => openDetailDialog(reward)}>
                                                             <Eye className="size-3.5" />
                                                             View Details
                                                         </DropdownMenuItem>
@@ -1061,24 +1159,63 @@ return;
                             </div>
                         </div>
 
-                        {/* Row 2: Status & Award Date */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        {/* Row 2: Status, Payment Status & Award Date */}
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                             <div className="space-y-1.5">
                                 <Label htmlFor="reward_status">
                                     Reward Status <span className="text-destructive">*</span>
                                 </Label>
                                 <Select
                                     value={formStatus}
-                                    onValueChange={(val: 'pending' | 'approved' | 'paid') => setFormStatus(val)}
+                                    onValueChange={(val: 'pending' | 'approved') => {
+                                        setFormStatus(val);
+                                        if (val === 'pending') {
+                                            setFormPaymentStatus('not_applicable');
+                                            setFormApprovalAmount('');
+                                        } else {
+                                            if (formPaymentStatus === 'not_applicable') {
+                                                setFormPaymentStatus('OTP');
+                                            }
+                                            if (!formApprovalAmount && formAmount) {
+                                                setFormApprovalAmount(formAmount);
+                                            }
+                                        }
+                                    }}
                                     required
                                 >
                                     <SelectTrigger id="reward_status">
                                         <SelectValue placeholder="Select status" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="approved">Approved (Existing Reward)</SelectItem>
-                                        <SelectItem value="paid">Paid (Existing Reward Processed)</SelectItem>
-                                        <SelectItem value="pending">Pending Approval (New Claim)</SelectItem>
+                                        <SelectItem value="pending">Pending Approval</SelectItem>
+                                        <SelectItem value="approved">Approved</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <Label htmlFor="reward_payment_status">
+                                    Payment Status <span className="text-destructive">*</span>
+                                </Label>
+                                <Select
+                                    value={formStatus === 'pending' ? 'not_applicable' : formPaymentStatus}
+                                    onValueChange={(val: 'not_applicable' | 'OTP' | 'OTPAD' | 'paid') => setFormPaymentStatus(val)}
+                                    disabled={formStatus === 'pending'}
+                                    required
+                                >
+                                    <SelectTrigger id="reward_payment_status">
+                                        <SelectValue placeholder="Select payment status" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {formStatus === 'pending' ? (
+                                            <SelectItem value="not_applicable">Not Applicable</SelectItem>
+                                        ) : (
+                                            <>
+                                                <SelectItem value="OTP">OTP (Open To Pay)</SelectItem>
+                                                <SelectItem value="OTPAD">OTPAD (After Deduction)</SelectItem>
+                                                <SelectItem value="paid">Paid</SelectItem>
+                                            </>
+                                        )}
                                     </SelectContent>
                                 </Select>
                             </div>
@@ -1097,11 +1234,11 @@ return;
                             </div>
                         </div>
 
-                        {/* Row 3: Amount with Currency & Attachment */}
+                        {/* Row 3: Claim Amount, Approval Amount (when approved) & Attachment */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div className="space-y-1.5">
                                 <Label htmlFor="amount">
-                                    Reward Amount <span className="text-destructive">*</span>
+                                    Claim Amount <span className="text-destructive">*</span>
                                 </Label>
                                 <div className="flex">
                                     <Select
@@ -1133,6 +1270,40 @@ return;
                                 </div>
                             </div>
 
+                            {formStatus === 'approved' ? (
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="approval_amount">
+                                        Approval Amount ({formCurrency})
+                                    </Label>
+                                    <Input
+                                        id="approval_amount"
+                                        type="number"
+                                        step="0.01"
+                                        min="0.01"
+                                        placeholder={formAmount || 'Defaults to Claim Amount'}
+                                        value={formApprovalAmount}
+                                        onChange={(e) => setFormApprovalAmount(e.target.value)}
+                                    />
+                                </div>
+                            ) : (
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="document">Supporting Document / Proof</Label>
+                                    <Input
+                                        id="document"
+                                        type="file"
+                                        accept=".pdf,.png,.jpg,.jpeg,.webp"
+                                        className="cursor-pointer file:cursor-pointer text-xs"
+                                        onChange={(e) => {
+                                            if (e.target.files && e.target.files[0]) {
+                                                setFormDocument(e.target.files[0]);
+                                            }
+                                        }}
+                                    />
+                                </div>
+                            )}
+                        </div>
+
+                        {formStatus === 'approved' && (
                             <div className="space-y-1.5">
                                 <Label htmlFor="document">Supporting Document / Proof</Label>
                                 <Input
@@ -1147,7 +1318,7 @@ return;
                                     }}
                                 />
                             </div>
-                        </div>
+                        )}
 
                         {/* Row 4: Justification / Nomination Details */}
                         <div className="space-y-1.5">
@@ -1216,7 +1387,10 @@ return;
                                             {selectedReward.claim_no}
                                         </DialogTitle>
                                     </div>
-                                    <div>{getStatusBadge(selectedReward.status)}</div>
+                                    <div className="flex items-center gap-1.5">
+                                        {getStatusBadge(selectedReward.status)}
+                                        {getPaymentStatusBadge(selectedReward.payment_status)}
+                                    </div>
                                 </div>
                                 <DialogDescription>
                                     Reward claim details, proof attachments, and complete approval status audit trail.
@@ -1243,7 +1417,7 @@ return;
                                         </p>
                                     </div>
                                     <div>
-                                        <span className="text-xs text-muted-foreground uppercase font-semibold">Amount</span>
+                                        <span className="text-xs text-muted-foreground uppercase font-semibold">Claim Amount</span>
                                         <p className="text-base font-bold text-primary mt-0.5">
                                             {formatCurrency(selectedReward.amount, selectedReward.currency)}
                                         </p>
@@ -1252,6 +1426,42 @@ return;
                                         <span className="text-xs text-muted-foreground uppercase font-semibold">Submitted Date</span>
                                         <p className="text-sm mt-0.5">{formatDate(selectedReward.submitted_date)}</p>
                                     </div>
+                                    {selectedReward.status !== 'pending' && (
+                                        <div className="sm:col-span-2 grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-border/40">
+                                            <div>
+                                                <span className="text-[11px] text-muted-foreground uppercase font-semibold">Approved</span>
+                                                <p className="text-sm font-semibold mt-0.5">
+                                                    {formatCurrency(selectedReward.approval_amount ?? 0, selectedReward.currency)}
+                                                </p>
+                                            </div>
+                                            <div>
+                                                <span className="text-[11px] text-muted-foreground uppercase font-semibold">Deductions</span>
+                                                <p className="text-sm font-semibold mt-0.5 text-amber-600">
+                                                    {formatCurrency(selectedReward.total_deduction ?? 0, selectedReward.currency)}
+                                                </p>
+                                            </div>
+                                            <div>
+                                                <span className="text-[11px] text-muted-foreground uppercase font-semibold">Total Paid</span>
+                                                <p className="text-sm font-semibold mt-0.5 text-emerald-600">
+                                                    {formatCurrency(selectedReward.total_paid ?? 0, selectedReward.currency)}
+                                                </p>
+                                            </div>
+                                            <div>
+                                                <span className="text-[11px] text-muted-foreground uppercase font-semibold">Remaining Payable</span>
+                                                <p className="text-sm font-semibold mt-0.5 text-blue-600">
+                                                    {formatCurrency(selectedReward.remaining_payable ?? 0, selectedReward.currency)}
+                                                </p>
+                                            </div>
+                                            {Number(selectedReward.rejected_amount) > 0 && (
+                                                <div className="col-span-2 sm:col-span-4">
+                                                    <span className="text-[11px] text-muted-foreground uppercase font-semibold">Rejected Amount: </span>
+                                                    <span className="text-xs font-semibold text-rose-600">
+                                                        {formatCurrency(selectedReward.rejected_amount ?? 0, selectedReward.currency)}
+                                                    </span>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
                                     <div className="sm:col-span-2">
                                         <span className="text-xs text-muted-foreground uppercase font-semibold">Description / Justification</span>
                                         <p className="text-sm text-foreground mt-0.5 whitespace-pre-line bg-card p-2.5 rounded border border-border/40">
@@ -1299,11 +1509,52 @@ return;
                                 </div>
 
                                 {/* Approval Workflow Actions */}
-                                {(selectedReward.status === 'pending' || selectedReward.status === 'approved') && (
+                                {(selectedReward.status === 'pending' || (selectedReward.status === 'approved' && selectedReward.payment_status !== 'paid')) && (
                                     <div className="space-y-3 rounded-lg border border-border/60 bg-muted/20 p-4">
                                         <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                                             Workflow Actions
                                         </h4>
+
+                                        {selectedReward.status === 'pending' && (
+                                            <div className="space-y-1.5">
+                                                <Label htmlFor="action_approval_amount" className="text-xs">
+                                                    Approval Amount ({selectedReward.currency || 'AED'})
+                                                </Label>
+                                                <Input
+                                                    id="action_approval_amount"
+                                                    type="number"
+                                                    step="0.01"
+                                                    min="0.01"
+                                                    max={Number(selectedReward.amount)}
+                                                    value={actionApprovalAmount}
+                                                    onChange={(e) => setActionApprovalAmount(e.target.value)}
+                                                />
+                                                <p className="text-[11px] text-muted-foreground">
+                                                    Defaults to Claim Amount ({formatCurrency(selectedReward.amount, selectedReward.currency)}). Claim amount remains unchanged.
+                                                </p>
+                                            </div>
+                                        )}
+
+                                        {selectedReward.status === 'approved' && selectedReward.payment_status !== 'paid' && (
+                                            <div className="space-y-1.5">
+                                                <Label htmlFor="action_paid_amount" className="text-xs">
+                                                    Payment Amount ({selectedReward.currency || 'AED'})
+                                                </Label>
+                                                <Input
+                                                    id="action_paid_amount"
+                                                    type="number"
+                                                    step="0.01"
+                                                    min="0.01"
+                                                    max={Number(selectedReward.remaining_payable) > 0 ? Number(selectedReward.remaining_payable) : Number(selectedReward.approval_amount || selectedReward.amount)}
+                                                    value={actionPaidAmount}
+                                                    onChange={(e) => setActionPaidAmount(e.target.value)}
+                                                />
+                                                <p className="text-[11px] text-muted-foreground">
+                                                    Paying less than {formatCurrency(Number(selectedReward.remaining_payable) > 0 ? Number(selectedReward.remaining_payable) : Number(selectedReward.approval_amount || selectedReward.amount), selectedReward.currency)} saves the balance to Remaining Payable and sets payment status to {Number(selectedReward.total_deduction) > 0 ? 'OTPAD' : 'OTP'}.
+                                                </p>
+                                            </div>
+                                        )}
+
                                         <div className="space-y-1.5">
                                             <Label htmlFor="action_comments" className="text-xs">
                                                 Approval / Rejection Comments {selectedReward.status === 'pending' && <span className="text-muted-foreground">(<span className="text-destructive" aria-hidden="true">*</span> Required if rejecting)</span>}
@@ -1343,7 +1594,7 @@ return;
                                                 </>
                                             )}
 
-                                            {selectedReward.status === 'approved' && (
+                                            {selectedReward.status === 'approved' && selectedReward.payment_status !== 'paid' && (
                                                 <>
                                                     <Button
                                                         type="button"
@@ -1388,8 +1639,14 @@ return;
                                                     <div className="absolute -left-[1.625rem] top-1 size-3 rounded-full border-2 border-background bg-primary" />
                                                     <div className="flex flex-col gap-1 rounded-lg border border-border/50 bg-card p-3 shadow-xs">
                                                         <div className="flex items-center justify-between gap-2">
-                                                            <div className="flex items-center gap-2">
+                                                            <div className="flex flex-wrap items-center gap-2">
                                                                 {getStatusBadge(historyItem.status)}
+                                                                {getPaymentStatusBadge(historyItem.payment_status)}
+                                                                {Number(historyItem.amount) > 0 && (
+                                                                    <span className="text-xs font-semibold text-foreground">
+                                                                        {formatCurrency(historyItem.amount ?? 0, historyItem.currency || selectedReward.currency)}
+                                                                    </span>
+                                                                )}
                                                                 <span className="text-xs font-medium text-muted-foreground">
                                                                     by {historyItem.done_by_user?.name || 'System / Manager'}
                                                                 </span>
@@ -1581,46 +1838,59 @@ return;
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                             <div className="space-y-1.5">
-                                <Label htmlFor="edit_amount">
-                                    Reward Amount <span className="text-destructive">*</span>
-                                </Label>
-                                <div className="flex">
-                                    <Select
-                                        value={editCurrency}
-                                        onValueChange={(val) => {
-                                            setEditCurrency(val);
-                                            syncEditAmountComment(editAmount, val);
-                                        }}
-                                    >
-                                        <SelectTrigger id="edit_currency" className="w-[95px] rounded-r-none border-r-0 focus:z-10 shrink-0">
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="AED">AED</SelectItem>
-                                            <SelectItem value="SAR">SAR</SelectItem>
-                                            <SelectItem value="INR">INR</SelectItem>
-                                            <SelectItem value="USD">USD</SelectItem>
-                                            <SelectItem value="EUR">EUR</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                    <Input
-                                        id="edit_amount"
-                                        type="number"
-                                        step="0.01"
-                                        min="0.01"
-                                        value={editAmount}
-                                        onChange={(e) => {
-                                            const val = e.target.value;
-                                            setEditAmount(val);
-                                            syncEditAmountComment(val, editCurrency);
-                                        }}
-                                        className="rounded-l-none focus:z-10 flex-1"
-                                        required
-                                    />
-                                </div>
+                                <Label htmlFor="edit_amount">Reward Amount (Claim)</Label>
+                                <Input
+                                    id="edit_amount"
+                                    type="text"
+                                    value={editAmount ? `${editCurrency} ${editAmount}` : '—'}
+                                    readOnly
+                                    className="bg-muted text-muted-foreground cursor-not-allowed"
+                                />
                             </div>
+
+                            {editingReward?.status === 'approved' && (
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="edit_approval_amount">
+                                        Approved Amount <span className="text-destructive">*</span>
+                                    </Label>
+                                    <div className="flex">
+                                        <Select
+                                            value={editCurrency}
+                                            onValueChange={(val) => {
+                                                setEditCurrency(val);
+                                                syncEditAmountComment(editApprovalAmount, val);
+                                            }}
+                                        >
+                                            <SelectTrigger id="edit_currency" className="w-[95px] rounded-r-none border-r-0 focus:z-10 shrink-0">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="AED">AED</SelectItem>
+                                                <SelectItem value="SAR">SAR</SelectItem>
+                                                <SelectItem value="INR">INR</SelectItem>
+                                                <SelectItem value="USD">USD</SelectItem>
+                                                <SelectItem value="EUR">EUR</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                        <Input
+                                            id="edit_approval_amount"
+                                            type="number"
+                                            step="0.01"
+                                            min="0.01"
+                                            value={editApprovalAmount}
+                                            onChange={(e) => {
+                                                const val = e.target.value;
+                                                setEditApprovalAmount(val);
+                                                syncEditAmountComment(val, editCurrency);
+                                            }}
+                                            className="rounded-l-none focus:z-10 flex-1"
+                                            required
+                                        />
+                                    </div>
+                                </div>
+                            )}
 
                             <div className="space-y-1.5">
                                 <Label htmlFor="edit_submitted_date">

@@ -219,7 +219,7 @@ return [
     'wallet' => [
         // Hardcoded inclusive cutoff month (YYYY-MM) for Net Average Earning calculations.
         // Change this value (or set WALLET_CUTOFF_MONTH in .env) when future months are fully uploaded.
-        'cutoff_month' => env('WALLET_CUTOFF_MONTH', '2026-10'),
+        'cutoff_month' => env('WALLET_CUTOFF_MONTH', '2026-11'),
     ],
     'letter_request' => [
         'status' => [

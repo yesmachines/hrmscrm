@@ -25,9 +25,14 @@ class RewardFactory extends Factory
             'description' => fake()->paragraph(),
             'amount' => fake()->randomFloat(2, 100, 2500),
             'currency' => 'AED',
+            'approval_amount' => 0,
+            'total_deduction' => 0,
+            'total_paid' => 0,
+            'remaining_payable' => 0,
             'document_file' => null,
             'submitted_date' => now(),
             'status' => 'pending',
+            'payment_status' => 'not_applicable',
         ];
     }
 }

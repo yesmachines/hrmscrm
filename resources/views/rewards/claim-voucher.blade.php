@@ -338,7 +338,7 @@
             <div class="sig-box">
                 <div class="sig-line">Finance Disbursement Authority</div>
                 @if ($financeApproval)
-                    <div class="sig-status" data-approval-department="finance">{{ ucfirst($financeApproval->status) }}</div>
+                    <div class="sig-status" data-approval-department="finance">{{ $financeApproval->payment_status === 'paid' ? 'Paid' : ucfirst($financeApproval->status) }}</div>
                 @endif
             </div>
         </div>

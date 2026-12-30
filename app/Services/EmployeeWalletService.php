@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\BenefitRequest;
+use App\Models\Deduction;
 use App\Models\MonthlySalary;
 use App\Models\Reward;
 use App\Models\SalesCrm\Employee;
@@ -17,13 +18,13 @@ class EmployeeWalletService
      */
     public function cutoffMonth(?string $override = null): string
     {
-        $configured = $override ?: (string) config('params.wallet.cutoff_month', '2026-10');
+        $configured = $override ?: (string) config('params.wallet.cutoff_month', '2026-11');
 
         if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $configured) === 1) {
             return $configured;
         }
 
-        return '2026-10';
+        return '2026-11';
     }
 
     /**
@@ -77,22 +78,24 @@ class EmployeeWalletService
 
         $salaryTotal = round((float) $salaries->sum(fn (MonthlySalary $s): float => (float) $s->gross_salary), 2);
         $latestNetSalary = $salaries->isNotEmpty() ? round((float) $salaries->first()->gross_salary, 2) : 0.0;
+        $currentMonthSalary = $salaries->first(fn (MonthlySalary $s): bool => $s->salary_month?->format('Y-m') === $resolvedCutoff);
+        $currentMonthGrossSalary = $currentMonthSalary ? round((float) $currentMonthSalary->gross_salary, 2) : 0.0;
 
-        // 2. Rewards (Approved + Paid for main_amount, Approved only for sub_amount)
+        // 2. Rewards (Approved + Paid for main_amount, OTP/OTPAD remaining payable for sub_amount)
         $rewardStats = Reward::query()
             ->where('submitted_by', $employee->id)
-            ->whereIn('status', ['approved', 'paid'])
+            ->where('status', 'approved')
             ->whereBetween('submitted_date', [$yearStart, $cutoffEnd])
-            ->selectRaw('status, COALESCE(SUM(amount), 0) as total_amount, COUNT(*) as total_count')
-            ->groupBy('status')
-            ->get()
-            ->keyBy('status');
+            ->selectRaw('payment_status, COALESCE(SUM(CASE WHEN approval_amount > 0 THEN approval_amount ELSE amount END), 0) as total_amount, COALESCE(SUM(CASE WHEN remaining_payable > 0 THEN remaining_payable WHEN approval_amount > 0 THEN approval_amount ELSE amount END), 0) as unpaid_amount, COUNT(*) as total_count')
+            ->groupBy('payment_status')
+            ->get();
 
-        $rewardsApprovedTotal = round((float) ($rewardStats->get('approved')->total_amount ?? 0), 2);
-        $rewardsApprovedCount = (int) ($rewardStats->get('approved')->total_count ?? 0);
-        $rewardsPaidTotal = round((float) ($rewardStats->get('paid')->total_amount ?? 0), 2);
-        $rewardsPaidCount = (int) ($rewardStats->get('paid')->total_count ?? 0);
-        $rewardsTotal = round($rewardsApprovedTotal + $rewardsPaidTotal, 2);
+        $rewardsPaidTotal = round((float) ($rewardStats->firstWhere('payment_status', 'paid')->total_amount ?? 0), 2);
+        $rewardsPaidCount = (int) ($rewardStats->firstWhere('payment_status', 'paid')->total_count ?? 0);
+        $rewardsUnpaidRows = $rewardStats->where('payment_status', '!=', 'paid');
+        $rewardsApprovedTotal = round((float) $rewardsUnpaidRows->sum('unpaid_amount'), 2);
+        $rewardsApprovedCount = (int) $rewardsUnpaidRows->sum('total_count');
+        $rewardsTotal = round((float) $rewardStats->sum('total_amount'), 2);
         $rewardsCount = $rewardsApprovedCount + $rewardsPaidCount;
 
         // 3. Benefits (Approved + Paid for main_amount, Approved only for sub_amount)
@@ -121,6 +124,17 @@ class EmployeeWalletService
         $currency = $salaries->first()?->currency
             ?? config('params.salary.default_currency', 'AED');
 
+        // 4. Deductions (total deductions & balance amount to recover)
+        $employeeDeductions = Deduction::query()
+            ->where('employee_id', $employee->id)
+            ->where('status', '!=', 'cancelled')
+            ->withSum('recoveries', 'recovered_amount')
+            ->get(['id', 'total_amount']);
+
+        $deductionsTotal = round((float) $employeeDeductions->sum(fn (Deduction $d): float => (float) $d->total_amount), 2);
+        $deductionsRecovered = round((float) $employeeDeductions->sum(fn (Deduction $d): float => (float) ($d->recoveries_sum_recovered_amount ?? 0)), 2);
+        $deductionsBalance = max(0.0, round($deductionsTotal - $deductionsRecovered, 2));
+
         return [
             'currency' => (string) $currency,
             'cutoff_month' => $resolvedCutoff,
@@ -130,6 +144,7 @@ class EmployeeWalletService
                 'total_amount' => $salaryTotal,
                 'per_month' => $salaryPerMonth,
                 'latest_net_salary' => $latestNetSalary,
+                'current_month_gross_salary' => $currentMonthGrossSalary,
                 'months_count' => $salaries->count(),
             ],
             'rewards' => [
@@ -141,6 +156,12 @@ class EmployeeWalletService
                 'main_amount' => $benefitsTotal,
                 'sub_amount' => $benefitsApprovedTotal,
                 'claim_count' => $benefitsCount,
+            ],
+            'deductions' => [
+                'total_amount' => $deductionsTotal,
+                'recovered_amount' => $deductionsRecovered,
+                'balance_to_recover' => $deductionsBalance,
+                'deduction_count' => $employeeDeductions->count(),
             ],
             'net_average_earning' => [
                 'combined_total' => $combinedTotal,
@@ -190,9 +211,9 @@ class EmployeeWalletService
 
         $rewardsByEmp = Reward::query()
             ->whereIn('submitted_by', $employeeIds)
-            ->whereIn('status', ['approved', 'paid'])
+            ->where('status', 'approved')
             ->whereBetween('submitted_date', [$yearStart, $cutoffEnd])
-            ->selectRaw('submitted_by, SUM(amount) as total_amount, COUNT(*) as total_count')
+            ->selectRaw('submitted_by, SUM(CASE WHEN approval_amount > 0 THEN approval_amount ELSE amount END) as total_amount, COUNT(*) as total_count')
             ->groupBy('submitted_by')
             ->get()
             ->keyBy('submitted_by');

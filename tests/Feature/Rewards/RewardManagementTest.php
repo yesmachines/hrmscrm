@@ -86,7 +86,10 @@ test('authenticated hr or admin users can view rewards page with summary metrics
     Reward::factory()->create([
         'category_id' => $category->id,
         'amount' => 10000,
-        'status' => 'paid',
+        'approval_amount' => 10000,
+        'total_paid' => 10000,
+        'status' => 'approved',
+        'payment_status' => 'paid',
         'updated_at' => now(),
     ]);
 
@@ -223,11 +226,13 @@ test('finance user can mark an approved claim as paid', function () {
     ]);
 
     $response->assertRedirect();
-    expect($reward->fresh()->status)->toBe('paid');
+    expect($reward->fresh()->status)->toBe('approved')
+        ->and($reward->fresh()->payment_status)->toBe('paid');
 
     $this->assertDatabaseHas('reward_approval_statuses', [
         'reward_id' => $reward->id,
-        'status' => 'paid',
+        'status' => 'approved',
+        'payment_status' => 'paid',
         'done_by' => $finance->id,
     ]);
 });
@@ -248,12 +253,14 @@ test('reward voucher shows approval statuses under the matching department signa
             'done_on' => now()->subDay(),
             'comments' => 'Approved by HR.',
             'status' => 'approved',
+            'currency' => 'AED',
         ],
         [
             'done_by' => $finance->id,
             'done_on' => now(),
             'comments' => 'Approved by Finance.',
             'status' => 'approved',
+            'currency' => 'AED',
         ],
     ]);
 
@@ -279,6 +286,7 @@ test('admin approval appears under the HR and management signature only', functi
         'done_on' => now(),
         'comments' => 'Approved by HR/Management.',
         'status' => 'approved',
+        'currency' => 'AED',
     ]);
 
     $response = $this->get(route('rewards.download-form', $reward));
@@ -295,7 +303,8 @@ test('admin payment appears as paid under finance disbursement', function () {
     $category = RewardCategory::factory()->create();
     $reward = Reward::factory()->create([
         'category_id' => $category->id,
-        'status' => 'paid',
+        'status' => 'approved',
+        'payment_status' => 'paid',
     ]);
     $reward->approvalStatuses()->createMany([
         [
@@ -303,12 +312,16 @@ test('admin payment appears as paid under finance disbursement', function () {
             'done_on' => now()->subHour(),
             'comments' => 'Approved by HR/Management.',
             'status' => 'approved',
+            'payment_status' => 'OTP',
+            'currency' => 'AED',
         ],
         [
             'done_by' => $admin->id,
             'done_on' => now(),
             'comments' => 'Paid by HR/Management.',
-            'status' => 'paid',
+            'status' => 'approved',
+            'payment_status' => 'paid',
+            'currency' => 'AED',
         ],
     ]);
 
@@ -338,7 +351,8 @@ test('admin can approve and mark claims as paid', function () {
         ]);
 
         $response->assertRedirect();
-        expect($reward->fresh()->status)->toBe($status);
+        expect($reward->fresh()->status)->toBe('approved')
+            ->and($reward->fresh()->payment_status)->toBe($status === 'paid' ? 'paid' : 'OTP');
     }
 });
 
@@ -399,6 +413,7 @@ test('user can download or print claim form voucher', function () {
         'done_by' => $user->id,
         'done_on' => '2026-11-05 10:30:00',
         'status' => 'approved',
+        'currency' => 'AED',
     ]);
 
     $response = $this->get(route('rewards.download-form', $reward));
@@ -425,7 +440,8 @@ test('rewards list can be filtered by status, category, and date', function () {
 
     Reward::factory()->create([
         'category_id' => $categoryB->id,
-        'status' => 'paid',
+        'status' => 'approved',
+        'payment_status' => 'paid',
         'submitted_date' => now()->subMonths(2)->toDateString(),
     ]);
 
@@ -478,13 +494,14 @@ test('reward totals filter by employee and keep currencies separate', function (
     $paid = [
         'category_id' => $category->id,
         'submitted_by' => $employee->id,
-        'status' => 'paid',
+        'status' => 'approved',
+        'payment_status' => 'paid',
         'amount' => 20,
         'currency' => 'AED',
     ];
     Reward::factory()->create($paid);
     Reward::factory()->create(array_replace($paid, ['currency' => 'USD']));
-    Reward::factory()->create(array_replace($paid, ['status' => 'pending']));
+    Reward::factory()->create(array_replace($paid, ['status' => 'pending', 'payment_status' => 'not_applicable']));
     Reward::factory()->create(array_replace($paid, ['submitted_by' => $employee->id + 1]));
 
     $this->actingAs(createHrmsLoginUser('hr'));
@@ -496,7 +513,7 @@ test('reward totals filter by employee and keep currencies separate', function (
             ->where('rewards.total', 2)
             ->where('statusTotals.0.status', 'pending')
             ->where('statusTotals.0.count', 1)
-            ->where('statusTotals.1.status', 'paid')
+            ->where('statusTotals.1.status', 'approved')
             ->where('statusTotals.1.count', 3)
             ->where('statusTotals.1.amounts', [
                 ['currency' => 'AED', 'amount' => '40.00'],
@@ -583,11 +600,13 @@ test('finance user can directly record an existing paid reward for an employee',
     $response->assertRedirect(route('rewards.index'));
 
     $reward = Reward::latest('id')->first();
-    expect($reward->status)->toBe('paid');
+    expect($reward->status)->toBe('approved')
+        ->and($reward->payment_status)->toBe('paid');
 
     $this->assertDatabaseHas('reward_approval_statuses', [
         'reward_id' => $reward->id,
-        'status' => 'paid',
+        'status' => 'approved',
+        'payment_status' => 'paid',
         'done_by' => $financeUser->id,
         'comments' => 'Paid via payroll bank transfer.',
     ]);
@@ -759,7 +778,8 @@ test('finance can import a monthly rewards workbook without changing its layout'
         'submitted_by' => $employee->id,
         'category_id' => $category->id,
         'submitted_date' => now()->year.'-09-01',
-        'status' => 'paid',
+        'status' => 'approved',
+        'payment_status' => 'paid',
         'description' => 'Imported reward: GOAT REWARD',
     ]);
 });
@@ -950,7 +970,8 @@ test('hr user can edit a reward claim and log amount changes in approval status 
         ->assertRedirect(route('rewards.index'));
 
     $reward->refresh();
-    expect((float) $reward->amount)->toBe(750.0)
+    expect((float) $reward->amount)->toBe(500.0)
+        ->and((float) $reward->approval_amount)->toBe(750.0)
         ->and($reward->description)->toBe('Updated reward note')
         ->and($reward->status)->toBe('approved');
 
@@ -1030,4 +1051,89 @@ test('standard EMP ID rewards template accepts emp_num, month names with award y
         ->and((float) $reward->amount)->toBe(1050.0)
         ->and($reward->status)->toBe('approved')
         ->and($reward->submitted_date->toDateString())->toBe('2026-01-01');
+});
+
+test('partial approval keeps claim amount untouched and partial payments accumulate total paid until remaining payable reaches zero', function () {
+    $finance = createHrmsLoginUser('finance');
+    $this->actingAs($finance);
+
+    $category = RewardCategory::factory()->create();
+    $reward = Reward::factory()->create([
+        'category_id' => $category->id,
+        'amount' => 1000,
+        'currency' => 'AED',
+        'status' => 'pending',
+    ]);
+
+    // 1. Partial approval: 800 out of 1000
+    $this->post(route('rewards.update-status', $reward), [
+        'status' => 'approved',
+        'approval_amount' => 800,
+        'comments' => 'Approved 800 AED.',
+    ])->assertRedirect();
+
+    $reward->refresh();
+    expect((float) $reward->amount)->toBe(1000.0)
+        ->and((float) $reward->approval_amount)->toBe(800.0)
+        ->and((float) $reward->remaining_payable)->toBe(800.0)
+        ->and((float) $reward->total_paid)->toBe(0.0)
+        ->and($reward->rejected_amount)->toBe(200.0)
+        ->and($reward->status)->toBe('approved')
+        ->and($reward->payment_status)->toBe('OTP');
+
+    // 2. First partial payment: 500
+    $this->post(route('rewards.update-status', $reward), [
+        'status' => 'paid',
+        'paid_amount' => 500,
+        'comments' => 'First installment.',
+    ])->assertRedirect();
+
+    $reward->refresh();
+    expect((float) $reward->total_paid)->toBe(500.0)
+        ->and((float) $reward->remaining_payable)->toBe(300.0)
+        ->and($reward->status)->toBe('approved')
+        ->and($reward->payment_status)->toBe('OTP');
+
+    // 3. Second partial payment: 300 (accumulates total_paid to 800, remaining_payable to 0 -> paid)
+    $this->post(route('rewards.update-status', $reward), [
+        'status' => 'paid',
+        'paid_amount' => 300,
+        'comments' => 'Final settlement.',
+    ])->assertRedirect();
+
+    $reward->refresh();
+    expect((float) $reward->total_paid)->toBe(800.0)
+        ->and((float) $reward->remaining_payable)->toBe(0.0)
+        ->and($reward->status)->toBe('approved')
+        ->and($reward->payment_status)->toBe('paid');
+});
+
+test('partial payment sets payment status to OTPAD when reward has deductions', function () {
+    $finance = createHrmsLoginUser('finance');
+    $this->actingAs($finance);
+
+    $category = RewardCategory::factory()->create();
+    $reward = Reward::factory()->create([
+        'category_id' => $category->id,
+        'amount' => 1000,
+        'approval_amount' => 1000,
+        'total_deduction' => 200,
+        'total_paid' => 0,
+        'remaining_payable' => 800,
+        'currency' => 'AED',
+        'status' => 'approved',
+        'payment_status' => 'OTPAD',
+    ]);
+
+    $this->post(route('rewards.update-status', $reward), [
+        'status' => 'paid',
+        'paid_amount' => 500,
+        'comments' => 'Partial payment after deduction.',
+    ])->assertRedirect();
+
+    $reward->refresh();
+    expect((float) $reward->total_paid)->toBe(500.0)
+        ->and((float) $reward->remaining_payable)->toBe(300.0)
+        ->and($reward->status)->toBe('approved')
+        ->and($reward->payment_status)->toBe('OTPAD');
 });

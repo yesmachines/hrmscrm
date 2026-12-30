@@ -157,6 +157,19 @@
                                     "device_name": {
                                         "type": "string",
                                         "example": "mobile"
+                                    },
+                                    "fcm_token": {
+                                        "type": "string",
+                                        "example": "fcm-device-token"
+                                    },
+                                    "platform": {
+                                        "type": "string",
+                                        "example": "android",
+                                        "enum": [
+                                            "android",
+                                            "ios",
+                                            "web"
+                                        ]
                                     }
                                 },
                                 "type": "object"
@@ -349,6 +362,22 @@
                 ],
                 "summary": "User logout",
                 "operationId": "c5cdd87fdbf9d0f95dede875bd023dec",
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "fcm_token": {
+                                        "type": "string",
+                                        "example": "fcm-device-token"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "Logged out successfully"
@@ -865,6 +894,468 @@
                     },
                     "404": {
                         "description": "Employee record not found"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/deductions/types": {
+            "get": {
+                "tags": [
+                    "Deductions"
+                ],
+                "summary": "List active deduction types",
+                "operationId": "6b00a86d9e57a8a0d5cda72666b7bd46",
+                "parameters": [
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 100
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Deduction types fetched successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/deductions": {
+            "get": {
+                "tags": [
+                    "Deductions"
+                ],
+                "summary": "List authenticated employee deductions with recovery summary",
+                "operationId": "df34b39b1775097ac7a21eabeee7f00b",
+                "parameters": [
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "pending",
+                                "active",
+                                "completed",
+                                "cancelled"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "deduction_type_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 15
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Employee deductions fetched successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "404": {
+                        "description": "Employee record not found"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/deductions/{id}": {
+            "get": {
+                "tags": [
+                    "Deductions"
+                ],
+                "summary": "Get authenticated employee deduction details, recoveries, and history",
+                "operationId": "ecc5363439c32e76dc1bccf13843c3b4",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Deduction details fetched successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "404": {
+                        "description": "Deduction not found"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/deductions": {
+            "get": {
+                "tags": [
+                    "Deductions"
+                ],
+                "summary": "List all employee deductions (HR & Finance)",
+                "operationId": "4f8ccbbff6b6ab0550e6a186cff92e66",
+                "parameters": [
+                    {
+                        "name": "employee_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "pending",
+                                "active",
+                                "completed",
+                                "cancelled"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "deduction_type_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 15
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "HR deductions fetched successfully"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Deductions"
+                ],
+                "summary": "Create a new employee deduction (HR & Finance)",
+                "operationId": "d1466c1f65aec0157ba62889ef7893a3",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "deduction_type_id",
+                                    "employee_id",
+                                    "total_amount",
+                                    "currency",
+                                    "paid_back",
+                                    "status"
+                                ],
+                                "properties": {
+                                    "deduction_type_id": {
+                                        "type": "integer",
+                                        "example": 1
+                                    },
+                                    "employee_id": {
+                                        "type": "integer",
+                                        "example": 5
+                                    },
+                                    "total_amount": {
+                                        "type": "number",
+                                        "format": "float",
+                                        "example": 1500
+                                    },
+                                    "currency": {
+                                        "type": "string",
+                                        "example": "AED"
+                                    },
+                                    "paid_back": {
+                                        "type": "string",
+                                        "example": "installment",
+                                        "enum": [
+                                            "installment",
+                                            "one_time"
+                                        ]
+                                    },
+                                    "deduction_start": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "example": "2026-12-01"
+                                    },
+                                    "through_months": {
+                                        "type": "integer",
+                                        "example": 3
+                                    },
+                                    "installment_amount": {
+                                        "type": "number",
+                                        "format": "float",
+                                        "example": 500
+                                    },
+                                    "remark": {
+                                        "type": "string",
+                                        "example": "Salary advance recovery"
+                                    },
+                                    "status": {
+                                        "type": "string",
+                                        "example": "active",
+                                        "enum": [
+                                            "pending",
+                                            "active",
+                                            "completed",
+                                            "cancelled"
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Deduction created successfully"
+                    },
+                    "422": {
+                        "description": "Validation failed"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/deductions/{id}": {
+            "get": {
+                "tags": [
+                    "Deductions"
+                ],
+                "summary": "Get any employee deduction details (HR & Finance)",
+                "operationId": "47c3cc925b9c7ad01e99e484c97a4933",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Deduction details fetched successfully"
+                    },
+                    "404": {
+                        "description": "Deduction not found"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "patch": {
+                "tags": [
+                    "Deductions"
+                ],
+                "summary": "Update an employee deduction (HR & Finance)",
+                "operationId": "a359d1911cec5f8666f76964e11b19c8",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Deduction updated successfully"
+                    },
+                    "404": {
+                        "description": "Deduction not found"
+                    },
+                    "422": {
+                        "description": "Validation failed"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/deductions/recover": {
+            "post": {
+                "tags": [
+                    "Deductions"
+                ],
+                "summary": "Apply deduction recovery from reward, benefits, or salary (HR & Finance)",
+                "operationId": "29059d324608296f4fecbb616985f6e7",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "employee_id",
+                                    "source_type",
+                                    "source_ids",
+                                    "applications"
+                                ],
+                                "properties": {
+                                    "employee_id": {
+                                        "type": "integer",
+                                        "example": 5
+                                    },
+                                    "source_type": {
+                                        "type": "string",
+                                        "example": "reward",
+                                        "enum": [
+                                            "salary",
+                                            "reward",
+                                            "benefits"
+                                        ]
+                                    },
+                                    "source_ids": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer"
+                                        },
+                                        "example": [
+                                            12
+                                        ]
+                                    },
+                                    "applications": {
+                                        "type": "array",
+                                        "items": {
+                                            "properties": {
+                                                "deduction_id": {
+                                                    "type": "integer",
+                                                    "example": 3
+                                                },
+                                                "amount": {
+                                                    "type": "number",
+                                                    "format": "float",
+                                                    "example": 250
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "remark": {
+                                        "type": "string",
+                                        "example": "Recovered from November reward"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Deduction recovery applied successfully"
+                    },
+                    "422": {
+                        "description": "Validation failed"
                     }
                 },
                 "security": [
@@ -3179,6 +3670,32 @@
                 ]
             }
         },
+        "/api/v1/hr/home": {
+            "get": {
+                "tags": [
+                    "Dashboard"
+                ],
+                "summary": "Get HR/Admin/Finance home dashboard overview",
+                "description": "Get consolidated HR/Admin/Finance home dashboard overview with unread notification count.",
+                "operationId": "24eda138cfc3eb7dd02cdaa7c120cf91",
+                "responses": {
+                    "200": {
+                        "description": "HR home dashboard data retrieved successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/v1/hr/leave-balances": {
             "post": {
                 "tags": [
@@ -3638,6 +4155,182 @@
                     },
                     "422": {
                         "description": "Validation failed"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/notifications": {
+            "get": {
+                "tags": [
+                    "HR Notifications"
+                ],
+                "summary": "List role-scoped HR/Admin/Finance notifications",
+                "description": "Returns only management-audience notifications matching the authenticated user roles (never employee-audience notifications).",
+                "operationId": "ca480f21ca00af7510498191ac5d5abd",
+                "parameters": [
+                    {
+                        "name": "module",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "unread_only",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 15
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "HR notifications retrieved successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/notifications/unread-count": {
+            "get": {
+                "tags": [
+                    "HR Notifications"
+                ],
+                "summary": "Get unread HR/Admin/Finance notification count",
+                "operationId": "c0666075a799b157e57d42d335be5656",
+                "responses": {
+                    "200": {
+                        "description": "Unread count retrieved successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/notifications/meta": {
+            "get": {
+                "tags": [
+                    "HR Notifications"
+                ],
+                "summary": "List HR notification recipient types, modules, and event types",
+                "operationId": "06a213bf5dd944912a35959c89b3da35",
+                "responses": {
+                    "200": {
+                        "description": "HR notification metadata retrieved successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/notifications/{id}/read": {
+            "post": {
+                "tags": [
+                    "HR Notifications"
+                ],
+                "summary": "Mark an HR/Admin/Finance notification as read",
+                "operationId": "a03293eb3d27e2dd3159197731b014cf",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Notification marked as read"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "description": "Notification not found"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/hr/notifications/read-all": {
+            "post": {
+                "tags": [
+                    "HR Notifications"
+                ],
+                "summary": "Mark all HR/Admin/Finance notifications as read",
+                "operationId": "1ed19cc89493c4d87c9e7b45453705c3",
+                "responses": {
+                    "200": {
+                        "description": "All notifications marked as read"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "403": {
+                        "description": "Forbidden"
                     }
                 },
                 "security": [
@@ -4206,6 +4899,259 @@
                     },
                     "404": {
                         "description": "Leave request not found"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/notifications": {
+            "get": {
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "List employee notifications",
+                "description": "Returns only employee-audience notifications for the authenticated user.",
+                "operationId": "cac3bdde44f0be0512f7d05c0a6064e4",
+                "parameters": [
+                    {
+                        "name": "module",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "unread_only",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 15
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Notifications retrieved successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/notifications/unread-count": {
+            "get": {
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "Get unread employee notification count",
+                "operationId": "9fd717daa9c0cfd209252ee25d0715ea",
+                "responses": {
+                    "200": {
+                        "description": "Unread count retrieved successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/notifications/meta": {
+            "get": {
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "List notification recipient types, modules, and employee event types",
+                "operationId": "c5195de9015a49a01c645e0ed71aba1b",
+                "responses": {
+                    "200": {
+                        "description": "Notification metadata retrieved successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/notifications/{id}/read": {
+            "post": {
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "Mark an employee notification as read",
+                "operationId": "fc1834c084071515133aef066568ee30",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Notification marked as read"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "404": {
+                        "description": "Notification not found"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/notifications/read-all": {
+            "post": {
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "Mark all employee notifications as read",
+                "operationId": "70c7b85e5d099a20c739e15aa0ca5fc6",
+                "responses": {
+                    "200": {
+                        "description": "All notifications marked as read"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/device-tokens": {
+            "post": {
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "Register or refresh an FCM device token",
+                "operationId": "ee0ae777de30e7882d14580582e4e1b0",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "token"
+                                ],
+                                "properties": {
+                                    "token": {
+                                        "type": "string",
+                                        "example": "fcm-device-token"
+                                    },
+                                    "platform": {
+                                        "type": "string",
+                                        "example": "android",
+                                        "enum": [
+                                            "android",
+                                            "ios",
+                                            "web"
+                                        ]
+                                    },
+                                    "device_name": {
+                                        "type": "string",
+                                        "example": "Pixel 8"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Device token registered successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    },
+                    "422": {
+                        "description": "Validation error"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "Remove a registered FCM device token",
+                "operationId": "86026349e7b5b7d612171af028567eb5",
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "token": {
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Device token removed successfully"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
                     }
                 },
                 "security": [
@@ -6100,6 +7046,10 @@
             "description": "Dashboard"
         },
         {
+            "name": "Deductions",
+            "description": "Deductions"
+        },
+        {
             "name": "Departments",
             "description": "Departments"
         },
@@ -6124,8 +7074,16 @@
             "description": "HR Leave Balance"
         },
         {
+            "name": "HR Notifications",
+            "description": "HR Notifications"
+        },
+        {
             "name": "Ideas",
             "description": "Ideas"
+        },
+        {
+            "name": "Notifications",
+            "description": "Notifications"
         },
         {
             "name": "Rewards",

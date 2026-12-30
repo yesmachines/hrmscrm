@@ -367,14 +367,31 @@ class RewardBulkImportService
                     $nextSequence++;
                 } while (Reward::withTrashed()->where('claim_no', $claimNo)->exists());
 
+                $requestedStatus = $parsed['status'];
+                $amount = round((float) $parsed['amount'], 2);
+                $dbStatus = $requestedStatus === 'paid' ? 'approved' : $requestedStatus;
+                $paymentStatus = match ($requestedStatus) {
+                    'paid' => 'paid',
+                    'approved' => 'OTP',
+                    default => 'not_applicable',
+                };
+                $approvalAmount = in_array($requestedStatus, ['approved', 'paid'], true) ? $amount : 0.0;
+                $totalPaid = $requestedStatus === 'paid' ? $amount : 0.0;
+                $remainingPayable = $requestedStatus === 'approved' ? $amount : 0.0;
+
                 /** @var Reward $reward */
                 $reward = Reward::create([
                     'claim_no' => $claimNo,
                     'submitted_by' => $parsed['employee_id'],
                     'category_id' => $parsed['category_id'],
-                    'amount' => $parsed['amount'],
+                    'amount' => $amount,
                     'currency' => $parsed['currency'],
-                    'status' => $parsed['status'],
+                    'approval_amount' => $approvalAmount,
+                    'total_deduction' => 0.0,
+                    'total_paid' => $totalPaid,
+                    'remaining_payable' => $remainingPayable,
+                    'status' => $dbStatus,
+                    'payment_status' => $paymentStatus,
                     'submitted_date' => $parsed['submitted_date'],
                     'description' => $parsed['description'],
                 ]);
@@ -382,13 +399,16 @@ class RewardBulkImportService
                 // Create initial audit status entry
                 $auditComment = ! empty($parsed['comments'])
                     ? $parsed['comments']
-                    : "Bulk imported with status '{$parsed['status']}' by {$uploader->name}";
+                    : "Bulk imported with status '{$requestedStatus}' by {$uploader->name}";
 
                 $reward->approvalStatuses()->create([
                     'done_by' => $uploader->id,
                     'done_on' => now(),
                     'comments' => $auditComment,
-                    'status' => $parsed['status'],
+                    'status' => $dbStatus,
+                    'payment_status' => $paymentStatus,
+                    'amount' => $amount,
+                    'currency' => $parsed['currency'],
                 ]);
 
                 $importedCount++;
