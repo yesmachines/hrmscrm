@@ -7,7 +7,7 @@ import {
 } from '@/actions/App/Http/Controllers/NotificationController';
 import Heading from '@/components/heading';
 import type { PaginationLink } from '@/components/pagination';
-import Pagination from '@/components/pagination';
+import { PaginationFooter } from '@/components/pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { AppNotification } from '@/types';
@@ -200,12 +200,16 @@ export default function NotificationsIndex({
                             ))}
                         </ul>
                     )}
-                </div>
 
-                <Pagination
-                    links={notifications.links}
-                    perPage={notifications.per_page}
-                />
+                    <PaginationFooter
+                        currentPage={notifications.current_page}
+                        lastPage={notifications.last_page}
+                        total={notifications.total}
+                        itemLabel="notifications"
+                        links={notifications.links}
+                        perPage={notifications.per_page}
+                    />
+                </div>
             </div>
         </>
     );

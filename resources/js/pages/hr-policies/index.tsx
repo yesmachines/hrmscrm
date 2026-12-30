@@ -4,7 +4,7 @@ import { useState } from 'react';
 import DeleteConfirmDialog from '@/components/delete-confirm-dialog';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
-import Pagination from '@/components/pagination';
+import { PaginationFooter } from '@/components/pagination';
 import SearchInput from '@/components/search-input';
 import { Button } from '@/components/ui/button';
 import {
@@ -407,9 +407,15 @@ export default function HrPoliciesIndex({
                             );
                         })
                     )}
-                </div>
 
-                <Pagination links={policies.links} />
+                    <PaginationFooter
+                        currentPage={policies.current_page}
+                        lastPage={policies.last_page}
+                        total={policies.total}
+                        itemLabel="policies"
+                        links={policies.links}
+                    />
+                </div>
             </div>
         </>
     );

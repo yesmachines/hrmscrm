@@ -9,7 +9,7 @@ import DeleteConfirmDialog from '@/components/delete-confirm-dialog';
 import EmployeeCombobox from '@/components/employee-combobox';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
-import Pagination from '@/components/pagination';
+import { PaginationFooter } from '@/components/pagination';
 import SearchInput from '@/components/search-input';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -462,15 +462,19 @@ export default function BenefitRequestsIndex({
                             </tbody>
                         </table>
                     </div>
-                </div>
 
-                <Pagination
-                    links={requests.links}
-                    perPage={requests.per_page}
-                    onPerPageChange={(per_page) =>
-                        router.get(index.url(), { ...filters, per_page }, { preserveScroll: true })
-                    }
-                />
+                    <PaginationFooter
+                        currentPage={requests.current_page}
+                        lastPage={requests.last_page}
+                        total={requests.total}
+                        itemLabel="requests"
+                        links={requests.links}
+                        perPage={requests.per_page}
+                        onPerPageChange={(per_page) =>
+                            router.get(index.url(), { ...filters, per_page }, { preserveScroll: true })
+                        }
+                    />
+                </div>
             </div>
 
             <Dialog

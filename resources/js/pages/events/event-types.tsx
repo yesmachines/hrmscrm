@@ -11,7 +11,7 @@ import {
     Trash2,
 } from 'lucide-react';
 import Heading from '@/components/heading';
-import Pagination from '@/components/pagination';
+import { PaginationFooter } from '@/components/pagination';
 import { Badge } from '@/components/ui/badge';
 import StatusToggle from '@/components/status-toggle';
 import { Button } from '@/components/ui/button';
@@ -269,9 +269,15 @@ export default function EventTypesIndex({ eventTypes }: Props) {
                             </tbody>
                         </table>
                     </div>
-                </Card>
 
-                <Pagination links={eventTypes.links} />
+                    <PaginationFooter
+                        currentPage={eventTypes.current_page}
+                        lastPage={eventTypes.last_page}
+                        total={eventTypes.total}
+                        itemLabel="event types"
+                        links={eventTypes.links}
+                    />
+                </Card>
             </div>
 
             {/* Dialog for Add / Edit */}

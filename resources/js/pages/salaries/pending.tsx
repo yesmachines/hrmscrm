@@ -1,7 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { MonthPicker } from '@/components/month-picker';
-import Pagination from '@/components/pagination';
+import { PaginationFooter } from '@/components/pagination';
 import type { PaginationLink } from '@/components/pagination';
 import { SalaryNavigation, money } from '@/components/salary-list';
 import type { Salary } from '@/components/salary-list';
@@ -299,14 +299,12 @@ function PendingPage({
                         </tbody>
                     </table>
                 </div>
-                <nav
-                    aria-label="Pending salary drafts pagination"
-                    className="mt-4 flex flex-wrap items-center justify-between gap-3"
-                >
-                    <span className="text-sm text-muted-foreground">
-                        {salaries.total} record{salaries.total === 1 ? '' : 's'}
-                    </span>
-                    <Pagination
+                <div className="mt-4 overflow-hidden rounded-xl border border-border/60 bg-card">
+                    <PaginationFooter
+                        currentPage={salaries.current_page}
+                        lastPage={salaries.last_page}
+                        total={salaries.total}
+                        itemLabel="records"
                         links={salaries.links}
                         perPage={salaries.per_page}
                         onPerPageChange={(per_page) =>
@@ -322,7 +320,7 @@ function PendingPage({
                             )
                         }
                     />
-                </nav>
+                </div>
             </section>
         </div>
     );

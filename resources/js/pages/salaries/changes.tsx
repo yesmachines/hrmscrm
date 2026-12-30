@@ -1,6 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { MonthPicker } from '@/components/month-picker';
-import Pagination from '@/components/pagination';
+import { PaginationFooter } from '@/components/pagination';
 import type { PaginationLink } from '@/components/pagination';
 import { SalaryNavigation } from '@/components/salary-list';
 import { formatDateTime } from '@/lib/date-format';
@@ -118,17 +118,12 @@ export default function SalaryChanges({ month, histories }: Props) {
                         })}
                     </ul>
                 )}
-                <nav
-                    aria-label="Salary changes pagination"
-                    className="mt-4 flex flex-wrap items-center justify-between gap-3"
-                >
-                    {typeof histories.total === 'number' && (
-                        <span className="text-sm text-muted-foreground">
-                            {histories.total} record
-                            {histories.total === 1 ? '' : 's'}
-                        </span>
-                    )}
-                    <Pagination
+                <div className="mt-4 overflow-hidden rounded-xl border border-border/60 bg-card">
+                    <PaginationFooter
+                        currentPage={histories.current_page}
+                        lastPage={histories.last_page}
+                        total={histories.total}
+                        itemLabel="records"
                         links={histories.links}
                         perPage={histories.per_page}
                         onPerPageChange={(per_page) =>
@@ -141,7 +136,7 @@ export default function SalaryChanges({ month, histories }: Props) {
                             )
                         }
                     />
-                </nav>
+                </div>
             </section>
         </div>
     );
