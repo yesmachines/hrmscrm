@@ -2,8 +2,10 @@
 
 use App\Models\DocumentType;
 use App\Models\EmployeeDocument;
+use App\Models\HrmsNotification;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User as SalesCrmUser;
+use App\Support\NotificationType;
 use Database\Seeders\DocumentSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -317,6 +319,13 @@ test('admin can directly upload document for an employee', function () {
     expect($createdDoc)->not->toBeNull()
         ->and($createdDoc->status)->toBe('approved');
 
+    $offerNotification = HrmsNotification::query()
+        ->where('notifiable_id', $salesUser->id)
+        ->where('entity_id', $createdDoc->id)
+        ->sole();
+    expect($offerNotification->type)->toBe(NotificationType::DocumentUploaded->value)
+        ->and($offerNotification->body)->toBe('HR has uploaded "Official Offer Letter 2026".');
+
     $this->actingAs($admin)
         ->get(route('employee-documents.file', $createdDoc))
         ->assertOk();
@@ -325,6 +334,66 @@ test('admin can directly upload document for an employee', function () {
         ->get(route('employee-documents.download', $createdDoc))
         ->assertOk()
         ->assertDownload();
+});
+
+test('admin, hr, and finance web uploads approve documents requiring hr approval immediately and notify the employee', function () {
+    $passportType = DocumentType::query()->where('document_code', 'passport')->firstOrFail();
+    expect($passportType->requires_hr_approval)->toBeTrue();
+
+    $targetUser = SalesCrmUser::query()->create([
+        'name' => 'Web Auto Approve Employee',
+        'email' => 'web.auto.approve@example.com',
+        'password' => Hash::make('Password123!'),
+        'email_verified_at' => now(),
+    ]);
+
+    $employee = Employee::query()->create([
+        'user_id' => $targetUser->id,
+        'emp_num' => 'EMP-WEB-AUTO-001',
+        'designation' => 'Analyst',
+        'division' => 'Operations',
+        'status' => 1,
+        'has_report' => false,
+    ]);
+
+    foreach (['admin', 'hr', 'finance'] as $role) {
+        $uploader = createHrmsLoginUser($role, [
+            'email' => "{$role}.web.uploader@example.com",
+        ]);
+        $title = strtoupper($role).' Uploaded Passport';
+
+        $this->actingAs($uploader)
+            ->post(route('employee-documents.store'), [
+                'employee_id' => $employee->id,
+                'category_id' => $passportType->category_id,
+                'document_type_id' => $passportType->id,
+                'document_title' => $title,
+                'document_number' => strtoupper($role).'-PASS-100',
+                'expiry_date' => now()->addYear()->toDateString(),
+                'file' => UploadedFile::fake()->create("{$role}_passport.pdf", 300, 'application/pdf'),
+            ])
+            ->assertRedirect(route('employee-documents.index'))
+            ->assertSessionHas('toast.message', 'Document uploaded and approved successfully.');
+
+        $document = EmployeeDocument::query()
+            ->where('employee_id', $employee->id)
+            ->where('document_title', $title)
+            ->firstOrFail();
+
+        expect($document->status)->toBe('approved')
+            ->and(HrmsNotification::query()
+                ->where('entity_id', $document->id)
+                ->where('type', NotificationType::DocumentSubmitted->value)
+                ->exists())->toBeFalse();
+
+        $notification = HrmsNotification::query()
+            ->where('notifiable_id', $targetUser->id)
+            ->where('entity_id', $document->id)
+            ->sole();
+
+        expect($notification->type)->toBe(NotificationType::DocumentApproved->value)
+            ->and($notification->body)->toBe("HR uploaded and approved \"{$title}\".");
+    }
 });
 
 test('admin visa upload validates and saves uid based on field_requires', function () {

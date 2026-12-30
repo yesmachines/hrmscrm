@@ -715,7 +715,7 @@ class DocumentController extends Controller
         $organisationId = $employee->organisation_id;
         $templateId = $validated['document_template_id']
             ?? $documentType->resolveTemplate($organisationId)?->id;
-        $status = $documentType->requires_hr_approval ? 'submitted' : 'approved';
+        $status = $validated['status'] ?? 'approved';
         $userId = (int) $request->user()->id;
         $requestDetails = array_intersect_key($validated, array_flip(['uid', 'total_experience']));
 

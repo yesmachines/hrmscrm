@@ -1,5 +1,12 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, Download, FileDown, FileUp, Info, UploadCloud } from 'lucide-react';
+import {
+    ArrowLeft,
+    Download,
+    FileDown,
+    FileUp,
+    Info,
+    UploadCloud,
+} from 'lucide-react';
 import EmployeeCombobox from '@/components/employee-combobox';
 import { FormattedDatePicker } from '@/components/formatted-date-picker';
 import Heading from '@/components/heading';
@@ -92,7 +99,24 @@ function formatLocalDate(date: Date): string {
     return `${year}-${month}-${day}`;
 }
 
-export default function EmployeeDocumentCreate({ categories, employees, downloadableForms = [], document }: Props) {
+function formatBlankFormName(name: string): string {
+    const trimmed = name.trim();
+
+    if (!trimmed) {
+        return 'Blank Form';
+    }
+
+    return /\bblank\s+form$/i.test(trimmed)
+        ? trimmed
+        : `${trimmed.replace(/\s+form$/i, '')} Blank Form`;
+}
+
+export default function EmployeeDocumentCreate({
+    categories,
+    employees,
+    downloadableForms = [],
+    document,
+}: Props) {
     const isEditing = document !== undefined;
     const { data, setData, post, put, processing, errors } = useForm({
         employee_id: document?.employee_id.toString() ?? '',
@@ -105,24 +129,30 @@ export default function EmployeeDocumentCreate({ categories, employees, download
         uid: document?.request_details.uid ?? '',
         total_experience: document?.request_details.total_experience ?? '',
         remarks: document?.remarks ?? '',
-        status: document?.status ?? 'submitted',
+        status: document?.status ?? 'approved',
         file: null as File | null,
     });
 
-    const activeCategory = categories.find((c) => c.id.toString() === data.category_id);
+    const activeCategory = categories.find(
+        (c) => c.id.toString() === data.category_id,
+    );
     const availableTypes = activeCategory ? activeCategory.document_types : [];
-    const selectedType = availableTypes.find((t) => t.id.toString() === data.document_type_id);
+    const selectedType = availableTypes.find(
+        (t) => t.id.toString() === data.document_type_id,
+    );
     const today = new Date();
     const issueDateMax = formatLocalDate(today);
     const expiryDateMin = formatLocalDate(
         new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1),
     );
     const typeChanged = Boolean(
-        document && selectedType && selectedType.id !== document.document_type_id,
+        document &&
+        selectedType &&
+        selectedType.id !== document.document_type_id,
     );
     const fileIsRequired = Boolean(
-        selectedType?.field_requires?.attachments
-        && (!document || typeChanged || !document.file_url),
+        selectedType?.field_requires?.attachments &&
+        (!document || typeChanged || !document.file_url),
     );
 
     const handleSubmit = (e: React.FormEvent) => {
@@ -137,33 +167,53 @@ export default function EmployeeDocumentCreate({ categories, employees, download
 
     return (
         <>
-            <Head title={isEditing ? `Edit ${document.document_title}` : 'Direct Document Upload'} />
+            <Head
+                title={
+                    isEditing
+                        ? `Edit ${document.document_title}`
+                        : 'Direct Document Upload'
+                }
+            />
 
             <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 p-6 md:p-8">
                 <div className="flex items-center gap-3">
-                    <Button asChild variant="outline" size="icon" className="size-9 rounded-xl">
+                    <Button
+                        asChild
+                        variant="outline"
+                        size="icon"
+                        className="size-9 rounded-xl"
+                    >
                         <Link href="/employee-documents">
                             <ArrowLeft className="size-4" />
                         </Link>
                     </Button>
                     <Heading
-                        title={isEditing ? 'Edit Employee Document' : 'Direct HR Document Upload'}
-                        description={isEditing
-                            ? 'Update the document details or upload a replacement file.'
-                            : 'Upload official employment, personal, performance, or disciplinary documents for an employee'}
+                        title={
+                            isEditing
+                                ? 'Edit Employee Document'
+                                : 'Direct HR Document Upload'
+                        }
+                        description={
+                            isEditing
+                                ? 'Update the document details or upload a replacement file.'
+                                : 'Upload official employment, personal, performance, or disciplinary documents for an employee'
+                        }
                     />
                 </div>
 
                 {downloadableForms && downloadableForms.length > 0 && (
-                    <div className="rounded-2xl border border-sky-200/80 bg-linear-to-r from-sky-50/70 to-blue-50/40 p-4 sm:p-5 shadow-xs">
-                        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                    <div className="rounded-2xl border border-sky-200/80 bg-linear-to-r from-sky-50/70 to-blue-50/40 p-4 shadow-xs sm:p-5">
+                        <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
                             <div>
-                                <h3 className="text-sm font-semibold text-sky-950 flex items-center gap-2">
+                                <h3 className="flex items-center gap-2 text-sm font-semibold text-sky-950">
                                     <FileDown className="size-4 text-sky-600" />
                                     Download Blank Claim & Declaration Forms
                                 </h3>
-                                <p className="text-xs text-sky-800/80 mt-1">
-                                    Need to submit a claim or nomination? Download the official blank PDF, fill & sign it manually, then upload below for HR approval.
+                                <p className="mt-1 text-xs text-sky-800/80">
+                                    Need to submit a claim or nomination?
+                                    Download the official blank PDF, fill & sign
+                                    it manually, then upload below for HR
+                                    approval.
                                 </p>
                             </div>
                         </div>
@@ -174,10 +224,12 @@ export default function EmployeeDocumentCreate({ categories, employees, download
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    className="border-sky-300/80 bg-white hover:bg-sky-100 text-sky-900 text-xs shadow-2xs font-medium"
-                                    onClick={() => window.open(form.download_url, '_blank')}
+                                    className="border-sky-300/80 bg-white text-xs font-medium text-sky-900 shadow-2xs hover:bg-sky-100"
+                                    onClick={() =>
+                                        window.open(form.download_url, '_blank')
+                                    }
                                 >
-                                    <Download className="size-3.5 mr-1.5 text-sky-600" />
+                                    <Download className="mr-1.5 size-3.5 text-sky-600" />
                                     {form.name}
                                 </Button>
                             ))}
@@ -186,16 +238,20 @@ export default function EmployeeDocumentCreate({ categories, employees, download
                 )}
 
                 <form noValidate onSubmit={handleSubmit} className="space-y-6">
-                    <div className="rounded-2xl border border-border bg-white p-6 shadow-sm space-y-5">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                    <div className="space-y-5 rounded-2xl border border-border bg-white p-6 shadow-sm">
+                        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                             {/* Employee Selection */}
                             <div className="space-y-2">
-                                <Label htmlFor="employee_id">Target Employee *</Label>
+                                <Label htmlFor="employee_id">
+                                    Target Employee *
+                                </Label>
                                 <EmployeeCombobox
                                     id="employee_id"
                                     required
                                     value={data.employee_id}
-                                    onChange={(value) => setData('employee_id', value)}
+                                    onChange={(value) =>
+                                        setData('employee_id', value)
+                                    }
                                     options={employees.map((emp) => ({
                                         value: String(emp.id),
                                         label: `${emp.user?.name || `Employee #${emp.id}`} (${emp.emp_num || 'No Code'} - ${emp.designation})`,
@@ -206,7 +262,9 @@ export default function EmployeeDocumentCreate({ categories, employees, download
 
                             {/* Category Selection */}
                             <div className="space-y-2">
-                                <Label htmlFor="category_id">Document Category *</Label>
+                                <Label htmlFor="category_id">
+                                    Document Category *
+                                </Label>
                                 <Select
                                     required
                                     value={data.category_id}
@@ -229,7 +287,10 @@ export default function EmployeeDocumentCreate({ categories, employees, download
                                     </SelectTrigger>
                                     <SelectContent>
                                         {categories.map((cat) => (
-                                            <SelectItem key={cat.id} value={cat.id.toString()}>
+                                            <SelectItem
+                                                key={cat.id}
+                                                value={cat.id.toString()}
+                                            >
                                                 {cat.category_name}
                                             </SelectItem>
                                         ))}
@@ -240,18 +301,24 @@ export default function EmployeeDocumentCreate({ categories, employees, download
 
                             {/* Document Type Selection */}
                             <div className="space-y-2">
-                                <Label htmlFor="document_type_id">Document Type *</Label>
+                                <Label htmlFor="document_type_id">
+                                    Document Type *
+                                </Label>
                                 <Select
                                     required
                                     value={data.document_type_id}
                                     disabled={!data.category_id}
                                     onValueChange={(val) => {
-                                        const type = availableTypes.find((t) => t.id.toString() === val);
+                                        const type = availableTypes.find(
+                                            (t) => t.id.toString() === val,
+                                        );
                                         setData((prev) => ({
                                             ...prev,
                                             document_type_id: val,
-                                            document_title: type ? type.document_name : '',
-                                            status: type?.requires_hr_approval ? 'submitted' : 'approved',
+                                            document_title: type
+                                                ? type.document_name
+                                                : '',
+                                            status: 'approved',
                                             document_number: '',
                                             issue_date: '',
                                             expiry_date: '',
@@ -262,11 +329,20 @@ export default function EmployeeDocumentCreate({ categories, employees, download
                                     }}
                                 >
                                     <SelectTrigger id="document_type_id">
-                                        <SelectValue placeholder={data.category_id ? "Select document type" : "Select category first"} />
+                                        <SelectValue
+                                            placeholder={
+                                                data.category_id
+                                                    ? 'Select document type'
+                                                    : 'Select category first'
+                                            }
+                                        />
                                     </SelectTrigger>
                                     <SelectContent>
                                         {availableTypes.map((type) => (
-                                            <SelectItem key={type.id} value={type.id.toString()}>
+                                            <SelectItem
+                                                key={type.id}
+                                                value={type.id.toString()}
+                                            >
                                                 {type.document_name}
                                             </SelectItem>
                                         ))}
@@ -277,11 +353,18 @@ export default function EmployeeDocumentCreate({ categories, employees, download
 
                             {/* Document Title */}
                             <div className="space-y-2">
-                                <Label htmlFor="document_title">Document Title *</Label>
+                                <Label htmlFor="document_title">
+                                    Document Title *
+                                </Label>
                                 <Input
                                     id="document_title"
                                     value={data.document_title}
-                                    onChange={(e) => setData('document_title', e.target.value)}
+                                    onChange={(e) =>
+                                        setData(
+                                            'document_title',
+                                            e.target.value,
+                                        )
+                                    }
                                     placeholder="e.g. Annual Appraisal 2026 / Offer Letter"
                                     required
                                 />
@@ -290,28 +373,48 @@ export default function EmployeeDocumentCreate({ categories, employees, download
 
                             {/* Blank Form Download Banner if available */}
                             {selectedType?.has_blank_form && (
-                                <div className="sm:col-span-2 rounded-xl border border-amber-200 bg-amber-50/80 p-4 shadow-2xs">
-                                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                                <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-4 shadow-2xs sm:col-span-2">
+                                    <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
                                         <div className="flex items-start gap-3">
-                                            <div className="rounded-lg bg-amber-100 p-2 text-amber-800 shrink-0">
+                                            <div className="shrink-0 rounded-lg bg-amber-100 p-2 text-amber-800">
                                                 <FileDown className="size-5" />
                                             </div>
                                             <div>
-                                                <h4 className="text-xs font-semibold text-amber-950 uppercase tracking-wider">
-                                                    Official Blank Form Template Available
+                                                <h4 className="text-sm font-semibold text-amber-950">
+                                                    {formatBlankFormName(
+                                                        selectedType.document_name,
+                                                    )}
                                                 </h4>
-                                                <p className="text-xs text-amber-800/90 mt-0.5 max-w-xl">
-                                                    Download and print this blank {selectedType.document_name} PDF. Complete and sign it manually (attach all necessary receipts/documents), then upload the scanned copy below.
+                                                <p className="mt-0.5 text-xs font-semibold tracking-wider text-amber-900/90 uppercase">
+                                                    Official Blank Form Template
+                                                    Available
+                                                </p>
+                                                <p className="mt-1 max-w-xl text-xs text-amber-800/90">
+                                                    Download and print this
+                                                    blank{' '}
+                                                    {selectedType.document_name}{' '}
+                                                    PDF. Complete and sign it
+                                                    manually (attach all
+                                                    necessary
+                                                    receipts/documents), then
+                                                    upload the scanned copy
+                                                    below.
                                                 </p>
                                             </div>
                                         </div>
                                         <Button
                                             type="button"
                                             size="sm"
-                                            className="bg-amber-600 hover:bg-amber-700 text-white font-medium shadow-xs text-xs shrink-0"
-                                            onClick={() => window.open(selectedType.blank_form_url || `/document-types/${selectedType.id}/blank-form?download=1`, '_blank')}
+                                            className="shrink-0 bg-amber-600 text-xs font-medium text-white shadow-xs hover:bg-amber-700"
+                                            onClick={() =>
+                                                window.open(
+                                                    selectedType.blank_form_url ||
+                                                        `/document-types/${selectedType.id}/blank-form?download=1`,
+                                                    '_blank',
+                                                )
+                                            }
                                         >
-                                            <Download className="size-3.5 mr-1.5" />
+                                            <Download className="mr-1.5 size-3.5" />
                                             Download Blank Form (PDF)
                                         </Button>
                                     </div>
@@ -320,18 +423,31 @@ export default function EmployeeDocumentCreate({ categories, employees, download
 
                             {/* Approval Workflow Info */}
                             {selectedType && (
-                                <div className="sm:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl bg-neutral-50 px-4 py-2.5 text-xs text-muted-foreground border border-neutral-200">
+                                <div className="flex flex-col justify-between gap-2 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-2.5 text-xs text-muted-foreground sm:col-span-2 sm:flex-row sm:items-center">
                                     <span className="flex items-center gap-1.5">
                                         <Info className="size-3.5 text-muted-foreground" />
                                         Workflow:
                                         <strong className="text-neutral-800">
-                                            {selectedType.requires_hr_approval ? 'Requires HR Review & Approval' : 'Auto-approved on upload'}
+                                            {isEditing
+                                                ? selectedType.requires_hr_approval
+                                                    ? 'Requires HR Review & Approval'
+                                                    : 'Auto-approved on upload'
+                                                : 'Direct upload — approved immediately'}
                                         </strong>
                                     </span>
                                     <span>
-                                        {isEditing
-                                            ? 'Saving changes returns the document to pending approval when it is under review.'
-                                            : <>Status after upload: <strong className="text-neutral-800 capitalize">{data.status === 'submitted' ? 'Pending Approval' : data.status}</strong></>}
+                                        {isEditing ? (
+                                            'Saving changes returns the document to pending approval when it is under review.'
+                                        ) : (
+                                            <>
+                                                Status after upload:{' '}
+                                                <strong className="text-neutral-800 capitalize">
+                                                    {data.status === 'submitted'
+                                                        ? 'Pending Approval'
+                                                        : data.status}
+                                                </strong>
+                                            </>
+                                        )}
                                     </span>
                                 </div>
                             )}
@@ -450,9 +566,11 @@ export default function EmployeeDocumentCreate({ categories, employees, download
                                 id="remarks"
                                 rows={3}
                                 value={data.remarks}
-                                onChange={(e) => setData('remarks', e.target.value)}
+                                onChange={(e) =>
+                                    setData('remarks', e.target.value)
+                                }
                                 placeholder="Add any confidential notes or instructions..."
-                                className="w-full rounded-lg border border-input bg-background p-2.5 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="w-full rounded-lg border border-input bg-background p-2.5 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                             />
                             <InputError message={errors.remarks} />
                         </div>
@@ -461,19 +579,27 @@ export default function EmployeeDocumentCreate({ categories, employees, download
                         {selectedType?.field_requires?.attachments && (
                             <div className="space-y-2">
                                 <Label htmlFor="file">
-                                    {isEditing ? 'Replace Document File (PDF, JPG, PNG)' : 'Upload Document File (PDF, JPG, PNG) *'}
+                                    {isEditing
+                                        ? 'Replace Document File (PDF, JPG, PNG)'
+                                        : 'Upload Document File (PDF, JPG, PNG) *'}
                                     {fileIsRequired ? ' *' : ''}
                                 </Label>
-                                <div className="border-2 border-dashed border-border rounded-xl p-6 text-center hover:border-primary/50 transition-colors bg-neutral-50/50">
-                                    <UploadCloud className="mx-auto size-10 text-muted-foreground/50 mb-2" />
+                                <div className="rounded-xl border-2 border-dashed border-border bg-neutral-50/50 p-6 text-center transition-colors hover:border-primary/50">
+                                    <UploadCloud className="mx-auto mb-2 size-10 text-muted-foreground/50" />
                                     <input
                                         id="file"
                                         type="file"
                                         accept=".pdf,.jpg,.jpeg,.png"
                                         required={fileIsRequired}
                                         onChange={(e) => {
-                                            if (e.target.files && e.target.files[0]) {
-                                                setData('file', e.target.files[0]);
+                                            if (
+                                                e.target.files &&
+                                                e.target.files[0]
+                                            ) {
+                                                setData(
+                                                    'file',
+                                                    e.target.files[0],
+                                                );
                                             }
                                         }}
                                         className="hidden"
@@ -482,9 +608,12 @@ export default function EmployeeDocumentCreate({ categories, employees, download
                                         htmlFor="file"
                                         className="cursor-pointer text-sm font-semibold text-primary hover:underline"
                                     >
-                                        Click here to select a file from your computer
+                                        Click here to select a file from your
+                                        computer
                                     </label>
-                                    <p className="text-xs text-muted-foreground mt-1">Maximum file size: 10MB (PDF, PNG, JPG)</p>
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                        Maximum file size: 10MB (PDF, PNG, JPG)
+                                    </p>
                                     {isEditing && document.file_url && (
                                         <a
                                             href={document.file_url}
@@ -492,13 +621,21 @@ export default function EmployeeDocumentCreate({ categories, employees, download
                                             rel="noreferrer"
                                             className="mt-2 block text-xs text-primary hover:underline"
                                         >
-                                            Current file: {document.file_name || 'View current file'}
+                                            Current file:{' '}
+                                            {document.file_name ||
+                                                'View current file'}
                                         </a>
                                     )}
                                     {data.file && (
-                                        <div className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-primary/10 text-primary text-xs font-semibold">
+                                        <div className="mt-3 inline-flex items-center gap-2 rounded-lg bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary">
                                             <FileUp className="size-4" />
-                                            {data.file.name} ({(data.file.size / 1024 / 1024).toFixed(2)} MB)
+                                            {data.file.name} (
+                                            {(
+                                                data.file.size /
+                                                1024 /
+                                                1024
+                                            ).toFixed(2)}{' '}
+                                            MB)
                                         </div>
                                     )}
                                 </div>
@@ -512,8 +649,16 @@ export default function EmployeeDocumentCreate({ categories, employees, download
                         <Button asChild variant="outline">
                             <Link href="/employee-documents">Cancel</Link>
                         </Button>
-                        <Button type="submit" disabled={processing} className="bg-primary hover:bg-primary/90 text-white">
-                            {processing ? 'Saving...' : isEditing ? 'Save Changes' : 'Save & Verify Document'}
+                        <Button
+                            type="submit"
+                            disabled={processing}
+                            className="bg-primary text-white hover:bg-primary/90"
+                        >
+                            {processing
+                                ? 'Saving...'
+                                : isEditing
+                                  ? 'Save Changes'
+                                  : 'Upload & Approve'}
                         </Button>
                     </div>
                 </form>
