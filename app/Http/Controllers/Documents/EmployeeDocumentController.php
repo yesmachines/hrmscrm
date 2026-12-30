@@ -269,10 +269,12 @@ class EmployeeDocumentController extends Controller
 
         $status = $request->input('status');
         if (! in_array($status, ['submitted', 'approved', 'draft'], true)) {
-            $status = $docType->requires_hr_approval ? 'submitted' : 'approved';
+            $status = 'approved';
         }
 
-        DB::transaction(function () use ($request, $docType, $employeeDocumentService, $organisationId, $templateId, $status, $customFieldKeys) {
+        $uploaderRole = SalesCrmRoles::hrmsRoleLabelForUser($request->user()?->id);
+
+        DB::transaction(function () use ($request, $docType, $employeeDocumentService, $organisationId, $templateId, $status, $customFieldKeys, $uploaderRole) {
             $document = $employeeDocumentService->create(
                 $docType,
                 [
@@ -292,6 +294,8 @@ class EmployeeDocumentController extends Controller
                 $request->file('file'),
                 $request->user()?->id,
                 true,
+                [],
+                $uploaderRole,
             );
 
             foreach ($customFieldKeys as $fieldKey) {
@@ -309,9 +313,11 @@ class EmployeeDocumentController extends Controller
             }
         });
 
-        $message = $status === 'submitted'
-            ? 'Document uploaded successfully and queued for HR approval.'
-            : 'Document uploaded and approved successfully.';
+        $message = match ($status) {
+            'submitted' => 'Document uploaded successfully and queued for HR approval.',
+            'draft' => 'Document saved as draft.',
+            default => 'Document uploaded and approved successfully.',
+        };
 
         return redirect()->route('employee-documents.index')
             ->with('toast', ['type' => 'success', 'message' => $message]);
@@ -579,6 +585,7 @@ class EmployeeDocumentController extends Controller
             '{{deductions_unpaid}}' => '0.00',
             '{{deductions_other}}' => '0.00',
             '{{total_deductions}}' => '0.00',
+            '{{total_monthly_deductions}}' => '0.00',
             '{{transport_allowance}}' => '0.00',
             '{{bank_account_masked}}' => '•••• •••• •••• 1234',
             '{{bank_name}}' => 'Emirates NBD',

@@ -95,7 +95,8 @@ class HrPolicyController extends Controller
                 'created_by' => $request->user()?->id,
             ]);
 
-            $filePath = $request->file('file')->store('company_policies', 's3');
+            $disk = EmployeeDocumentFile::usesLocalFallbackDisk() ? 'public' : 's3';
+            $filePath = $request->file('file')->store('company_policies', $disk);
             EmployeeDocumentFile::query()->create([
                 'employee_document_id' => $document->id,
                 'version_no' => $request->input('version'),
@@ -120,5 +121,18 @@ class HrPolicyController extends Controller
         );
 
         return back()->with('toast', ['type' => 'success', 'message' => 'Policy document uploaded successfully.']);
+    }
+
+    public function destroy(EmployeeDocument $employeeDocument): RedirectResponse
+    {
+        $employeeDocument->loadMissing('documentType.category');
+
+        if ($employeeDocument->documentType?->category?->short_code !== 'hr_docs') {
+            abort(404);
+        }
+
+        $employeeDocument->delete();
+
+        return back()->with('toast', ['type' => 'success', 'message' => 'Policy document deleted successfully.']);
     }
 }

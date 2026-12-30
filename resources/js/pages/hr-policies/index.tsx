@@ -1,19 +1,11 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
-import {
-    Calendar,
-    CheckCircle2,
-    Eye,
-    FileText,
-    Plus,
-    Shield,
-    UploadCloud,
-} from 'lucide-react';
+import { Head, router, useForm } from '@inertiajs/react';
+import { Eye, FileText, Plus, Shield, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import DeleteConfirmDialog from '@/components/delete-confirm-dialog';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
 import Pagination from '@/components/pagination';
 import SearchInput from '@/components/search-input';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -103,12 +95,14 @@ export default function HrPoliciesIndex({
                 btn: 'bg-emerald-600 hover:bg-emerald-700',
             };
         }
+
         if (code.includes('wfh')) {
             return {
                 bg: 'bg-amber-50 text-amber-600 border-amber-100',
                 btn: 'bg-amber-600 hover:bg-amber-700',
             };
         }
+
         return {
             bg: 'bg-blue-50 text-blue-600 border-blue-100',
             btn: 'bg-blue-600 hover:bg-blue-700',
@@ -363,11 +357,11 @@ export default function HrPoliciesIndex({
                                         )}
                                     </div>
 
-                                    <div className="mt-6 border-t border-border/60 pt-4">
+                                    <div className="mt-6 flex items-center gap-2 border-t border-border/60 pt-4">
                                         {policy.file_url ? (
                                             <Button
                                                 asChild
-                                                className="h-11 w-full gap-2 rounded-xl bg-blue-600 font-semibold text-white shadow-sm hover:bg-blue-700"
+                                                className="h-11 flex-1 gap-2 rounded-xl bg-blue-600 font-semibold text-white shadow-sm hover:bg-blue-700"
                                             >
                                                 <a
                                                     href={policy.file_url}
@@ -382,11 +376,32 @@ export default function HrPoliciesIndex({
                                             <Button
                                                 disabled
                                                 variant="outline"
-                                                className="h-11 w-full rounded-xl font-semibold"
+                                                className="h-11 flex-1 rounded-xl font-semibold"
                                             >
                                                 No PDF Attached
                                             </Button>
                                         )}
+
+                                        <DeleteConfirmDialog
+                                            form={{
+                                                action: `/hr-policies/${policy.id}`,
+                                                method: 'delete',
+                                            }}
+                                            title="Delete Policy Document"
+                                            description={`Are you sure you want to delete "${policy.policy_name}" (${policy.version})? It will be removed from active policy listings.`}
+                                            confirmLabel="Delete Policy"
+                                            trigger={
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="icon"
+                                                    aria-label={`Delete ${policy.policy_name}`}
+                                                    className="h-11 w-11 shrink-0 rounded-xl border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                                                >
+                                                    <Trash2 className="size-4" />
+                                                </Button>
+                                            }
+                                        />
                                     </div>
                                 </div>
                             );

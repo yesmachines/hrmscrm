@@ -14,8 +14,6 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 #[Fillable([
     'employee_id',
     'gross_salary',
-    'deduction_type',
-    'total_deductions',
     'net_salary',
     'currency',
     'salary_month',
@@ -32,24 +30,12 @@ class MonthlySalary extends Model
 
     public const STATUS_ACTIVE = 1;
 
-    public const DEDUCTION_TYPES = ['LOAN', 'SHORTAGE HOURS'];
-
     /** @var array<string, mixed> */
     protected $attributes = [
-        'total_deductions' => 0,
         'currency' => 'AED',
         'remark_visible_to_employee' => false,
         'status' => self::STATUS_ACTIVE,
     ];
-
-    protected static function booted(): void
-    {
-        static::creating(function (self $salary): void {
-            if (is_numeric($salary->getAttributes()['total_deductions'] ?? null)) {
-                $salary->total_deductions = $salary->getAttributes()['total_deductions'];
-            }
-        });
-    }
 
     /**
      * @return array<string, string>
@@ -58,7 +44,6 @@ class MonthlySalary extends Model
     {
         return [
             'gross_salary' => EncryptedDecimal::class,
-            'total_deductions' => EncryptedDecimal::class,
             'net_salary' => EncryptedDecimal::class,
             'salary_month' => 'date:Y-m-d',
             'remark_visible_to_employee' => 'boolean',

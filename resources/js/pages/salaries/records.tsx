@@ -23,14 +23,20 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { dashboard } from '@/routes';
-import { destroy, index as salariesIndex, pending, records, store, update } from '@/routes/salaries';
+import {
+    destroy,
+    index as salariesIndex,
+    pending,
+    records,
+    store,
+    update,
+} from '@/routes/salaries';
 
 interface Props {
     month: string;
     filters: { employee: string; code: string };
     employees: EmployeeOption[];
     salaries: SalaryList;
-    deductionTypes: string[];
     currencies: string[];
     defaultCurrency: string;
     canManageSalaryStatus: boolean;
@@ -54,7 +60,6 @@ function RecordsPage({
     filters,
     employees,
     salaries,
-    deductionTypes,
     currencies,
     defaultCurrency,
     canManageSalaryStatus,
@@ -69,8 +74,6 @@ function RecordsPage({
         employee_id: '',
         salary_month: month,
         gross_salary: '',
-        deduction_type: '',
-        total_deductions: '',
         net_salary: '',
         currency: defaultCurrency,
         remark: '',
@@ -78,43 +81,33 @@ function RecordsPage({
         status: '1',
     });
 
-    const suggestedNet = (grossValue: string, deductionsValue: string): string => {
+    const suggestedNet = (grossValue: string): string => {
         if (grossValue === '') {
             return '';
         }
 
         const grossNumber = Number(grossValue);
-        const deductionsNumber = deductionsValue === '' ? 0 : Number(deductionsValue);
 
-        if (Number.isNaN(grossNumber) || Number.isNaN(deductionsNumber)) {
+        if (Number.isNaN(grossNumber)) {
             return '';
         }
 
-        return Math.max(0, grossNumber - deductionsNumber).toFixed(2);
+        return Math.max(0, grossNumber).toFixed(2);
     };
 
     const openForm = (salary: Salary | null) => {
         setEditing(salary);
         form.clearErrors();
-        const deductionsValue =
-            salary && Number(salary.total_deductions) > 0
-                ? salary.total_deductions
-                : '';
-        const computedNet = salary
-            ? suggestedNet(salary.gross_salary, deductionsValue)
-            : '';
+        const computedNet = salary ? suggestedNet(salary.gross_salary) : '';
         setNetEdited(
             Boolean(
-                salary &&
-                    Number(salary.net_salary) !== Number(computedNet),
+                salary && Number(salary.net_salary) !== Number(computedNet),
             ),
         );
         form.setData({
             employee_id: salary?.employee_id ?? '',
             salary_month: salary?.salary_month.slice(0, 7) ?? month,
             gross_salary: salary?.gross_salary ?? '',
-            deduction_type: salary?.deduction_type ?? '',
-            total_deductions: deductionsValue,
             net_salary: salary?.net_salary ?? '',
             currency: salary?.currency ?? defaultCurrency,
             remark: salary?.remark ?? '',
@@ -175,7 +168,11 @@ function RecordsPage({
                                         },
                                     }),
                                     {},
-                                    { preserveState: true, preserveScroll: true, replace: true },
+                                    {
+                                        preserveState: true,
+                                        preserveScroll: true,
+                                        replace: true,
+                                    },
                                 );
                             }}
                             value={employee}
@@ -197,7 +194,11 @@ function RecordsPage({
                                         },
                                     }),
                                     {},
-                                    { preserveState: true, preserveScroll: true, replace: true },
+                                    {
+                                        preserveState: true,
+                                        preserveScroll: true,
+                                        replace: true,
+                                    },
                                 );
                             }}
                             placeholder="Enter employee number"
@@ -212,6 +213,7 @@ function RecordsPage({
                             id="salary-records-filter-month"
                             onChange={(nextMonth) => {
                                 setFilterMonth(nextMonth);
+
                                 if (nextMonth) {
                                     router.get(
                                         records.url({
@@ -222,7 +224,11 @@ function RecordsPage({
                                             },
                                         }),
                                         {},
-                                        { preserveState: true, preserveScroll: true, replace: true },
+                                        {
+                                            preserveState: true,
+                                            preserveScroll: true,
+                                            replace: true,
+                                        },
                                     );
                                 }
                             }}
@@ -295,8 +301,8 @@ function RecordsPage({
                             {editing ? 'Edit salary' : 'Add monthly salary'}
                         </DialogTitle>
                         <DialogDescription>
-                            Net salary is calculated from gross salary minus
-                            deductions.
+                            Enter the employee&apos;s gross and net salary for
+                            the selected month.
                         </DialogDescription>
                     </DialogHeader>
                     <form className="space-y-4" onSubmit={save}>
@@ -397,10 +403,7 @@ function RecordsPage({
                                             gross_salary: nextGross,
                                             net_salary: netEdited
                                                 ? current.net_salary
-                                                : suggestedNet(
-                                                      nextGross,
-                                                      current.total_deductions,
-                                                  ),
+                                                : suggestedNet(nextGross),
                                         }));
                                     }}
                                     required
@@ -411,60 +414,6 @@ function RecordsPage({
                                 {form.errors.gross_salary && (
                                     <span className="text-destructive">
                                         {form.errors.gross_salary}
-                                    </span>
-                                )}
-                            </label>
-                            <label className="grid min-w-0 gap-1 text-sm">
-                                Deduction type
-                                <select
-                                    className="w-full min-w-0 rounded-md border bg-background px-3 py-2"
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'deduction_type',
-                                            event.target.value,
-                                        )
-                                    }
-                                    value={form.data.deduction_type}
-                                >
-                                    <option value="">Not specified</option>
-                                    {deductionTypes.map((type) => (
-                                        <option key={type} value={type}>
-                                            {type}
-                                        </option>
-                                    ))}
-                                </select>
-                                {form.errors.deduction_type && (
-                                    <span className="text-destructive">
-                                        {form.errors.deduction_type}
-                                    </span>
-                                )}
-                            </label>
-                            <label className="grid min-w-0 gap-1 text-sm">
-                                Total deductions
-                                <Input
-                                    min="0"
-                                    onChange={(event) => {
-                                        const nextDeductions =
-                                            event.target.value;
-                                        form.setData((current) => ({
-                                            ...current,
-                                            total_deductions: nextDeductions,
-                                            net_salary: netEdited
-                                                ? current.net_salary
-                                                : suggestedNet(
-                                                      current.gross_salary,
-                                                      nextDeductions,
-                                                  ),
-                                        }));
-                                    }}
-                                    placeholder="0.00"
-                                    step="0.01"
-                                    type="number"
-                                    value={form.data.total_deductions}
-                                />
-                                {form.errors.total_deductions && (
-                                    <span className="text-destructive">
-                                        {form.errors.total_deductions}
                                     </span>
                                 )}
                             </label>
@@ -492,9 +441,8 @@ function RecordsPage({
                             </label>
                         </div>
                         <p className="text-xs text-muted-foreground">
-                            Net salary defaults to gross minus deductions. Edit
-                            it directly when deductions are left blank (e.g.
-                            unpaid leave).
+                            Net salary defaults to gross salary. Edit it
+                            directly when net pay differs (e.g. unpaid leave).
                         </p>
                         <label className="grid w-fit gap-1 text-sm">
                             Currency

@@ -4,10 +4,12 @@ use App\Models\DocumentTemplate;
 use App\Models\DocumentType;
 use App\Models\EmployeeDocument;
 use App\Models\EmployeeProfile;
+use App\Models\HrmsNotification;
 use App\Models\Organisation;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User as SalesCrmUser;
 use App\Services\LetterRequestService;
+use App\Support\NotificationType;
 use Database\Seeders\DocumentSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
@@ -964,8 +966,15 @@ test('hr document API creates documents for the selected employee with HR audit 
         ->and($profile->fresh()->dob_passport?->format('Y-m-d'))
         ->toBe('2024-01-15');
 
+    $uploadedOnlyNotification = HrmsNotification::query()
+        ->where('notifiable_id', $targetUser->id)
+        ->where('entity_id', $document->id)
+        ->sole();
+    expect($uploadedOnlyNotification->type)->toBe(NotificationType::DocumentUploaded->value)
+        ->and($uploadedOnlyNotification->body)->toBe('HR has uploaded "Passport".');
+
     $passportType->update(['requires_hr_approval' => true]);
-    $pendingResponse = $this->withToken($token)->postJson('/api/v1/hr/documents', [
+    $approvedResponse = $this->withToken($token)->postJson('/api/v1/hr/documents', [
         'employee_id' => $targetEmployee->id,
         'document_type_id' => $passportType->id,
         'document_number' => 'HR-PASSPORT-002',
@@ -975,13 +984,68 @@ test('hr document API creates documents for the selected employee with HR audit 
         'file' => UploadedFile::fake()->create('passport-renewal.pdf', 500, 'application/pdf'),
     ]);
 
-    $pendingResponse->assertStatus(201);
-    $pendingDocument = EmployeeDocument::query()
+    $approvedResponse->assertStatus(201)
+        ->assertJsonPath('data.status', 'approved');
+    $approvedDocument = EmployeeDocument::query()
         ->where('employee_id', $targetEmployee->id)
         ->where('document_title', 'Passport renewal')
         ->firstOrFail();
-    expect($pendingDocument->files()->firstOrFail()->change_notes)
-        ->toBe('Uploaded by HR; awaiting HR approval');
+    expect($approvedDocument->files()->firstOrFail()->change_notes)
+        ->toBe('Uploaded by HR')
+        ->and(HrmsNotification::query()
+            ->where('entity_id', $approvedDocument->id)
+            ->where('type', NotificationType::DocumentSubmitted->value)
+            ->exists())->toBeFalse();
+
+    $uploadedAndApprovedNotification = HrmsNotification::query()
+        ->where('notifiable_id', $targetUser->id)
+        ->where('entity_id', $approvedDocument->id)
+        ->sole();
+    expect($uploadedAndApprovedNotification->type)->toBe(NotificationType::DocumentApproved->value)
+        ->and($uploadedAndApprovedNotification->body)->toBe('HR uploaded and approved "Passport renewal".');
+
+    $submittedResponse = $this->withToken($token)->postJson('/api/v1/hr/documents', [
+        'employee_id' => $targetEmployee->id,
+        'document_type_id' => $passportType->id,
+        'document_number' => 'HR-PASSPORT-003',
+        'document_title' => 'Passport pending override',
+        'issue_date' => '2025-02-15',
+        'expiry_date' => '2035-02-14',
+        'status' => 'submitted',
+        'file' => UploadedFile::fake()->create('passport-pending.pdf', 500, 'application/pdf'),
+    ]);
+
+    $submittedResponse->assertStatus(201)
+        ->assertJsonPath('data.status', 'submitted');
+    $submittedDocument = EmployeeDocument::query()
+        ->where('employee_id', $targetEmployee->id)
+        ->where('document_title', 'Passport pending override')
+        ->firstOrFail();
+    expect($submittedDocument->files()->firstOrFail()->change_notes)
+        ->toBe('Uploaded by HR; awaiting HR approval')
+        ->and(HrmsNotification::query()
+            ->where('entity_id', $submittedDocument->id)
+            ->where('type', NotificationType::DocumentSubmitted->value)
+            ->exists())->toBeTrue();
+
+    $draftResponse = $this->withToken($token)->postJson('/api/v1/hr/documents', [
+        'employee_id' => $targetEmployee->id,
+        'document_type_id' => $passportType->id,
+        'document_number' => 'HR-PASSPORT-004',
+        'document_title' => 'Passport draft override',
+        'issue_date' => '2025-03-15',
+        'expiry_date' => '2035-03-14',
+        'status' => 'draft',
+        'file' => UploadedFile::fake()->create('passport-draft.pdf', 500, 'application/pdf'),
+    ]);
+
+    $draftResponse->assertStatus(201)
+        ->assertJsonPath('data.status', 'draft');
+    $draftDocument = EmployeeDocument::query()
+        ->where('employee_id', $targetEmployee->id)
+        ->where('document_title', 'Passport draft override')
+        ->firstOrFail();
+    expect(HrmsNotification::query()->where('entity_id', $draftDocument->id)->exists())->toBeFalse();
 
     $adminUser = createHrmsLoginUser('admin', [
         'name' => 'Admin Document Uploader',
@@ -1009,14 +1073,15 @@ test('hr document API creates documents for the selected employee with HR audit 
         'file' => UploadedFile::fake()->create('admin-passport.pdf', 500, 'application/pdf'),
     ]);
 
-    $adminResponse->assertStatus(201);
+    $adminResponse->assertStatus(201)
+        ->assertJsonPath('data.status', 'approved');
 
     $adminDocument = EmployeeDocument::query()
         ->where('employee_id', $adminEmployee->id)
         ->where('document_type_id', $passportType->id)
         ->firstOrFail();
     expect($adminDocument->files()->firstOrFail()->change_notes)
-        ->toBe('Uploaded by Admin; awaiting HR approval');
+        ->toBe('Uploaded by Admin');
 
     $financeUser = createHrmsLoginUser('finance', [
         'name' => 'Finance Document Uploader',
@@ -1042,14 +1107,15 @@ test('hr document API creates documents for the selected employee with HR audit 
         'expiry_date' => '2034-03-14',
         'file' => UploadedFile::fake()->create('finance-passport.pdf', 500, 'application/pdf'),
     ]);
-    $financeResponse->assertStatus(201);
+    $financeResponse->assertStatus(201)
+        ->assertJsonPath('data.status', 'approved');
 
     $financeDocument = EmployeeDocument::query()
         ->where('employee_id', $financeEmployee->id)
         ->where('document_type_id', $passportType->id)
         ->firstOrFail();
     expect($financeDocument->files()->firstOrFail()->change_notes)
-        ->toBe('Uploaded by Finance; awaiting HR approval');
+        ->toBe('Uploaded by Finance');
 });
 
 test('hr document uploads persist configured request details', function () {
@@ -1084,7 +1150,7 @@ test('hr document uploads persist configured request details', function () {
 
     $response->assertCreated()
         ->assertJsonPath('data.employee_id', $employee->id)
-        ->assertJsonPath('data.status', 'submitted')
+        ->assertJsonPath('data.status', 'approved')
         ->assertJsonPath('data.request_details.total_experience', '8.5');
 });
 

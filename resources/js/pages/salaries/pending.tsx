@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { MonthPicker } from '@/components/month-picker';
 import Pagination from '@/components/pagination';
@@ -125,7 +125,11 @@ function PendingPage({
                                         query: { month: nextMonth || null },
                                     }),
                                     {},
-                                    { preserveState: true, preserveScroll: true, replace: true },
+                                    {
+                                        preserveState: true,
+                                        preserveScroll: true,
+                                        replace: true,
+                                    },
                                 );
                             }}
                             placeholder="All months"
@@ -136,7 +140,11 @@ function PendingPage({
                         <Button
                             onClick={() => {
                                 setFilterMonth('');
-                                router.get(pending.url(), {}, { preserveScroll: true });
+                                router.get(
+                                    pending.url(),
+                                    {},
+                                    { preserveScroll: true },
+                                );
                             }}
                             type="button"
                             variant="outline"
@@ -209,8 +217,6 @@ function PendingPage({
                                 <th className="p-3">Employee</th>
                                 <th className="p-3">Month</th>
                                 <th className="p-3">Gross</th>
-                                <th className="p-3">Deduction type</th>
-                                <th className="p-3">Deductions</th>
                                 <th className="p-3">Net</th>
                                 <th className="p-3">Status / source</th>
                             </tr>
@@ -264,15 +270,6 @@ function PendingPage({
                                             salary.currency,
                                         )}
                                     </td>
-                                    <td className="p-3">
-                                        {salary.deduction_type ?? '—'}
-                                    </td>
-                                    <td className="p-3">
-                                        {money(
-                                            salary.total_deductions,
-                                            salary.currency,
-                                        )}
-                                    </td>
                                     <td className="p-3 font-medium">
                                         {money(
                                             salary.net_salary,
@@ -293,7 +290,7 @@ function PendingPage({
                                 <tr>
                                     <td
                                         className="p-8 text-center text-muted-foreground"
-                                        colSpan={canApprove ? 8 : 7}
+                                        colSpan={canApprove ? 6 : 5}
                                     >
                                         No pending salary drafts.
                                     </td>

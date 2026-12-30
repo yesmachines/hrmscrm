@@ -208,6 +208,22 @@ class EmployeeDocumentService
                 actorName: $employeeName,
                 employeeId: (int) $document->employee_id,
             );
+        } elseif ($uploadedByHr && $document->status === 'approved' && (int) $document->employee_id > 0) {
+            $docName = $document->document_title ?: $documentType->document_name;
+            $requiresHrApproval = (bool) $documentType->requires_hr_approval;
+
+            app(NotificationService::class)->notifyEmployee(
+                employee: (int) $document->employee_id,
+                event: $requiresHrApproval ? NotificationType::DocumentApproved : NotificationType::DocumentUploaded,
+                module: NotificationModule::Document,
+                title: $requiresHrApproval ? 'Document Uploaded & Approved' : 'Document Uploaded',
+                body: $requiresHrApproval
+                    ? "HR uploaded and approved \"{$docName}\"."
+                    : "HR has uploaded \"{$docName}\".",
+                entityId: (int) $document->id,
+                route: "/employee-documents/{$document->id}",
+                actorName: $uploaderRole ?? 'HR',
+            );
         }
 
         return $document;

@@ -2,8 +2,11 @@
 
 use App\Models\DocumentType;
 use App\Models\EmployeeDocument;
+use App\Models\EmployeeDocumentFile;
+use App\Models\HrmsNotification;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User as SalesCrmUser;
+use App\Support\NotificationType;
 use Database\Seeders\DocumentSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -317,6 +320,13 @@ test('admin can directly upload document for an employee', function () {
     expect($createdDoc)->not->toBeNull()
         ->and($createdDoc->status)->toBe('approved');
 
+    $offerNotification = HrmsNotification::query()
+        ->where('notifiable_id', $salesUser->id)
+        ->where('entity_id', $createdDoc->id)
+        ->sole();
+    expect($offerNotification->type)->toBe(NotificationType::DocumentUploaded->value)
+        ->and($offerNotification->body)->toBe('HR has uploaded "Official Offer Letter 2026".');
+
     $this->actingAs($admin)
         ->get(route('employee-documents.file', $createdDoc))
         ->assertOk();
@@ -325,6 +335,66 @@ test('admin can directly upload document for an employee', function () {
         ->get(route('employee-documents.download', $createdDoc))
         ->assertOk()
         ->assertDownload();
+});
+
+test('admin, hr, and finance web uploads approve documents requiring hr approval immediately and notify the employee', function () {
+    $passportType = DocumentType::query()->where('document_code', 'passport')->firstOrFail();
+    expect($passportType->requires_hr_approval)->toBeTrue();
+
+    $targetUser = SalesCrmUser::query()->create([
+        'name' => 'Web Auto Approve Employee',
+        'email' => 'web.auto.approve@example.com',
+        'password' => Hash::make('Password123!'),
+        'email_verified_at' => now(),
+    ]);
+
+    $employee = Employee::query()->create([
+        'user_id' => $targetUser->id,
+        'emp_num' => 'EMP-WEB-AUTO-001',
+        'designation' => 'Analyst',
+        'division' => 'Operations',
+        'status' => 1,
+        'has_report' => false,
+    ]);
+
+    foreach (['admin', 'hr', 'finance'] as $role) {
+        $uploader = createHrmsLoginUser($role, [
+            'email' => "{$role}.web.uploader@example.com",
+        ]);
+        $title = strtoupper($role).' Uploaded Passport';
+
+        $this->actingAs($uploader)
+            ->post(route('employee-documents.store'), [
+                'employee_id' => $employee->id,
+                'category_id' => $passportType->category_id,
+                'document_type_id' => $passportType->id,
+                'document_title' => $title,
+                'document_number' => strtoupper($role).'-PASS-100',
+                'expiry_date' => now()->addYear()->toDateString(),
+                'file' => UploadedFile::fake()->create("{$role}_passport.pdf", 300, 'application/pdf'),
+            ])
+            ->assertRedirect(route('employee-documents.index'))
+            ->assertSessionHas('toast.message', 'Document uploaded and approved successfully.');
+
+        $document = EmployeeDocument::query()
+            ->where('employee_id', $employee->id)
+            ->where('document_title', $title)
+            ->firstOrFail();
+
+        expect($document->status)->toBe('approved')
+            ->and(HrmsNotification::query()
+                ->where('entity_id', $document->id)
+                ->where('type', NotificationType::DocumentSubmitted->value)
+                ->exists())->toBeFalse();
+
+        $notification = HrmsNotification::query()
+            ->where('notifiable_id', $targetUser->id)
+            ->where('entity_id', $document->id)
+            ->sole();
+
+        expect($notification->type)->toBe(NotificationType::DocumentApproved->value)
+            ->and($notification->body)->toBe("HR uploaded and approved \"{$title}\".");
+    }
 });
 
 test('admin visa upload validates and saves uid based on field_requires', function () {
@@ -719,4 +789,160 @@ test('document reminder filters api returns filter options for employee and hr',
         ->assertOk()
         ->assertJsonPath('statusCode', 200)
         ->assertJsonPath('data.filters', $expectedFilters);
+});
+
+test('admin can soft delete an hr policy document and exclude it from all policy listings while preserving files', function () {
+    $admin = createHrmsLoginUser('admin');
+    $regularUser = SalesCrmUser::query()->create([
+        'name' => 'Regular Policy User',
+        'email' => 'regular.policy@example.com',
+        'password' => Hash::make('Password123!'),
+    ]);
+    $employee = Employee::query()->create([
+        'user_id' => $regularUser->id,
+        'emp_num' => 'EMP-POLICY-DELETE-001',
+        'designation' => 'Analyst',
+        'division' => 'Operations',
+        'status' => 1,
+        'has_report' => false,
+    ]);
+
+    $policyType = DocumentType::query()->where('document_code', 'hr_policy')->firstOrFail();
+    $leavePolicyType = DocumentType::query()->where('document_code', 'leave_policy')->firstOrFail();
+    $passportType = DocumentType::query()->where('document_code', 'passport')->firstOrFail();
+
+    $storedPath = UploadedFile::fake()->create('hr-policy-2026.pdf', 200, 'application/pdf')
+        ->store('company_policies', 's3');
+
+    $policy = EmployeeDocument::query()->create([
+        'employee_id' => 0,
+        'document_type_id' => $policyType->id,
+        'document_title' => 'HR Policy 2026',
+        'current_version' => '1.0',
+        'status' => 'approved',
+        'created_by' => $admin->id,
+    ]);
+
+    $activePolicy = EmployeeDocument::query()->create([
+        'employee_id' => 0,
+        'document_type_id' => $leavePolicyType->id,
+        'document_title' => 'Leave Policy 2026',
+        'current_version' => '1.0',
+        'status' => 'approved',
+        'created_by' => $admin->id,
+    ]);
+
+    $policyFile = EmployeeDocumentFile::query()->create([
+        'employee_document_id' => $policy->id,
+        'version_no' => '1.0',
+        'file_path' => $storedPath,
+        'uploaded_by' => $admin->id,
+        'uploaded_date' => now(),
+    ]);
+
+    $personalDoc = EmployeeDocument::query()->create([
+        'employee_id' => $employee->id,
+        'document_type_id' => $passportType->id,
+        'document_title' => 'Employee Passport',
+        'status' => 'approved',
+    ]);
+
+    $this->delete(route('hr-policies.destroy', $policy))->assertRedirect(route('login'));
+
+    $this->actingAs($regularUser)
+        ->delete(route('hr-policies.destroy', $policy))
+        ->assertRedirect(route('login'));
+
+    expect(EmployeeDocument::query()->whereKey($policy->id)->exists())->toBeTrue();
+
+    $this->actingAs($admin)
+        ->delete(route('hr-policies.destroy', $personalDoc))
+        ->assertNotFound();
+
+    expect(EmployeeDocument::query()->whereKey($personalDoc->id)->exists())->toBeTrue();
+
+    $this->actingAs($admin)
+        ->from(route('hr-policies.index'))
+        ->delete(route('hr-policies.destroy', $policy))
+        ->assertRedirect(route('hr-policies.index'))
+        ->assertSessionHas('toast.message', 'Policy document deleted successfully.');
+
+    $trashedPolicy = EmployeeDocument::withTrashed()->find($policy->id);
+
+    expect($trashedPolicy)->not->toBeNull()
+        ->and($trashedPolicy?->trashed())->toBeTrue()
+        ->and($trashedPolicy?->status)->toBe('approved')
+        ->and(EmployeeDocument::query()->whereKey($policy->id)->exists())->toBeFalse()
+        ->and(EmployeeDocumentFile::query()->whereKey($policyFile->id)->exists())->toBeTrue()
+        ->and(Storage::disk('s3')->exists($storedPath))->toBeTrue();
+
+    $this->actingAs($admin)
+        ->withoutVite()
+        ->get(route('hr-policies.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('hr-policies/index')
+            ->where('policies.data', fn ($policies) => collect($policies)->pluck('id')->all() === [$activePolicy->id]));
+
+    $employeeToken = $regularUser->createToken('test')->plainTextToken;
+    $this->withToken($employeeToken)
+        ->getJson('/api/v1/documents/policies')
+        ->assertOk()
+        ->assertJsonPath('data.pagination.total', 1)
+        ->assertJsonPath('data.policies.0.id', $activePolicy->id);
+
+    $this->withToken($employeeToken)
+        ->getJson('/api/v1/documents?category_code=hr_docs')
+        ->assertOk()
+        ->assertJsonPath('data.pagination.total', 1)
+        ->assertJsonPath('data.documents.0.id', $activePolicy->id);
+
+    $adminToken = $admin->createToken('test')->plainTextToken;
+    $this->withToken($adminToken)
+        ->getJson('/api/v1/hr/documents/policies')
+        ->assertOk()
+        ->assertJsonPath('data.pagination.total', 1)
+        ->assertJsonPath('data.policies.0.id', $activePolicy->id);
+
+    $this->withToken($adminToken)
+        ->getJson('/api/v1/hr/documents?category_code=hr_docs')
+        ->assertOk()
+        ->assertJsonPath('data.pagination.total', 1)
+        ->assertJsonPath('data.documents.0.id', $activePolicy->id);
+});
+
+test('document fileUrl falls back to public disk when s3 bucket is empty outside production', function () {
+    Storage::forgetDisk('s3');
+    Storage::fake('public');
+
+    config([
+        'filesystems.disks.s3.bucket' => '',
+        'filesystems.disks.s3.region' => 'us-east-1',
+        'filesystems.disks.s3.key' => 'test-key',
+        'filesystems.disks.s3.secret' => 'test-secret',
+    ]);
+
+    $missingFile = new EmployeeDocumentFile([
+        'file_path' => 'company_policies/missing.pdf',
+    ]);
+
+    expect(EmployeeDocumentFile::usesLocalFallbackDisk())->toBeTrue()
+        ->and($missingFile->fileUrl())->toBeNull();
+
+    $storedPublicPath = UploadedFile::fake()->create('policy.pdf', 100, 'application/pdf')
+        ->store('company_policies', 'public');
+
+    $publicFile = new EmployeeDocumentFile([
+        'file_path' => $storedPublicPath,
+    ]);
+
+    expect($publicFile->fileUrl())->toBe(Storage::disk('public')->url($storedPublicPath));
+
+    app()->detectEnvironment(fn () => 'production');
+    try {
+        expect(EmployeeDocumentFile::usesLocalFallbackDisk())->toBeFalse()
+            ->and(fn () => $publicFile->fileUrl())->toThrow(InvalidArgumentException::class);
+    } finally {
+        app()->detectEnvironment(fn () => 'testing');
+    }
 });

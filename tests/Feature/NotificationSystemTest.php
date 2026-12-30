@@ -273,7 +273,6 @@ test('salary drafts do not notify, while activating drafts notifies affected emp
             'employee_id' => $employee->emp_num,
             'salary_month' => '2026-12-01',
             'gross_salary' => 8000,
-            'total_deductions' => 500,
             'net_salary' => 7500,
             'currency' => 'AED',
         ],

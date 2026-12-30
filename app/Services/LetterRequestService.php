@@ -360,6 +360,7 @@ class LetterRequestService
             '{{deductions_unpaid}}' => '0.00',
             '{{deductions_other}}' => '0.00',
             '{{total_deductions}}' => '0.00',
+            '{{total_monthly_deductions}}' => '0.00',
             '{{transport_allowance}}' => '0.00',
             '{{bank_account_masked}}' => '•••• •••• •••• 1234',
             '{{bank_name}}' => 'Emirates NBD',
@@ -392,8 +393,6 @@ class LetterRequestService
                 '{{gross_salary}}' => $monthlyGross,
                 '{{gross_earnings}}' => $monthlyGross,
                 '{{net_salary}}' => number_format((float) $salary['payroll_net_salary'], 2),
-                '{{total_deductions}}' => number_format((float) $salary['payroll_total_deductions'], 2),
-                '{{total_monthly_deductions}}' => number_format((float) $salary['payroll_total_deductions'], 2),
                 '{{currency}}' => $currency,
                 '{{payroll_month}}' => Carbon::parse($salary['payroll_salary_month'])->format('F Y'),
             ]);
@@ -426,7 +425,7 @@ class LetterRequestService
         return $currency.' '.ucwords($formatter->format($amount)).' only';
     }
 
-    /** @return array{payroll_salary_month: string, payroll_gross_salary: string, payroll_total_deductions: string, payroll_net_salary: string, payroll_currency: string}|null */
+    /** @return array{payroll_salary_month: string, payroll_gross_salary: string, payroll_net_salary: string, payroll_currency: string}|null */
     private function monthlySalaryFields(EmployeeDocument $document, ?Employee $employee): ?array
     {
         $employeeNumber = $employee?->emp_num;
@@ -450,7 +449,6 @@ class LetterRequestService
         return [
             'payroll_salary_month' => $salary->salary_month->toDateString(),
             'payroll_gross_salary' => $salary->gross_salary,
-            'payroll_total_deductions' => $salary->total_deductions,
             'payroll_net_salary' => $salary->net_salary,
             'payroll_currency' => $salary->currency,
         ];

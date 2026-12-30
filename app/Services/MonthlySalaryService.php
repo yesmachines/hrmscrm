@@ -62,8 +62,6 @@ class MonthlySalaryService
             $oldValues = $salary?->only([
                 'employee_id',
                 'gross_salary',
-                'deduction_type',
-                'total_deductions',
                 'net_salary',
                 'currency',
                 'salary_month',
@@ -74,12 +72,9 @@ class MonthlySalaryService
             ]);
 
             $gross = round((float) $values['gross_salary'], 2);
-            $deductions = round((float) ($values['total_deductions'] ?? 0), 2);
-            if (! is_finite($gross) || ! is_finite($deductions)
-                || $gross <= 0 || $gross > 9999999999.99
-                || $deductions < 0 || $deductions > $gross) {
+            if (! is_finite($gross) || $gross <= 0 || $gross > 9999999999.99) {
                 throw ValidationException::withMessages([
-                    'total_deductions' => 'Deductions must be non-negative and cannot exceed gross salary.',
+                    'gross_salary' => 'Gross salary must be a positive amount within the supported range.',
                 ]);
             }
 
@@ -106,15 +101,9 @@ class MonthlySalaryService
                 ]);
             }
 
-            $deductionType = array_key_exists('deduction_type', $values)
-                ? (filled($values['deduction_type']) ? trim((string) $values['deduction_type']) : null)
-                : $salary?->deduction_type;
-
             $attributes = [
                 'employee_id' => $employee->emp_num,
                 'gross_salary' => $gross,
-                'deduction_type' => $deductionType,
-                'total_deductions' => $deductions,
                 'net_salary' => $net,
                 'currency' => $currency,
                 'salary_month' => $month,
@@ -188,8 +177,6 @@ class MonthlySalaryService
             'employee_id' => $salary->employee_id,
             'employee_name' => $salary->employee?->user?->name,
             'gross_salary' => $salary->gross_salary,
-            'deduction_type' => $salary->deduction_type,
-            'total_deductions' => $salary->total_deductions,
             'net_salary' => $salary->net_salary,
             'currency' => $salary->currency,
             'remark' => $salary->remark,
@@ -250,8 +237,6 @@ class MonthlySalaryService
                 $oldValues = $salary->only([
                     'employee_id',
                     'gross_salary',
-                    'deduction_type',
-                    'total_deductions',
                     'net_salary',
                     'currency',
                     'salary_month',
@@ -274,8 +259,6 @@ class MonthlySalaryService
                     'new_values' => $salary->only([
                         'employee_id',
                         'gross_salary',
-                        'deduction_type',
-                        'total_deductions',
                         'net_salary',
                         'currency',
                         'salary_month',
@@ -323,8 +306,6 @@ class MonthlySalaryService
         $values = $salary->only([
             'employee_id',
             'gross_salary',
-            'deduction_type',
-            'total_deductions',
             'net_salary',
             'currency',
             'salary_month',

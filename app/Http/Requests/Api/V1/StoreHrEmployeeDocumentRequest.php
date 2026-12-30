@@ -66,6 +66,7 @@ class StoreHrEmployeeDocumentRequest extends FormRequest
                 ? ['required', 'date', 'after:today']
                 : ['nullable', 'date', 'after:today'],
             'remarks' => ['nullable', 'string'],
+            'status' => ['nullable', 'string', Rule::in(['approved', 'submitted', 'draft'])],
             'file' => ! empty($fieldRequires['attachments'])
                 ? ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240']
                 : ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],

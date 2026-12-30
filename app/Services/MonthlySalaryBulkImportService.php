@@ -18,8 +18,6 @@ class MonthlySalaryBulkImportService
         'employee_name',
         'salary_month',
         'gross_salary',
-        'deduction_type',
-        'total_deductions',
         'net_salary',
         'remark',
     ];
@@ -31,8 +29,6 @@ class MonthlySalaryBulkImportService
         'NAME',
         'MONTH',
         'GROSS SALARY',
-        'DEDUCTION TYPE',
-        'DEDUCTIONS',
         'NET SALARY',
         'REMARK',
     ];
@@ -45,7 +41,7 @@ class MonthlySalaryBulkImportService
         }
 
         fputcsv($handle, self::TEMPLATE_HEADERS);
-        fputcsv($handle, ['YOUR_EMPLOYEE_NUMBER', 'Sample Employee', $month, '5000.00', 'LOAN', '500.00', '4500.00', 'Sample monthly salary']);
+        fputcsv($handle, ['YOUR_EMPLOYEE_NUMBER', 'Sample Employee', $month, '5000.00', '5000.00', 'Sample monthly salary']);
         rewind($handle);
         $csv = stream_get_contents($handle);
         fclose($handle);
@@ -61,10 +57,8 @@ class MonthlySalaryBulkImportService
     {
         return Xlsx::write('Salary_Import_Template', [
             self::TEMPLATE_HEADERS,
-            ['YOUR_EMPLOYEE_NUMBER', 'Sample Employee', $month, '5000.00', 'LOAN', '500.00', '4500.00', 'Sample monthly salary'],
-        ], [24, 24, 14, 16, 18, 14, 14, 30], [
-            ['type' => 'list', 'range' => 'E2:E1000', 'formula' => '"'.implode(',', MonthlySalary::DEDUCTION_TYPES).'"'],
-        ]);
+            ['YOUR_EMPLOYEE_NUMBER', 'Sample Employee', $month, '5000.00', '5000.00', 'Sample monthly salary'],
+        ], [24, 24, 14, 16, 14, 30]);
     }
 
     /**
@@ -119,9 +113,6 @@ class MonthlySalaryBulkImportService
             $employee = $employeeMatches->count() === 1 ? $employeeMatches->first() : null;
             $gross = $this->parseAmount($row['gross_salary']);
             $net = $this->parseAmount($row['net_salary']);
-            $hasDeductions = $row['total_deductions'] !== '';
-            $deductions = $hasDeductions ? $this->parseAmount($row['total_deductions']) : 0.0;
-            $deductionType = strtoupper(trim($row['deduction_type']));
 
             if ($employeeNumber === '') {
                 $error = 'Employee number is required.';
@@ -139,25 +130,17 @@ class MonthlySalaryBulkImportService
                 $error = "Salary month must match the selected month {$selectedMonth}.";
             } elseif ($gross === null || $gross <= 0) {
                 $error = 'Gross salary must be a positive amount.';
-            } elseif ($deductions === null || $deductions < 0) {
-                $error = 'Deductions must be a non-negative amount.';
             } elseif ($net === null || $net < 0) {
                 $error = 'Net salary must be a non-negative amount.';
-            } elseif ($deductionType !== '' && ! in_array($deductionType, MonthlySalary::DEDUCTION_TYPES, true)) {
-                $error = 'Deduction type must be one of: '.implode(', ', MonthlySalary::DEDUCTION_TYPES).'.';
-            } elseif ($gross > 9999999999.99 || $deductions > 9999999999.99 || $net > 9999999999.99) {
+            } elseif ($gross > 9999999999.99 || $net > 9999999999.99) {
                 $error = 'Salary amounts are outside the supported range.';
-            } elseif ($deductions > $gross) {
-                $error = 'Deductions cannot exceed gross salary.';
             } elseif ($net > $gross) {
                 $error = 'Net salary cannot exceed gross salary.';
-            } elseif ($hasDeductions && round($gross - $deductions, 2) !== round($net, 2)) {
-                $error = 'Net salary must equal gross salary minus deductions.';
             } elseif (isset($existingEmployeeNumbers[$numberKey])) {
                 $error = "A salary record already exists for employee '{$employeeNumber}' in {$selectedMonth}.";
             }
 
-            if ($error !== null || $employee === null || $gross === null || $deductions === null || $net === null) {
+            if ($error !== null || $employee === null || $gross === null || $net === null) {
                 $invalidRows[] = [
                     'row' => $line,
                     'employee_name' => $row['employee_name'] !== '' ? $row['employee_name'] : null,
@@ -169,15 +152,12 @@ class MonthlySalaryBulkImportService
             }
 
             $gross = round($gross, 2);
-            $deductions = round($deductions, 2);
             $net = round($net, 2);
             $validRows[] = [
                 'employee_id' => $employee->emp_num,
                 'employee_name' => $employee->user?->name,
                 'salary_month' => $selectedMonth.'-01',
                 'gross_salary' => $gross,
-                'deduction_type' => $deductionType !== '' ? $deductionType : null,
-                'total_deductions' => $deductions,
                 'net_salary' => $net,
                 'currency' => $currency,
                 'remark' => $row['remark'] !== '' ? $row['remark'] : null,
@@ -354,7 +334,6 @@ class MonthlySalaryBulkImportService
             'name' => 'employee_name',
             'month' => 'salary_month',
             'gross_salary_aed' => 'gross_salary',
-            'deductions', 'deductions_aed', 'deduction_amount', 'deduction_amount_aed' => 'total_deductions',
             'net_salary_aed' => 'net_salary',
             default => $header,
         };

@@ -27,6 +27,7 @@ enum NotificationType: string
     case BenefitClaimFormExpired = 'benefit.claim_form_expired';
 
     case DocumentSubmitted = 'document.submitted';
+    case DocumentUploaded = 'document.uploaded';
     case DocumentApproved = 'document.approved';
     case DocumentRejected = 'document.rejected';
     case DocumentExpiring = 'document.expiring';
@@ -87,6 +88,7 @@ enum NotificationType: string
             self::BenefitClaimFormExpired => NotificationModule::Benefit,
 
             self::DocumentSubmitted,
+            self::DocumentUploaded,
             self::DocumentApproved,
             self::DocumentRejected,
             self::DocumentExpiring,
@@ -170,6 +172,7 @@ enum NotificationType: string
             self::BenefitClaimFormExpired => 'Benefit Claim Form Expired',
 
             self::DocumentSubmitted => 'Document Submitted',
+            self::DocumentUploaded => 'Document Uploaded',
             self::DocumentApproved => 'Document Approved',
             self::DocumentRejected => 'Document Rejected',
             self::DocumentExpiring => 'Document Expiring Soon',
