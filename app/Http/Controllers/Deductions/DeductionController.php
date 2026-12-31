@@ -8,8 +8,11 @@ use App\Models\DeductionHistory;
 use App\Models\DeductionRecovery;
 use App\Models\DeductionType;
 use App\Models\BenefitRequest;
+use App\Models\BenefitApprovalStatus;
 use App\Models\MonthlySalary;
+use App\Models\MonthlySalaryHistory;
 use App\Models\Reward;
+use App\Models\RewardApprovalStatus;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User as SalesCrmUser;
 use Illuminate\Http\RedirectResponse;
@@ -246,30 +249,34 @@ class DeductionController extends Controller
                 ->where('employee_id', $employee->id)
                 ->where('status', 'approved')
                 ->orderByDesc('id')
-                ->get(['id', 'request_no', 'amount', 'currency']);
+                ->get(['id', 'request_no', 'amount', 'net_amount', 'currency']);
 
             $benefits = $benefitRows->map(fn (BenefitRequest $benefit): array => [
                 'id' => $benefit->id,
                 'label' => $benefit->request_no,
-                'amount' => (float) $benefit->amount,
+                'amount' => $this->benefitSourceAmount($benefit),
                 'currency' => $benefit->currency,
             ])->all();
-            $sourceTotals['benefits'] = $benefitRows->sum(fn (BenefitRequest $benefit): float => (float) $benefit->amount);
+
+            $sourceTotals['benefits'] = $benefitRows->sum(fn (BenefitRequest $benefit): float => $this->benefitSourceAmount($benefit));
 
             $salaryRows = MonthlySalary::query()
                 ->active()
-                ->where('employee_id', $employee->emp_num)
+                ->where('employee_id', $employee->id)
                 ->orderByDesc('salary_month')
-                ->get(['id', 'salary_month', 'net_salary', 'currency']);
+                ->get(['id', 'salary_month', 'gross_salary','net_salary', 'currency']);
+
 
             $salaries = $salaryRows->map(fn (MonthlySalary $salary): array => [
                 'id' => $salary->id,
                 'label' => $salary->salary_month->format('F Y'),
-                'amount' => (float) $salary->gross_salary,
+                'amount' => $this->salarySourceAmount($salary),
                 'currency' => $salary->currency,
             ])->all();
 
-            $sourceTotals['salary'] = $salaryRows->sum(fn (MonthlySalary $salary): float => (float) $salary->gross_salary);
+          
+
+            $sourceTotals['salary'] = $salaryRows->sum(fn (MonthlySalary $salary): float => $this->salarySourceAmount($salary));
         }
 
         return Inertia::render('deductions/apply', [
@@ -322,11 +329,32 @@ class DeductionController extends Controller
                 ->get()
                 ->keyBy('id');
 
+            $sourceCurrencies = collect($validated['source_ids'])
+                ->map(fn ($sourceId): string => (string) $this->sourceForEmployee(
+                    $validated['source_type'],
+                    (int) $sourceId,
+                    $employee,
+                )->currency)
+                ->unique()
+                ->values();
+
+            if ($sourceCurrencies->count() !== 1) {
+                throw ValidationException::withMessages([
+                    'source_ids' => ['The selected sources must use the same currency.'],
+                ]);
+            }
+
             foreach ($validated['applications'] as $application) {
                 $deduction = $deductions->get((int) $application['deduction_id']);
                 if ($deduction === null) {
                     throw ValidationException::withMessages([
                         'applications' => ['A deduction is invalid or does not belong to this employee.'],
+                    ]);
+                }
+
+                if ((string) $deduction->currency !== $sourceCurrencies->first()) {
+                    throw ValidationException::withMessages([
+                        'applications' => ['A deduction currency must match the selected source currency.'],
                     ]);
                 }
 
@@ -343,6 +371,11 @@ class DeductionController extends Controller
                 foreach ($validated['source_ids'] as $sourceId) {
                     $sourceId = (int) $sourceId;
                     $available = $sourceAmounts[$sourceId];
+                    if ($available <= 0) {
+                        continue;
+                    }
+                    //The min() statement is not selecting the source with the minimum amount.
+                    // It is calculating how much to allocate from the current source.
                     $allocation = min($remainingToAllocate, $available);
                     if ($allocation <= 0) {
                         continue;
@@ -359,18 +392,28 @@ class DeductionController extends Controller
                         'processed_by' => $request->user()->id,
                     ]);
 
+                    $this->applyRecoveryToSource(
+                        $validated['source_type'],
+                        $sourceId,
+                        $allocation,
+                        $employee,
+                        (int) $deduction->id,
+                        (int) $request->user()->id,
+                        (string) $request->user()->name,
+                    );
+
                     $sourceAmounts[$sourceId] -= $allocation;
                     $remainingToAllocate -= $allocation;
+                    
                     $this->addHistory($deduction, (int) $request->user()->id, "Deduction applied to {$validated['source_type']} source #{$sourceId}.");
                 }
 
-                if ($remainingToAllocate > 0.005) {
-                    throw ValidationException::withMessages([
-                        'applications' => ['The selected sources do not have enough available amount.'],
-                    ]);
+                $allocatedAmount = $amount - $remainingToAllocate;
+                if ($allocatedAmount <= 0.005) {
+                    continue;
                 }
 
-                $newRecovered = $recovered + $amount;
+                $newRecovered = $recovered + $allocatedAmount;
                 $status = $newRecovered >= (float) $deduction->total_amount ? 'completed' : 'active';
                 $deduction->update(['status' => $status]);
             }
@@ -381,12 +424,34 @@ class DeductionController extends Controller
 
     private function rewardSourceAmount(Reward $reward): float
     {
+        
         $remaining = (float) $reward->remaining_payable;
-        if ($remaining > 0 && array_in($reward->payment_status, ['OTP', 'OTPAD'])) {
+        if ($remaining > 0) { // && in_array($reward->payment_status, ['OTP', 'OTPAD'])          
             return $remaining;
         }
 
-        return (float) ($reward->approval_amount > 0 ? $reward->approval_amount : $reward->amount);
+        return (float) ($reward->approval_amount > 0 ? $reward->approval_amount : 0);
+    }
+
+    private function benefitSourceAmount(BenefitRequest $benefitRequest): float
+    {
+        
+        $net_amount = (float) $benefitRequest->net_amount;
+        if ($net_amount > 0) {
+            return $net_amount;
+        }
+
+        return (float)  $benefitRequest->amount > 0 ? $benefitRequest->amount : 0;    
+    }
+
+    private function salarySourceAmount(MonthlySalary $monthlySalary): float
+    {
+      
+        $net_salary = (float) $monthlySalary->net_salary;
+        if ($net_salary > 0) {
+            return $net_salary;
+        }
+        return (float) $monthlySalary->gross_salary > 0 ? $monthlySalary->gross_salary : 0;        
     }
 
     private function sourceForEmployee(string $sourceType, int $sourceId, Employee $employee): Reward|BenefitRequest|MonthlySalary
@@ -401,9 +466,9 @@ class DeductionController extends Controller
     private function sourceAmount(Reward|BenefitRequest|MonthlySalary $source, string $sourceType): float
     {
         return match ($sourceType) {
-            'reward' => $this->rewardSourceAmount($source instanceof Reward ? $source : throw new \InvalidArgumentException()),
-            'benefits' => (float) ($source instanceof BenefitRequest ? $source->amount : throw new \InvalidArgumentException()),
-            'salary' => (float) ($source instanceof MonthlySalary ? $source->net_salary : throw new \InvalidArgumentException()),
+            'reward' => $this->rewardSourceAmount($source instanceof Reward ? $source : throw new \InvalidArgumentException()),// approved amount of the reward claim or remaining payable amount (OTP) if the reward is partially paid
+            'benefits' => $this->benefitSourceAmount($source instanceof BenefitRequest ? $source : throw new \InvalidArgumentException()),// actual amount of the benefit request
+            'salary' => $this->salarySourceAmount($source instanceof MonthlySalary ? $source : throw new \InvalidArgumentException()),// gross salary of the monthly salary
         };
     }
 
@@ -412,17 +477,127 @@ class DeductionController extends Controller
         string $sourceType,
         int $sourceId,
     ): float {
-        $amount = $this->sourceAmount($source, $sourceType);
-        if ($sourceType === 'reward') {
-            return $amount;
+        return $this->sourceAmount($source, $sourceType);
+    }
+
+    private function applyRecoveryToSource(
+        string $sourceType,
+        int $sourceId,
+        float $allocation,
+        Employee $employee,
+        int $deductionId,
+        int $actorId,
+        string $actorName,
+    ): void {
+        $source = $this->sourceForEmployee($sourceType, $sourceId, $employee);
+        $comment = "Deduction #{$deductionId} applied: ".number_format($allocation, 2).' '.$source->currency.'.';
+
+        if ($source instanceof MonthlySalary) {
+            $oldValues = $source->only(['gross_salary', 'net_salary', 'status']);
+            $netSalary = (float) $source->net_salary;
+            if ($netSalary > 0) {
+                $newNetSalary = max(0, $netSalary - $allocation);
+                $source->forceFill([
+                    'net_salary' => $newNetSalary,
+                    'status' => $newNetSalary <= 0 ? 1 : $source->status,
+                ])->save();
+            } else {
+                $grossSalary = (float) $source->gross_salary;
+                $source->forceFill([
+                    'gross_salary' => max(0, $grossSalary - $allocation),
+                    'status' => 1,
+                ])->save();
+            }
+
+            $newValues = $source->only(['gross_salary', 'net_salary', 'status']);
+            MonthlySalaryHistory::query()->create([
+                'monthly_salary_id' => $source->id,
+                'employee_id' => $employee->emp_num,
+                'actor_id' => $actorId,
+                'actor_name' => $actorName,
+                'action' => 'deduction_applied',
+                'old_values' => $oldValues,
+                'new_values' => $newValues,
+            ]);
+
+            return;
         }
 
-        $alreadyRecovered = (float) DeductionRecovery::query()
-            ->where('recovery_source', $sourceType)
-            ->where('source_id', $sourceId)
-            ->sum('recovered_amount');
+        if ($source instanceof BenefitRequest) {
+            $netAmount = (float) $source->net_amount;
+            $historyAmount = 0.0;
+            if ($netAmount > 0) {
+                $newNetAmount = max(0, $netAmount - $allocation);
+                $source->forceFill([
+                    'net_amount' => $newNetAmount,
+                    'status' => $newNetAmount <= 0 ? 'paid' : $source->status,
+                ])->save();
+                $historyAmount = $newNetAmount;
+            } else {
+                $amount = (float) $source->amount;
+                $newAmount = max(0, $amount - $allocation);
+                $source->forceFill([
+                    'amount' => $newAmount,
+                    'status' => $newAmount <= 0 ? 'paid' : $source->status,
+                ])->save();
+                $historyAmount = $newAmount;
+            }
 
-        return max(0, $amount - $alreadyRecovered);
+            (new BenefitApprovalStatus)->forceFill([
+                'benefit_request_id' => $source->id,
+                'done_by' => $actorId,
+                'done_on' => now(),
+                'comments' => $comment,
+                'status' => $source->status,
+                'amount' => $historyAmount,
+                'currency' => $source->currency,
+            ])->save();
+
+            return;
+        }
+
+        $remainingPayable = (float) $source->remaining_payable;
+        $totalDeduction = (float) $source->total_deduction;
+        if ($remainingPayable > 0) {
+            $newRemainingPayable = max(0, $remainingPayable - $allocation);
+            $source->forceFill([
+                'remaining_payable' => $newRemainingPayable,
+                'total_deduction' => $totalDeduction + $allocation,
+                'payment_status' => $newRemainingPayable <= 0 ? 'paid' : 'OTPAD'
+            ])->save();
+
+            (new RewardApprovalStatus)->forceFill([
+                'reward_id' => $source->id,
+                'done_by' => $actorId,
+                'done_on' => now(),
+                'comments' => $comment,
+                'status' => $source->status,
+                'amount' => $source->approval_amount,
+                'currency' => $source->currency,
+                'payment_status' => $source->payment_status,
+            ])->save();
+
+            return;
+        }
+
+        $approvalAmount = (float) $source->approval_amount;
+        $new_remains =  max(0, $approvalAmount - $allocation);
+        $source->forceFill([
+            'remaining_payable' => $new_remains,
+            'total_deduction' => $totalDeduction + $allocation,
+            'payment_status' =>  $new_remains <= 0 ? 'paid' : 'OTPAD'
+        ])->save();
+
+        (new RewardApprovalStatus)->forceFill([
+            'reward_id' => $source->id,
+            'done_by' => $actorId,
+            'done_on' => now(),
+            'comments' => $comment,
+            'status' => $source->status,
+            'amount' => $source->approval_amount,
+            'currency' => $source->currency,
+            'payment_status' => $source->payment_status,
+        ])->save();
     }
 
     /**

@@ -152,6 +152,8 @@ export default function DeductionsApply({
                                 </tbody>
                             </table>
                         </div>
+                        <InputError message={errors.applications} />
+                        <InputError message={errors.source_ids} />
 
                         <div>
                             <Label>Remark</Label>
