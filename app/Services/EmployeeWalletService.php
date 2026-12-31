@@ -62,7 +62,7 @@ class EmployeeWalletService
     public function summaryForEmployee(Employee $employee, ?string $cutoffMonth = null): array
     {
         $resolvedCutoff = $this->cutoffMonth($cutoffMonth);
-        $cutoffStart = Carbon::createFromFormat('Y-m', $resolvedCutoff)->startOfMonth();
+        $cutoffStart = Carbon::createFromFormat('!Y-m', $resolvedCutoff)->startOfMonth();
         $cutoffEnd = $cutoffStart->copy()->endOfMonth();
         $yearStart = $cutoffStart->copy()->startOfYear();
         $completedMonths = $this->completedMonthsForEmployee($employee, $cutoffStart);
@@ -183,7 +183,7 @@ class EmployeeWalletService
         }
 
         $resolvedCutoff = $this->cutoffMonth($cutoffMonth);
-        $cutoffStart = Carbon::createFromFormat('Y-m', $resolvedCutoff)->startOfMonth();
+        $cutoffStart = Carbon::createFromFormat('!Y-m', $resolvedCutoff)->startOfMonth();
         $cutoffEnd = $cutoffStart->copy()->endOfMonth();
         $yearStart = $cutoffStart->copy()->startOfYear();
         $cutoffLabel = 'Till '.$cutoffStart->format('M-Y');

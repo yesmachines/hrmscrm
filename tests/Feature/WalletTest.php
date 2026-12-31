@@ -215,3 +215,16 @@ test('wallet divides by months worked from joining_date when employee joined in 
         ->assertJsonPath('data.net_average_earning.completed_months', 8)
         ->assertJsonPath('data.net_average_earning.per_month', 1000);
 });
+
+test('wallet api returns nov cutoff month with nov cutoff label by default', function () {
+    config()->set('params.wallet.cutoff_month', '2026-11');
+
+    [$user] = createWalletTestEmployee();
+    Sanctum::actingAs($user);
+
+    $this->getJson(route('api.v1.wallet'))
+        ->assertOk()
+        ->assertJsonPath('data.cutoff_month', '2026-11')
+        ->assertJsonPath('data.cutoff_label', 'Till Nov-2026')
+        ->assertJsonPath('data.net_average_earning.cutoff_label', 'Till Nov-2026');
+});
