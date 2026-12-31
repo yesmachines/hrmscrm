@@ -113,6 +113,7 @@ test('benefit totals group the selected employee claims by status across all pag
         'request_date' => '2026-08-12',
         'status' => 'paid',
         'amount' => 15,
+        'net_amount' => 15,
         'currency' => 'AED',
     ];
     BenefitRequest::factory()->count(11)->create($paid);
@@ -129,12 +130,16 @@ test('benefit totals group the selected employee claims by status across all pag
         ->assertInertia(fn (Assert $page) => $page
             ->has('requests.data', 10)
             ->where('requests.total', 11)
-            ->where('statusTotals.0.status', 'submitted')
-            ->where('statusTotals.0.count', 1)
-            ->where('statusTotals.1.status', 'paid')
+            ->where('statusTotals.0.status', 'Total Claims')
+            ->where('statusTotals.0.count', 12)
+            ->where('statusTotals.1.status', 'Total Approved')
             ->where('statusTotals.1.count', 11)
             ->where('statusTotals.1.amounts.0.currency', 'AED')
-            ->where('statusTotals.1.amounts.0.amount', '165.00'));
+            ->where('statusTotals.1.amounts.0.amount', '165.00')
+            ->where('statusTotals.2.status', 'Total Paid')
+            ->where('statusTotals.2.count', 11)
+            ->where('statusTotals.2.amounts.0.currency', 'AED')
+            ->where('statusTotals.2.amounts.0.amount', '165.00'));
 });
 
 test('HR can export all matching benefit requests regardless of page size', function () {
@@ -374,6 +379,7 @@ test('HR can permanently delete a benefit request and its attachments and approv
         'done_by' => $this->hr->id,
         'done_on' => now(),
         'status' => 'submitted',
+        'currency' => $this->benefitRequest->currency ?: 'AED',
     ]);
 
     $this->actingAs($this->hr)

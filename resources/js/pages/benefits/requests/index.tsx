@@ -44,6 +44,7 @@ type BenefitRequestRow = {
     remarks: string | null;
     status: string;
     amount: string | null;
+    net_amount: string | null;
     currency: string | null;
     is_imported: boolean;
     benefit_type: { name: string | null; code: string | null };
@@ -363,6 +364,7 @@ export default function BenefitRequestsIndex({
                                     <th className="px-4 py-3 font-medium">Date</th>
                                     <th className="px-4 py-3 font-medium">Status</th>
                                     <th className="px-4 py-3 font-medium">Approved amount</th>
+                                    <th className="px-4 py-3 font-medium">Net amount</th>
                                     <th className="px-4 py-3 text-right font-medium">Action</th>
                                 </tr>
                             </thead>
@@ -370,7 +372,7 @@ export default function BenefitRequestsIndex({
                                 {requests.data.length === 0 ? (
                                     <tr>
                                         <td
-                                            colSpan={7}
+                                            colSpan={8}
                                             className="px-4 py-10 text-center text-muted-foreground"
                                         >
                                             No benefit requests found.
@@ -419,6 +421,11 @@ export default function BenefitRequestsIndex({
                                             <td className="px-4 py-3">
                                                 {benefitRequest.amount
                                                     ? `${benefitRequest.currency ?? ''} ${benefitRequest.amount}`
+                                                    : '—'}
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                {benefitRequest.net_amount
+                                                    ? `${benefitRequest.currency ?? ''} ${benefitRequest.net_amount}`
                                                     : '—'}
                                             </td>
                                             <td className="px-4 py-3 text-right">
