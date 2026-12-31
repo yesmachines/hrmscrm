@@ -15,7 +15,6 @@ use App\Services\BenefitEligibilityService;
 use App\Services\BenefitRequestImportService;
 use App\Services\BenefitRequestService;
 use App\Support\BenefitRequestStatus;
-use App\Support\ClaimStatusTotals;
 use App\Support\Xlsx;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -213,7 +212,7 @@ class BenefitRequestController extends Controller
     {
         $filters = $this->requestFilters($request);
         $query = $this->filteredRequests($filters);
-        $statusTotals = ClaimStatusTotals::forQuery($query);
+        $statusTotals = $this->buildListingTotals($query);
         $requests = $this->orderedRequests($query, $filters['status'] ?? null)
             ->paginate((int) ($filters['per_page'] ?? 10))
             ->withQueryString()
@@ -229,6 +228,7 @@ class BenefitRequestController extends Controller
                     'remarks' => $benefitRequest->remarks,
                     'status' => $benefitRequest->status,
                     'amount' => $benefitRequest->amount,
+                    'net_amount' => $benefitRequest->net_amount,
                     'currency' => $benefitRequest->currency,
                     'is_imported' => $benefitRequest->is_imported,
                     'benefit_type' => [
@@ -259,6 +259,85 @@ class BenefitRequestController extends Controller
             'benefitTypes' => BenefitType::query()->orderBy('name')->get(['id', 'name', 'code']),
             'filters' => $filters,
         ]);
+    }
+
+    /**
+     * Build benefit request listing totals grouped by currency.
+     *
+     * @param  Builder<BenefitRequest>  $query
+     * @return list<array{status: string, count: int, amounts: list<array{currency: ?string, amount: string}>}>
+     */
+    private function buildListingTotals(Builder $query): array
+    {
+        $rows = (clone $query)->reorder()->get([
+            'status',
+            'amount',
+            'net_amount',
+            'currency',
+            'request_date',
+        ]);
+
+        $buckets = [
+            'Total Claims' => ['count' => 0, 'currencies' => []],
+            'Total Approved' => ['count' => 0, 'currencies' => []],
+            'Total Paid' => ['count' => 0, 'currencies' => []],
+            'Total Rejection' => ['count' => 0, 'currencies' => []],
+            'Open to Pay' => ['count' => 0, 'currencies' => []],
+            'Deductions' => ['count' => 0, 'currencies' => []],
+        ];
+
+        $addToBucket = static function (string $label, ?string $currency, float $amount) use (&$buckets): void {
+            $curr = $currency ?: 'AED';
+            $buckets[$label]['count']++;
+            $buckets[$label]['currencies'][$curr] = ($buckets[$label]['currencies'][$curr] ?? 0.0) + $amount;
+        };
+
+        $currentYear = now()->year;
+
+        foreach ($rows as $row) {
+            $amount = (float) ($row->amount ?? 0);
+            $netAmount = (float) ($row->net_amount ?? 0);
+
+            if ($row->request_date?->year === $currentYear) {
+                $addToBucket('Total Claims', $row->currency, $amount);
+            }
+
+            if (in_array($row->status, [BenefitRequestStatus::Approved->value, BenefitRequestStatus::Paid->value], true)) {
+                $addToBucket('Total Approved', $row->currency, $amount);
+            }
+
+            if ($row->status === BenefitRequestStatus::Paid->value) {
+                $addToBucket('Total Paid', $row->currency, $netAmount);
+            } elseif ($row->status === BenefitRequestStatus::Rejected->value) {
+                $addToBucket('Total Rejection', $row->currency, $netAmount);
+            } elseif ($row->status === BenefitRequestStatus::Approved->value) {
+                $addToBucket('Open to Pay', $row->currency, $netAmount);
+            }
+
+            if (! in_array($row->status, [BenefitRequestStatus::Rejected->value, BenefitRequestStatus::Submitted->value], true) && $amount > $netAmount) {
+                $addToBucket('Deductions', $row->currency, $amount - $netAmount);
+            }
+        }
+
+        $result = [];
+        foreach ($buckets as $label => $data) {
+            ksort($data['currencies']);
+            $amounts = [];
+            foreach ($data['currencies'] as $currency => $total) {
+                $amounts[] = [
+                    'currency' => $currency,
+                    'amount' => number_format($total, 2, '.', ''),
+                ];
+            }
+
+            $result[] = [
+                'status' => $label,
+                'count' => $data['count'],
+                'amounts' => $amounts,
+            ];
+        }
+
+        return $result;
     }
 
     public function export(Request $request): HttpResponse
