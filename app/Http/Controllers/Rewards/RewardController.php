@@ -65,8 +65,8 @@ class RewardController extends Controller
             ]);
 
         $statusTotals = ClaimStatusTotals::forQuery(Reward::query());
-        $listingTotals = $this->buildListingTotals();
         $this->applyFilters($query, $request);
+        $listingTotals = $this->buildListingTotals(clone $query);
         $this->applyStatusFilter($query, $request);
 
         $rewards = $query->orderByDesc('id')
@@ -112,11 +112,12 @@ class RewardController extends Controller
     /**
      * Build reward listing totals grouped by currency for Claim, Approved, Rejected, Paid, OTP, and OTPAD.
      *
+     * @param  Builder<Reward>  $query
      * @return list<array{status: string, count: int, amounts: list<array{currency: ?string, amount: string}>}>
      */
-    private function buildListingTotals(): array
+    private function buildListingTotals(Builder $query): array
     {
-        $rewards = Reward::query()->get([
+        $rewards = $query->reorder()->get([
             'status',
             'payment_status',
             'amount',

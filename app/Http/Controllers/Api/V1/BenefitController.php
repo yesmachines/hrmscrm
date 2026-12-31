@@ -373,8 +373,8 @@ class BenefitController extends Controller
                 COUNT(*) AS status_count,
                 COALESCE(SUM(amount), 0) AS status_amount,
                 COALESCE(SUM(net_amount), 0) AS status_net_amount,
-                COALESCE(SUM(CASE WHEN COALESCE(amount, 0) > COALESCE(net_amount, 0) THEN COALESCE(amount, 0) - COALESCE(net_amount, 0) ELSE 0 END), 0) AS deduction_amount,
-                SUM(CASE WHEN COALESCE(amount, 0) > COALESCE(net_amount, 0) THEN 1 ELSE 0 END) AS deduction_count
+                COALESCE(SUM(CASE WHEN COALESCE(net_amount, 0) > 0 AND COALESCE(amount, 0) > COALESCE(net_amount, 0) THEN COALESCE(amount, 0) - COALESCE(net_amount, 0) ELSE 0 END), 0) AS deduction_amount,
+                SUM(CASE WHEN COALESCE(net_amount, 0) > 0 AND COALESCE(amount, 0) > COALESCE(net_amount, 0) THEN 1 ELSE 0 END) AS deduction_count
             ')
             ->selectRaw("MIN(CASE WHEN amount IS NOT NULL THEN COALESCE(currency, '') END) AS min_currency")
             ->selectRaw("MAX(CASE WHEN amount IS NOT NULL THEN COALESCE(currency, '') END) AS max_currency")

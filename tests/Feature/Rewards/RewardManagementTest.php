@@ -1138,11 +1138,12 @@ test('partial payment sets payment status to OTPAD when reward has deductions', 
         ->and($reward->payment_status)->toBe('OTPAD');
 });
 
-test('rewards index listing totals include Total OTPAD remaining payable', function () {
+test('rewards index listing totals include Total OTPAD remaining payable and respect non-status filters', function () {
     $hr = createHrmsLoginUser('hr');
     $this->actingAs($hr);
 
     $category = RewardCategory::factory()->create();
+    $otherCategory = RewardCategory::factory()->create();
     Reward::factory()->create([
         'category_id' => $category->id,
         'amount' => 1000,
@@ -1154,14 +1155,29 @@ test('rewards index listing totals include Total OTPAD remaining payable', funct
         'status' => 'approved',
         'payment_status' => 'OTPAD',
     ]);
+    Reward::factory()->create([
+        'category_id' => $otherCategory->id,
+        'amount' => 400,
+        'approval_amount' => 400,
+        'total_deduction' => 0,
+        'total_paid' => 0,
+        'remaining_payable' => 400,
+        'currency' => 'AED',
+        'status' => 'approved',
+        'payment_status' => 'OTP',
+    ]);
 
-    $this->get(route('rewards.index'))
+    $this->get(route('rewards.index', ['category_id' => $category->id, 'status' => 'paid']))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('listingTotals', function ($totals): bool {
+                $claim = collect($totals)->firstWhere('status', 'Total Claim');
                 $otpad = collect($totals)->firstWhere('status', 'Total OTPAD');
 
-                return $otpad !== null
+                return $claim !== null
+                    && $claim['count'] === 1
+                    && $claim['amounts'] === [['currency' => 'AED', 'amount' => '1000.00']]
+                    && $otpad !== null
                     && $otpad['count'] === 1
                     && $otpad['amounts'] === [['currency' => 'AED', 'amount' => '300.00']];
             })

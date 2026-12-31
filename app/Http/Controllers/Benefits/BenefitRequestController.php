@@ -314,7 +314,7 @@ class BenefitRequestController extends Controller
                 $addToBucket('Open to Pay', $row->currency, $netAmount);
             }
 
-            if (! in_array($row->status, [BenefitRequestStatus::Rejected->value, BenefitRequestStatus::Submitted->value], true) && $amount > $netAmount) {
+            if (! in_array($row->status, [BenefitRequestStatus::Rejected->value, BenefitRequestStatus::Submitted->value], true) && $netAmount > 0 && $amount > $netAmount) {
                 $addToBucket('Deductions', $row->currency, $amount - $netAmount);
             }
         }
