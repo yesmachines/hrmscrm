@@ -12,15 +12,44 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
-#[Signature('employees:reset-passwords {--force : Save the updated passwords (otherwise a dry run)} {--active : Only reset passwords for active employees (status = 1)}')]
+#[Signature('employees:reset-passwords {--force : Save the updated passwords (otherwise a dry run)} {--active : Only reset passwords for active employees (status = 1)} {--all : Reset passwords for all employees instead of only the target list}')]
 #[Description('Reset employee user passwords to 123456@<year><last_4_phone_digits> using dob_passport, dob_personal, joining_date, or created_at')]
 class ResetEmployeePasswords extends Command
 {
+    /**
+     * @var list<string>
+     */
+    private const TARGET_EMP_NUMS = [
+        'Y1124-80',
+        'Y1124-76',
+        'Y1124-78',
+        'Y1124-71',
+        'Y0224-36',
+        'Y1124-74',
+        'Y1124-73',
+        'Y1124-72',
+        'Y1124-67',
+        'Y1124-65',
+        'Y1124-60',
+        'Y1124-61',
+        'Y0924-50',
+        'Y0924-52',
+        'Y0723-33',
+        'Y0523-30',
+        'Y1019-14',
+        'Y0219-12',
+        'Y1115-04',
+    ];
+
     public function handle(): int
     {
         $query = Employee::query()
             ->with('user')
             ->orderBy('id');
+
+        if (! $this->option('all')) {
+            $query->whereIn('emp_num', self::TARGET_EMP_NUMS);
+        }
 
         if ($this->option('active')) {
             $query->where('status', 1);

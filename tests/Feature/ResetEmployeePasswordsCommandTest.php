@@ -110,7 +110,7 @@ test('force resets passwords using dob_passport, dob_personal, joining_date, the
         'dob_passport' => '1999-07-10',
     ]);
 
-    $this->artisan('employees:reset-passwords --force --active')
+    $this->artisan('employees:reset-passwords --force --active --all')
         ->expectsOutputToContain('Updated passwords for ')
         ->assertSuccessful();
 
@@ -120,7 +120,7 @@ test('force resets passwords using dob_passport, dob_personal, joining_date, the
         ->and(Hash::check('old-4', $createdUser->fresh()->password))->toBeTrue()
         ->and(Hash::check('keep-me', $shortPhoneUser->fresh()->password))->toBeTrue();
 
-    $this->artisan('employees:reset-passwords --force')
+    $this->artisan('employees:reset-passwords --force --all')
         ->expectsOutputToContain('Updated passwords for ')
         ->assertSuccessful();
 
@@ -132,4 +132,39 @@ test('force resets passwords using dob_passport, dob_personal, joining_date, the
     foreach ([$passportUser, $personalUser, $joiningUser, $createdUser, $shortPhoneUser] as $usr) {
         $usr->delete();
     }
+});
+
+test('default run without --all only resets target employee numbers', function () {
+    $targetUser = SalesCrmUser::factory()->create(['password' => Hash::make('old-target')]);
+    $targetEmp = Employee::query()->create([
+        'user_id' => $targetUser->id,
+        'emp_num' => 'Y1124-80',
+        'phone' => '+971501112222',
+        'designation' => 'BDA',
+        'division' => 'Buds',
+        'joining_date' => '2026-12-17',
+        'status' => 1,
+    ]);
+
+    $otherUser = SalesCrmUser::factory()->create(['password' => Hash::make('old-other')]);
+    $otherEmp = Employee::query()->create([
+        'user_id' => $otherUser->id,
+        'emp_num' => 'RP-'.Str::upper(Str::random(8)),
+        'phone' => '+971503334444',
+        'designation' => 'Dev',
+        'division' => 'Tech',
+        'joining_date' => '2026-01-01',
+        'status' => 1,
+    ]);
+
+    $this->artisan('employees:reset-passwords --force')
+        ->assertSuccessful();
+
+    expect(Hash::check('123456@20262222', $targetUser->fresh()->password))->toBeTrue()
+        ->and(Hash::check('old-other', $otherUser->fresh()->password))->toBeTrue();
+
+    $targetEmp->delete();
+    $otherEmp->delete();
+    $targetUser->delete();
+    $otherUser->delete();
 });
