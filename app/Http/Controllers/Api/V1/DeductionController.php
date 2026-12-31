@@ -113,9 +113,8 @@ class DeductionController extends Controller
             ->withSum('recoveries', 'recovered_amount')
             ->where('employee_id', $employee->id);
 
-        $this->applyFilters($query, $request);
-
         $summary = $this->summaryForQuery(clone $query);
+        $this->applyFilters($query, $request);
         $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
         $deductions = $query->orderByDesc('id')
             ->paginate($perPage)
@@ -201,9 +200,8 @@ class DeductionController extends Controller
             $query->where('employee_id', (int) $request->input('employee_id'));
         }
 
-        $this->applyFilters($query, $request);
-
         $summary = $this->summaryForQuery(clone $query);
+        $this->applyFilters($query, $request);
         $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
         $deductions = $query->orderByDesc('id')
             ->paginate($perPage)

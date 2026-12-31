@@ -135,6 +135,15 @@ test('employee can list their own deductions with recovery summary and view deta
         ->assertJsonPath('data.balance_to_recover', 700)
         ->assertJsonPath('data.data.0.balance_to_recover', 700);
 
+    // Summary totals stay unfiltered when a status filter is applied
+    $this->withToken($this->regularToken)
+        ->getJson('/api/v1/deductions?status=completed')
+        ->assertOk()
+        ->assertJsonPath('data.total', 0)
+        ->assertJsonPath('data.total_deductions', 1000)
+        ->assertJsonPath('data.total_recovered', 300)
+        ->assertJsonPath('data.balance_to_recover', 700);
+
     $this->withToken($this->regularToken)
         ->getJson("/api/v1/deductions/{$deduction->id}")
         ->assertOk()
