@@ -363,6 +363,7 @@ test('HR benefit request list includes per-status amount and count totals', func
         'employee_id' => $this->employee->id,
         'status' => 'paid',
         'amount' => 25,
+        'net_amount' => 25,
         'currency' => 'AED',
     ]);
 
@@ -370,10 +371,18 @@ test('HR benefit request list includes per-status amount and count totals', func
         ->getJson('/api/v1/hr/benefits/requests?per_page=1')
         ->assertOk()
         ->assertJsonPath('data.pagination.total', 2)
+        ->assertJsonPath('data.total_amount_claim', 150)
+        ->assertJsonPath('data.total_count_claim', 2)
+        ->assertJsonPath('data.total_amount_approved', 25)
+        ->assertJsonPath('data.total_count_approved', 1)
         ->assertJsonPath('data.total_amount_submitted', 125)
         ->assertJsonPath('data.total_count_submitted', 1)
         ->assertJsonPath('data.total_amount_paid', 25)
         ->assertJsonPath('data.total_count_paid', 1)
+        ->assertJsonPath('data.total_amount_otp', 0)
+        ->assertJsonPath('data.total_count_otp', 0)
+        ->assertJsonPath('data.total_amount_deductions', 0)
+        ->assertJsonPath('data.total_count_deductions', 0)
         ->assertJsonPath('data.total_count_rejected', 0)
         ->assertJsonMissingPath('data.total_count_completed');
 });

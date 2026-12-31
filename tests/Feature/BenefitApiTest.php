@@ -424,11 +424,13 @@ test('employee benefit request status history exposes status dates as date', fun
             'done_by' => $this->user->id,
             'done_on' => '2026-06-03 09:00:00',
             'status' => 'approved',
+            'currency' => $benefitRequest->currency ?: 'AED',
         ],
         [
             'done_by' => $this->user->id,
             'done_on' => '2026-06-08 09:00:00',
             'status' => 'paid',
+            'currency' => $benefitRequest->currency ?: 'AED',
         ],
     ]);
 
@@ -468,6 +470,7 @@ test('employee benefit request list includes per-status amount and count totals'
         'employee_id' => $this->employee->id,
         'status' => 'paid',
         'amount' => 40,
+        'net_amount' => 40,
         'currency' => 'AED',
         'request_date' => '2026-08-12',
     ]);
@@ -476,11 +479,19 @@ test('employee benefit request list includes per-status amount and count totals'
         ->getJson('/api/v1/benefits/requests?per_page=1')
         ->assertOk()
         ->assertJsonPath('data.pagination.total', 2)
+        ->assertJsonPath('data.total_amount_claim', 140)
+        ->assertJsonPath('data.total_count_claim', 2)
+        ->assertJsonPath('data.total_amount_approved', 40)
+        ->assertJsonPath('data.total_count_approved', 1)
         ->assertJsonPath('data.total_amount_submitted', 100)
         ->assertJsonPath('data.total_count_submitted', 1)
         ->assertJsonPath('data.total_amount_paid', 40)
         ->assertJsonPath('data.total_count_paid', 1)
         ->assertJsonPath('data.currency_paid', 'AED')
+        ->assertJsonPath('data.total_amount_otp', 0)
+        ->assertJsonPath('data.total_count_otp', 0)
+        ->assertJsonPath('data.total_amount_deductions', 0)
+        ->assertJsonPath('data.total_count_deductions', 0)
         ->assertJsonMissingPath('data.total_count_completed')
         ->assertJsonPath('data.total_count_rejected', 0)
         ->assertJsonPath('data.currency_rejected', null);

@@ -68,6 +68,7 @@ class BenefitApprovalService
                 $lockedRequest->update([
                     'status' => 'approved',
                     'amount' => $amount,
+                    'net_amount' => $amount,
                     'currency' => strtoupper($currency),
                 ]);
                 $lockedRequest->approvalStatuses()->create([
@@ -75,6 +76,8 @@ class BenefitApprovalService
                     'done_on' => now(),
                     'comments' => $comments,
                     'status' => 'approved',
+                    'amount' => (float) $amount,
+                    'currency' => strtoupper($currency),
                 ]);
             });
         } catch (Throwable $exception) {
@@ -124,6 +127,8 @@ class BenefitApprovalService
                 'done_on' => now(),
                 'comments' => $comments,
                 'status' => 'rejected',
+                'amount' => (float) ($lockedRequest->amount ?? 0),
+                'currency' => $lockedRequest->currency ?: 'AED',
             ]);
         });
 
@@ -160,6 +165,8 @@ class BenefitApprovalService
                 'done_by' => $userId,
                 'done_on' => now(),
                 'status' => BenefitRequestStatus::Paid->value,
+                'amount' => (float) ($lockedRequest->net_amount ?: $lockedRequest->amount ?: 0),
+                'currency' => $lockedRequest->currency ?: 'AED',
             ]);
         });
 

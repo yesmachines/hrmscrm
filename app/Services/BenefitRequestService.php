@@ -209,6 +209,8 @@ class BenefitRequestService
                     'done_on' => now(),
                     'comments' => null,
                     'status' => 'submitted',
+                    'amount' => (float) ($benefitRequest->amount ?? 0),
+                    'currency' => $benefitRequest->currency ?: 'AED',
                 ]);
 
                 return $benefitRequest->load([
