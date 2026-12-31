@@ -273,24 +273,53 @@ class DeductionController extends Controller
         $sourceTotals = ['reward' => 0, 'benefits' => 0, 'salary' => 0];
 
         if ($employee !== null) {
+            $currentMonthStart = now()->startOfMonth()->toDateString();
+            $currentMonthEnd = now()->endOfMonth()->toDateString();
             $deductionRows = Deduction::query()
                 ->with('deductionType:id,deduction_name')
                 ->withSum('recoveries', 'recovered_amount')
+                ->withSum([
+                    'recoveries as current_month_recovered_amount' => fn ($query) => $query
+                        ->whereBetween('recovered_on', [$currentMonthStart, $currentMonthEnd]),
+                ], 'recovered_amount')
                 ->where('employee_id', $employee->id)
                 ->whereIn('status', ['pending', 'active'])
                 ->orderByDesc('id')
                 ->get();
 
-            $deductions = $deductionRows->map(fn (Deduction $deduction): array => [
-                'id' => $deduction->id,
-                'deduction_type' => $deduction->deductionType?->deduction_name,
-                'total_amount' => (float) $deduction->total_amount,
-                'remaining_amount' => max(0, (float) $deduction->total_amount - (float) ($deduction->recoveries_sum_recovered_amount ?? 0)),
-                'currency' => $deduction->currency,
-                'paid_back' => $deduction->paid_back,
-                'installment_amount' => (float) $deduction->installment_amount,
-                'status' => $deduction->status,
-            ])->all();
+            $deductions = $deductionRows
+                ->map(function (Deduction $deduction): ?array {
+                    $totalRecovered = (float) ($deduction->recoveries_sum_recovered_amount ?? 0);
+                    $remainingAmount = max(0, (float) $deduction->total_amount - $totalRecovered);
+                    $currentMonthRecovered = (float) ($deduction->current_month_recovered_amount ?? 0);
+                    $installmentAmount = (float) $deduction->installment_amount;
+                    $applyAmount = $deduction->paid_back === 'installment'
+                        ? min(max(0, $installmentAmount - $currentMonthRecovered), $remainingAmount)
+                        : $remainingAmount;
+
+                    if ($remainingAmount <= 0 || $applyAmount <= 0) {
+                        return null;
+                    }
+
+                    if ($deduction->paid_back === 'installment' && $currentMonthRecovered >= $installmentAmount) {
+                        return null;
+                    }
+
+                    return [
+                        'id' => $deduction->id,
+                        'deduction_type' => $deduction->deductionType?->deduction_name,
+                        'total_amount' => (float) $deduction->total_amount,
+                        'remaining_amount' => $remainingAmount,
+                        'apply_amount' => $applyAmount,
+                        'currency' => $deduction->currency,
+                        'paid_back' => $deduction->paid_back,
+                        'installment_amount' => $installmentAmount,
+                        'status' => $deduction->status,
+                    ];
+                })
+                ->filter()
+                ->values()
+                ->all();
 
             $totalDeductionAmount = $deductionRows->sum(fn (Deduction $deduction): float => (float) $deduction->total_amount);
             $outstandingDeductionAmount = $deductionRows->sum(fn (Deduction $deduction): float => max(0, (float) $deduction->total_amount - (float) ($deduction->recoveries_sum_recovered_amount ?? 0)));
@@ -388,6 +417,13 @@ class DeductionController extends Controller
             $deductionIds = collect($validated['applications'])->pluck('deduction_id')->unique()->all();
             $deductions = Deduction::query()
                 ->withSum('recoveries', 'recovered_amount')
+                ->withSum([
+                    'recoveries as current_month_recovered_amount' => fn ($query) => $query
+                        ->whereBetween('recovered_on', [
+                            now()->startOfMonth()->toDateString(),
+                            now()->endOfMonth()->toDateString(),
+                        ]),
+                ], 'recovered_amount')
                 ->whereKey($deductionIds)
                 ->where('employee_id', $employee->id)
                 ->whereIn('status', ['pending', 'active'])
@@ -433,7 +469,18 @@ class DeductionController extends Controller
                     ]);
                 }
 
-                $remainingToAllocate = $amount;
+                $amountToApply = $amount;
+                if ($deduction->paid_back === 'installment') {
+                    $currentMonthRecovered = (float) ($deduction->current_month_recovered_amount ?? 0);
+                    $currentMonthBalance = max(0, (float) $deduction->installment_amount - $currentMonthRecovered);
+                    $amountToApply = min($amount, $currentMonthBalance);
+                }
+
+                if ($amountToApply <= 0.005) {
+                    continue;
+                }
+
+                $remainingToAllocate = $amountToApply;
                 foreach ($validated['source_ids'] as $sourceId) {
                     $sourceId = (int) $sourceId;
                     $available = $sourceAmounts[$sourceId];
@@ -474,7 +521,7 @@ class DeductionController extends Controller
                     $this->addHistory($deduction, (int) $request->user()->id, "Deduction applied to {$validated['source_type']} source #{$sourceId}.");
                 }
 
-                $allocatedAmount = $amount - $remainingToAllocate;
+                $allocatedAmount = $amountToApply - $remainingToAllocate;
                 if ($allocatedAmount <= 0.005) {
                     continue;
                 }
@@ -484,6 +531,11 @@ class DeductionController extends Controller
                 $deduction->update(['status' => $status]);
             }
         });
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => 'Deductions applied successfully.',
+        ]);
 
         return to_route('deductions.apply', ['employee_id' => $validated['employee_id']]);
     }
@@ -569,7 +621,7 @@ class DeductionController extends Controller
             } else {
                 $grossSalary = (float) $source->gross_salary;
                 $source->forceFill([
-                    'gross_salary' => max(0, $grossSalary - $allocation),
+                    'net_salary' => max(0, $grossSalary - $allocation),
                     'status' => 1,
                 ])->save();
             }
@@ -602,7 +654,7 @@ class DeductionController extends Controller
                 $amount = (float) $source->amount;
                 $newAmount = max(0, $amount - $allocation);
                 $source->forceFill([
-                    'amount' => $newAmount,
+                    'net_amount' => $newAmount,
                     'status' => $newAmount <= 0 ? 'paid' : $source->status,
                 ])->save();
                 $historyAmount = $newAmount;

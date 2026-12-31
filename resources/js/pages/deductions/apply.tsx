@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
@@ -19,6 +19,7 @@ type Deduction = {
     deduction_type: string | null;
     total_amount: number;
     remaining_amount: number;
+    apply_amount: number;
     currency: string;
     paid_back: 'installment' | 'one_time';
     installment_amount: number;
@@ -49,6 +50,7 @@ export default function DeductionsApply({
     const [selectedSourceIds, setSelectedSourceIds] = useState<number[]>([]);
     const [amounts, setAmounts] = useState<Record<number, string>>({});
     const [selectedDeductionIds, setSelectedDeductionIds] = useState<number[]>([]);
+    const pageErrors = usePage().props.errors as Record<string, string>;
     const { data, setData, transform, post, processing, errors } = useForm({
         employee_id: selectedEmployeeId ? String(selectedEmployeeId) : '',
         source_type: sourceType,
@@ -59,9 +61,7 @@ export default function DeductionsApply({
 
     const sourceRows = sources[sourceType];
     const defaultAmount = (deduction: Deduction) =>
-        deduction.paid_back === 'one_time'
-            ? String(deduction.remaining_amount)
-            : String(deduction.installment_amount);
+        String(deduction.apply_amount);
 
     const submit = () => {
         const applications = deductions
@@ -152,8 +152,13 @@ export default function DeductionsApply({
                                 </tbody>
                             </table>
                         </div>
-                        <InputError message={errors.applications} />
-                        <InputError message={errors.source_ids} />
+                        {Object.entries(pageErrors).length > 0 && (
+                            <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+                                {Object.entries(pageErrors).map(([key, message]) => (
+                                    <div key={key}>{message}</div>
+                                ))}
+                            </div>
+                        )}
 
                         <div>
                             <Label>Remark</Label>
