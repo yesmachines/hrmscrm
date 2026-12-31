@@ -128,11 +128,10 @@ class RewardController extends Controller
 
         $buckets = [
             'Total Claim' => ['count' => 0, 'currencies' => []],
-            'Total Approved' => ['count' => 0, 'currencies' => []],
-            'Total Rejected' => ['count' => 0, 'currencies' => []],
+            'Total Approval' => ['count' => 0, 'currencies' => []],
             'Total Paid' => ['count' => 0, 'currencies' => []],
+            'Total Rejected' => ['count' => 0, 'currencies' => []],
             'Total OTP' => ['count' => 0, 'currencies' => []],
-            'Total OTPAD' => ['count' => 0, 'currencies' => []],
         ];
 
         $addToBucket = static function (string $label, ?string $currency, float $amount) use (&$buckets): void {
@@ -147,31 +146,21 @@ class RewardController extends Controller
             $totalPaid = (float) $reward->total_paid > 0
                 ? (float) $reward->total_paid
                 : ($reward->payment_status === 'paid' ? $approvalAmount : 0.0);
-            $remainingPayable = (float) $reward->remaining_payable > 0
-                ? (float) $reward->remaining_payable
-                : $approvalAmount;
 
             $addToBucket('Total Claim', $reward->currency, $claimAmount);
 
             if ($reward->status === 'approved') {
-                $addToBucket('Total Approved', $reward->currency, $approvalAmount);
-                if ((float) $reward->approval_amount > 0 && $claimAmount > (float) $reward->approval_amount) {
-                    $addToBucket('Total Rejected', $reward->currency, $claimAmount - (float) $reward->approval_amount);
+                $addToBucket('Total Approval', $reward->currency, $approvalAmount);
+
+                if ($reward->payment_status !== 'paid') {
+                    $addToBucket('Total OTP', $reward->currency, $approvalAmount);
                 }
             } elseif ($reward->status === 'rejected') {
                 $addToBucket('Total Rejected', $reward->currency, $claimAmount);
             }
 
-            if ($totalPaid > 0 || $reward->payment_status === 'paid') {
+            if ($reward->payment_status === 'paid') {
                 $addToBucket('Total Paid', $reward->currency, $totalPaid);
-            }
-
-            if ($reward->status === 'approved' && $reward->payment_status === 'OTP') {
-                $addToBucket('Total OTP', $reward->currency, $remainingPayable);
-            }
-
-            if ($reward->status === 'approved' && $reward->payment_status === 'OTPAD') {
-                $addToBucket('Total OTPAD', $reward->currency, $remainingPayable);
             }
         }
 
