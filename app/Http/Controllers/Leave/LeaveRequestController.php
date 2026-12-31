@@ -76,7 +76,8 @@ class LeaveRequestController extends Controller
         });
 
         $leaveTypes = LeaveType::query()
-            ->select('id', 'leave_name', 'code', 'is_paid', 'requires_attachment', 'status', 'gender', 'requires_handover')
+            ->with('policies:id,leave_type_id,organisation_id,requires_attachment,requires_handover')
+            ->select('id', 'leave_name', 'code', 'is_paid', 'status', 'gender')
             ->orderByRaw('CASE WHEN status = 1 THEN 0 ELSE 1 END')
             ->orderBy('leave_name')
             ->get();
@@ -325,7 +326,7 @@ class LeaveRequestController extends Controller
             'employee:id,user_id,employee_code,designation,department_id,image_url',
             'employee.user:id,name,email',
             'employee.department:id,name',
-            'leaveType:id,leave_name,is_paid,requires_handover',
+            'leaveType:id,leave_name,is_paid',
             'files',
             'details',
             'histories' => function ($query) {
@@ -360,7 +361,7 @@ class LeaveRequestController extends Controller
             'employee:id,user_id,emp_num,employee_code,designation,department_id',
             'employee.user:id,name',
             'employee.department:id,name',
-            'leaveType:id,leave_name,code,requires_handover',
+            'leaveType:id,leave_name,code',
             'details',
             'files',
         ]);
@@ -384,7 +385,8 @@ class LeaveRequestController extends Controller
         });
 
         $leaveTypes = LeaveType::query()
-            ->select('id', 'leave_name', 'code', 'is_paid', 'requires_attachment', 'status', 'gender', 'requires_handover')
+            ->with('policies:id,leave_type_id,organisation_id,requires_attachment,requires_handover')
+            ->select('id', 'leave_name', 'code', 'is_paid', 'status', 'gender')
             ->orderByRaw('CASE WHEN status = 1 THEN 0 ELSE 1 END')
             ->orderBy('leave_name')
             ->get();

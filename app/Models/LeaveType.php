@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -21,6 +22,9 @@ class LeaveType extends Model
     use SoftDeletes;
 
     public $timestamps = false;
+
+    /** @var list<string> */
+    protected $appends = ['requires_attachment', 'requires_handover'];
 
     public static function normalizeGender(?string $gender): ?string
     {
@@ -84,6 +88,40 @@ class LeaveType extends Model
             'status' => 'integer',
             'religion' => 'string',
         ];
+    }
+
+    protected function requiresAttachment(): Attribute
+    {
+        return Attribute::make(
+            get: function ($value): bool {
+                if ($value !== null) {
+                    return (bool) $value;
+                }
+
+                if ($this->relationLoaded('policies')) {
+                    return $this->policies->contains(fn (LeavePolicy $policy): bool => (bool) $policy->requires_attachment);
+                }
+
+                return $this->policies()->where('requires_attachment', true)->exists();
+            },
+        );
+    }
+
+    protected function requiresHandover(): Attribute
+    {
+        return Attribute::make(
+            get: function ($value): bool {
+                if ($value !== null) {
+                    return (bool) $value;
+                }
+
+                if ($this->relationLoaded('policies')) {
+                    return $this->policies->contains(fn (LeavePolicy $policy): bool => (bool) $policy->requires_handover);
+                }
+
+                return $this->policies()->where('requires_handover', true)->exists();
+            },
+        );
     }
 
     public function policies(): HasMany
