@@ -213,6 +213,8 @@ Route::middleware(['auth', EnsureHrmsLoginRole::class])->group(function () {
     Route::patch('reward-categories/{reward_category}/status', [RewardCategoryController::class, 'updateStatus'])->name('reward-categories.update-status');
 
     // Deductions Module
+    Route::get('deductions/template', [DeductionController::class, 'downloadTemplate'])->name('deductions.template');
+    Route::post('deductions/bulk-import', [DeductionController::class, 'bulkImport'])->name('deductions.bulk-import');
     Route::resource('deductions', DeductionController::class)
         ->only(['index', 'create', 'store', 'edit', 'update', 'destroy']);
     Route::get('deductions/apply', [DeductionController::class, 'apply'])->name('deductions.apply');

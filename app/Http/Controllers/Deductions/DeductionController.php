@@ -3,20 +3,23 @@
 namespace App\Http\Controllers\Deductions;
 
 use App\Http\Controllers\Controller;
+use App\Models\BenefitRequest;
 use App\Models\Deduction;
 use App\Models\DeductionHistory;
 use App\Models\DeductionRecovery;
 use App\Models\DeductionType;
-use App\Models\BenefitRequest;
 use App\Models\MonthlySalary;
 use App\Models\Reward;
 use App\Models\SalesCrm\Employee;
 use App\Models\SalesCrm\User as SalesCrmUser;
+use App\Services\DeductionBulkImportService;
+use App\Support\Xlsx;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -75,12 +78,75 @@ class DeductionController extends Controller
 
         return Inertia::render('deductions/index', [
             'deductions' => $deductions,
+            'importResult' => fn () => $request->session()->get('deduction_import_result'),
             'filters' => [
                 'search' => $search,
                 'status' => $status,
                 'per_page' => (int) ($validated['per_page'] ?? 10),
             ],
         ]);
+    }
+
+    public function downloadTemplate(Request $request, DeductionBulkImportService $importService): HttpResponse
+    {
+        $format = strtolower((string) $request->query('format', 'excel'));
+
+        if ($format === 'csv') {
+            $csv = $importService->generateTemplateCsv();
+
+            return response($csv, 200, [
+                'Content-Type' => 'text/csv; charset=UTF-8',
+                'Content-Disposition' => 'attachment; filename="deductions_bulk_import_template.csv"',
+            ]);
+        }
+
+        $workbook = $importService->generateTemplateExcel();
+
+        return response($workbook, 200, [
+            'Content-Type' => Xlsx::MIME_TYPE,
+            'Content-Disposition' => 'attachment; filename="deductions_bulk_import_template.xlsx"',
+        ]);
+    }
+
+    public function bulkImport(Request $request, DeductionBulkImportService $importService): RedirectResponse
+    {
+        $user = $request->user();
+        if (! $user) {
+            abort(403);
+        }
+
+        $request->validate([
+            'file' => ['required', 'file', 'extensions:csv,txt,xlsx', 'max:5120'],
+        ]);
+
+        try {
+            $file = $request->file('file');
+            $result = strtolower($file->getClientOriginalExtension()) === 'xlsx'
+                ? $importService->importExcel($file, $user)
+                : $importService->importCsv($file, $user);
+
+            if ($result['failed_count'] > 0) {
+                $errorMsg = "Imported {$result['imported_count']} records, but {$result['failed_count']} failed. First error: ".($result['errors'][0]['error'] ?? 'Unknown error');
+
+                return redirect()->route('deductions.index')->with([
+                    'warning' => $errorMsg,
+                    'deduction_import_result' => [
+                        'importedCount' => $result['imported_count'],
+                        'errors' => array_column($result['errors'], 'error'),
+                    ],
+                ]);
+            }
+
+            return redirect()->route('deductions.index')
+                ->with('success', "Successfully imported all {$result['imported_count']} deductions.");
+        } catch (\InvalidArgumentException $e) {
+            return redirect()->route('deductions.index')
+                ->with('error', $e->getMessage())
+                ->withErrors(['file' => $e->getMessage()]);
+        } catch (\Throwable $e) {
+            return redirect()->route('deductions.index')
+                ->with('error', 'Bulk import failed: '.$e->getMessage());
+        }
     }
 
     public function create(): Response
@@ -401,9 +467,9 @@ class DeductionController extends Controller
     private function sourceAmount(Reward|BenefitRequest|MonthlySalary $source, string $sourceType): float
     {
         return match ($sourceType) {
-            'reward' => $this->rewardSourceAmount($source instanceof Reward ? $source : throw new \InvalidArgumentException()),
-            'benefits' => (float) ($source instanceof BenefitRequest ? $source->amount : throw new \InvalidArgumentException()),
-            'salary' => (float) ($source instanceof MonthlySalary ? $source->net_salary : throw new \InvalidArgumentException()),
+            'reward' => $this->rewardSourceAmount($source instanceof Reward ? $source : throw new \InvalidArgumentException),
+            'benefits' => (float) ($source instanceof BenefitRequest ? $source->amount : throw new \InvalidArgumentException),
+            'salary' => (float) ($source instanceof MonthlySalary ? $source->net_salary : throw new \InvalidArgumentException),
         };
     }
 
