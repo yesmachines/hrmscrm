@@ -311,7 +311,7 @@ class BenefitRequestController extends Controller
             } elseif ($row->status === BenefitRequestStatus::Rejected->value) {
                 $addToBucket('Total Rejection', $row->currency, $netAmount);
             } elseif ($row->status === BenefitRequestStatus::Approved->value) {
-                $addToBucket('Open to Pay', $row->currency, $netAmount);
+                $addToBucket('Open to Pay', $row->currency, $amount);
             }
 
             if (! in_array($row->status, [BenefitRequestStatus::Rejected->value, BenefitRequestStatus::Submitted->value], true) && $netAmount > 0 && $amount > $netAmount) {

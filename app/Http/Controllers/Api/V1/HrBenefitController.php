@@ -543,7 +543,7 @@ class HrBenefitController extends Controller
             $totals["total_count_{$status}"] = $count;
 
             if ($status === BenefitRequestStatus::Approved->value) {
-                $totals['total_amount_otp'] = $netAmount;
+                $totals['total_amount_otp'] = $amount;
                 $totals['total_count_otp'] = $count;
             }
 

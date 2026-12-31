@@ -406,7 +406,7 @@ class BenefitController extends Controller
             $totals["currency_{$status}"] = $currency !== '' && $currency === $statusTotals?->max_currency ? $currency : null;
 
             if ($status === BenefitRequestStatus::Approved->value) {
-                $totals['total_amount_otp'] = $netAmount;
+                $totals['total_amount_otp'] = $amount;
                 $totals['total_count_otp'] = $count;
             }
 

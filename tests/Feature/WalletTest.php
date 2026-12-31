@@ -216,15 +216,37 @@ test('wallet divides by months worked from joining_date when employee joined in 
         ->assertJsonPath('data.net_average_earning.per_month', 1000);
 });
 
-test('wallet api returns nov cutoff month with nov cutoff label by default', function () {
+test('wallet api returns nov cutoff month with nov cutoff label by default and includes dec benefits', function () {
     config()->set('params.wallet.cutoff_month', '2026-11');
 
-    [$user] = createWalletTestEmployee();
+    [$user, $employee, $organisation] = createWalletTestEmployee();
+    $benefitType = BenefitType::factory()->create(['organisation_id' => $organisation->id]);
+    BenefitRequest::factory()->create([
+        'benefit_type_id' => $benefitType->id,
+        'employee_id' => $employee->id,
+        'amount' => 6500,
+        'net_amount' => 0,
+        'currency' => 'AED',
+        'status' => 'approved',
+        'request_date' => '2026-12-15',
+    ]);
+    MonthlySalary::query()->create([
+        'employee_id' => $employee->emp_num,
+        'gross_salary' => 5000,
+        'net_salary' => 5000,
+        'currency' => 'AED',
+        'salary_month' => '2026-12-01',
+        'status' => MonthlySalary::STATUS_ACTIVE,
+    ]);
+
     Sanctum::actingAs($user);
 
     $this->getJson(route('api.v1.wallet'))
         ->assertOk()
         ->assertJsonPath('data.cutoff_month', '2026-11')
         ->assertJsonPath('data.cutoff_label', 'Till Nov-2026')
-        ->assertJsonPath('data.net_average_earning.cutoff_label', 'Till Nov-2026');
+        ->assertJsonPath('data.net_average_earning.cutoff_label', 'Till Nov-2026')
+        ->assertJsonPath('data.salary.total_amount', 0)
+        ->assertJsonPath('data.benefits.main_amount', 6500)
+        ->assertJsonPath('data.benefits.sub_amount', 6500);
 });

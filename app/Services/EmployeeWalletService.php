@@ -94,11 +94,14 @@ class EmployeeWalletService
         $rewardsTotal = round((float) $rewardStats->sum('total_amount'), 2);
         $rewardsCount = (int) $rewardStats->sum('total_count');
 
-        // 3. Benefits (Approved + Paid for main_amount, Approved only for sub_amount)
+        // 3. Benefits (Approved + Paid for main_amount, Approved only for sub_amount; Dec cutoff when wallet cutoff is Nov)
+        $benefitsCutoffEnd = $resolvedCutoff === '2026-11'
+            ? $cutoffStart->copy()->endOfYear()
+            : $cutoffEnd;
         $benefitStats = BenefitRequest::query()
             ->where('employee_id', $employee->id)
             ->whereIn('status', ['approved', 'paid'])
-            ->whereBetween('request_date', [$yearStart->toDateString(), $cutoffEnd->toDateString()])
+            ->whereBetween('request_date', [$yearStart->toDateString(), $benefitsCutoffEnd->toDateString()])
             ->selectRaw('status, COALESCE(SUM(amount), 0) as total_amount, COUNT(*) as total_count')
             ->groupBy('status')
             ->get()
@@ -214,10 +217,13 @@ class EmployeeWalletService
             ->get()
             ->keyBy('submitted_by');
 
+        $benefitsCutoffEnd = $resolvedCutoff === '2026-11'
+            ? $cutoffStart->copy()->endOfYear()
+            : $cutoffEnd;
         $benefitsByEmp = BenefitRequest::query()
             ->whereIn('employee_id', $employeeIds)
             ->whereIn('status', ['approved', 'paid'])
-            ->whereBetween('request_date', [$yearStart->toDateString(), $cutoffEnd->toDateString()])
+            ->whereBetween('request_date', [$yearStart->toDateString(), $benefitsCutoffEnd->toDateString()])
             ->selectRaw('employee_id, SUM(amount) as total_amount, COUNT(*) as total_count')
             ->groupBy('employee_id')
             ->get()
