@@ -368,21 +368,52 @@ class BenefitController extends Controller
             ->setEagerLoads([]);
 
         $totalsByStatus = (clone $baseQuery)
-            ->selectRaw('status, COUNT(*) AS status_count, COALESCE(SUM(amount), 0) AS status_amount, COALESCE(SUM(net_amount), 0) AS status_net_amount')
+            ->selectRaw('
+                status,
+                COUNT(*) AS status_count,
+                COALESCE(SUM(amount), 0) AS status_amount,
+                COALESCE(SUM(net_amount), 0) AS status_net_amount,
+                COALESCE(SUM(CASE WHEN COALESCE(amount, 0) > COALESCE(net_amount, 0) THEN COALESCE(amount, 0) - COALESCE(net_amount, 0) ELSE 0 END), 0) AS deduction_amount,
+                SUM(CASE WHEN COALESCE(amount, 0) > COALESCE(net_amount, 0) THEN 1 ELSE 0 END) AS deduction_count
+            ')
             ->selectRaw("MIN(CASE WHEN amount IS NOT NULL THEN COALESCE(currency, '') END) AS min_currency")
             ->selectRaw("MAX(CASE WHEN amount IS NOT NULL THEN COALESCE(currency, '') END) AS max_currency")
             ->groupBy('status')
             ->get()
             ->keyBy('status');
 
-        $totals = [];
+        $totals = [
+            'total_amount_claim' => 0.0,
+            'total_count_claim' => 0,
+            'total_amount_otp' => 0.0,
+            'total_count_otp' => 0,
+            'total_amount_deductions' => 0.0,
+            'total_count_deductions' => 0,
+        ];
 
         foreach (BenefitRequestStatus::ALL_STATUSES as $status) {
             $statusTotals = $totalsByStatus->get($status);
             $currency = $statusTotals?->min_currency;
-            $totals["total_amount_{$status}"] = round((float) ($statusTotals?->status_amount ?? 0), 2);
-            $totals["total_count_{$status}"] = (int) ($statusTotals?->status_count ?? 0);
+            $count = (int) ($statusTotals?->status_count ?? 0);
+            $amount = round((float) ($statusTotals?->status_amount ?? 0), 2);
+            $netAmount = round((float) ($statusTotals?->status_net_amount ?? 0), 2);
+
+            $totals["total_amount_{$status}"] = match ($status) {
+                'paid', 'rejected' => $netAmount,
+                default => $amount,
+            };
+            $totals["total_count_{$status}"] = $count;
             $totals["currency_{$status}"] = $currency !== '' && $currency === $statusTotals?->max_currency ? $currency : null;
+
+            if ($status === BenefitRequestStatus::Approved->value) {
+                $totals['total_amount_otp'] = $netAmount;
+                $totals['total_count_otp'] = $count;
+            }
+
+            if (! in_array($status, [BenefitRequestStatus::Rejected->value, BenefitRequestStatus::Submitted->value], true)) {
+                $totals['total_amount_deductions'] = round($totals['total_amount_deductions'] + (float) ($statusTotals?->deduction_amount ?? 0), 2);
+                $totals['total_count_deductions'] += (int) ($statusTotals?->deduction_count ?? 0);
+            }
         }
 
         // Current year's sum of amounts (all statuses)
@@ -397,37 +428,12 @@ class BenefitController extends Controller
         // Total Approved = Paid + Approved (not yet paid), using amount
         $approvedRow = $totalsByStatus->get(BenefitRequestStatus::Approved->value);
         $paidRow = $totalsByStatus->get(BenefitRequestStatus::Paid->value);
-        $rejectedRow = $totalsByStatus->get(BenefitRequestStatus::Rejected->value);
 
         $totals['total_amount_approved'] = round(
             (float) ($approvedRow?->status_amount ?? 0) + (float) ($paidRow?->status_amount ?? 0),
             2,
         );
         $totals['total_count_approved'] = (int) ($approvedRow?->status_count ?? 0) + (int) ($paidRow?->status_count ?? 0);
-
-        // Total Paid = sum of net_amount where status = paid
-        $totals['total_amount_paid'] = round((float) ($paidRow?->status_net_amount ?? 0), 2);
-        $totals['total_count_paid'] = (int) ($paidRow?->status_count ?? 0);
-
-        // Total Rejection = sum of net_amount where status = rejected
-        $totals['total_amount_rejected'] = round((float) ($rejectedRow?->status_net_amount ?? 0), 2);
-        $totals['total_count_rejected'] = (int) ($rejectedRow?->status_count ?? 0);
-
-        // Open to Pay = sum of net_amount where status = approved (not paid)
-        $totals['total_amount_otp'] = round((float) ($approvedRow?->status_net_amount ?? 0), 2);
-        $totals['total_count_otp'] = (int) ($approvedRow?->status_count ?? 0);
-
-        // Deductions = amount - net_amount, excluding rejected and submitted (pending)
-        $deductionRow = (clone $baseQuery)
-            ->whereNotIn('status', [
-                BenefitRequestStatus::Rejected->value,
-                BenefitRequestStatus::Submitted->value,
-            ])
-            ->selectRaw('COUNT(*) AS ded_count, COALESCE(SUM(amount - net_amount), 0) AS ded_amount')
-            ->first();
-
-        $totals['total_amount_deductions'] = round((float) ($deductionRow?->ded_amount ?? 0), 2);
-        $totals['total_count_deductions'] = (int) ($deductionRow?->ded_count ?? 0);
 
         return $totals;
     }

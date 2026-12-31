@@ -29,6 +29,7 @@ use Illuminate\Support\Carbon;
     'remarks',
     'status',
     'amount',
+    'net_amount',
     'currency',
     'net_amount',
     'relationship',
