@@ -23,7 +23,7 @@ class WalletController extends Controller
         ]);
 
         $cutoffMonth = $walletService->cutoffMonth();
-        $cutoffStart = Carbon::createFromFormat('Y-m', $cutoffMonth)->startOfMonth();
+        $cutoffStart = Carbon::createFromFormat('!Y-m', $cutoffMonth)->startOfMonth();
         $cutoffLabel = 'Till '.$cutoffStart->format('M-Y');
         $completedMonths = (int) $cutoffStart->month;
 
