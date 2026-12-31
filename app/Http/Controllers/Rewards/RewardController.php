@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -40,13 +41,19 @@ class RewardController extends Controller
         $summary = [
             'total_claims' => Reward::query()->count(),
             'paid_this_month' => (float) Reward::query()
-                ->where('status', 'paid')
+                ->where('payment_status', 'paid')
                 ->whereBetween('updated_at', [$currentMonthStart, $currentMonthEnd])
-                ->sum('amount'),
+                ->sum(DB::raw('CASE WHEN total_paid > 0 THEN total_paid ELSE amount END')),
             'pending_count' => Reward::query()->where('status', 'pending')->count(),
             'pending_amount' => (float) Reward::query()->where('status', 'pending')->sum('amount'),
-            'approved_count' => Reward::query()->where('status', 'approved')->count(),
-            'approved_amount' => (float) Reward::query()->where('status', 'approved')->sum('amount'),
+            'approved_count' => Reward::query()
+                ->where('status', 'approved')
+                ->where('payment_status', '!=', 'paid')
+                ->count(),
+            'approved_amount' => (float) Reward::query()
+                ->where('status', 'approved')
+                ->where('payment_status', '!=', 'paid')
+                ->sum(DB::raw('CASE WHEN remaining_payable > 0 THEN remaining_payable WHEN approval_amount > 0 THEN approval_amount ELSE amount END')),
         ];
 
         $query = Reward::query()
@@ -58,6 +65,7 @@ class RewardController extends Controller
             ]);
 
         $statusTotals = ClaimStatusTotals::forQuery(Reward::query());
+        $listingTotals = $this->buildListingTotals();
         $this->applyFilters($query, $request);
         $this->applyStatusFilter($query, $request);
 
@@ -87,6 +95,7 @@ class RewardController extends Controller
             'summary' => $summary,
             'rewards' => $rewards,
             'statusTotals' => $statusTotals,
+            'listingTotals' => $listingTotals,
             'categories' => $categories,
             'employees' => $employees->where('status', 1)->values(),
             'employeeOptions' => $employees->map(fn (Employee $employee): array => [
@@ -98,6 +107,93 @@ class RewardController extends Controller
             'filters' => $request->only(['status', 'category_id', 'employee_id', 'date_filter', 'search', 'date_from', 'date_to']),
             'isHrOrFinance' => $isHrOrFinance,
         ]);
+    }
+
+    /**
+     * Build reward listing totals grouped by currency for Claim, Approved, Rejected, Paid, OTP, and OTPAD.
+     *
+     * @return list<array{status: string, count: int, amounts: list<array{currency: ?string, amount: string}>}>
+     */
+    private function buildListingTotals(): array
+    {
+        $rewards = Reward::query()->get([
+            'status',
+            'payment_status',
+            'amount',
+            'approval_amount',
+            'total_paid',
+            'remaining_payable',
+            'currency',
+        ]);
+
+        $buckets = [
+            'Total Claim' => ['count' => 0, 'currencies' => []],
+            'Total Approved' => ['count' => 0, 'currencies' => []],
+            'Total Rejected' => ['count' => 0, 'currencies' => []],
+            'Total Paid' => ['count' => 0, 'currencies' => []],
+            'Total OTP' => ['count' => 0, 'currencies' => []],
+            'Total OTPAD' => ['count' => 0, 'currencies' => []],
+        ];
+
+        $addToBucket = static function (string $label, ?string $currency, float $amount) use (&$buckets): void {
+            $curr = $currency ?: 'AED';
+            $buckets[$label]['count']++;
+            $buckets[$label]['currencies'][$curr] = ($buckets[$label]['currencies'][$curr] ?? 0.0) + $amount;
+        };
+
+        foreach ($rewards as $reward) {
+            $claimAmount = (float) $reward->amount;
+            $approvalAmount = (float) $reward->approval_amount > 0 ? (float) $reward->approval_amount : $claimAmount;
+            $totalPaid = (float) $reward->total_paid > 0
+                ? (float) $reward->total_paid
+                : ($reward->payment_status === 'paid' ? $approvalAmount : 0.0);
+            $remainingPayable = (float) $reward->remaining_payable > 0
+                ? (float) $reward->remaining_payable
+                : $approvalAmount;
+
+            $addToBucket('Total Claim', $reward->currency, $claimAmount);
+
+            if ($reward->status === 'approved') {
+                $addToBucket('Total Approved', $reward->currency, $approvalAmount);
+                if ((float) $reward->approval_amount > 0 && $claimAmount > (float) $reward->approval_amount) {
+                    $addToBucket('Total Rejected', $reward->currency, $claimAmount - (float) $reward->approval_amount);
+                }
+            } elseif ($reward->status === 'rejected') {
+                $addToBucket('Total Rejected', $reward->currency, $claimAmount);
+            }
+
+            if ($totalPaid > 0 || $reward->payment_status === 'paid') {
+                $addToBucket('Total Paid', $reward->currency, $totalPaid);
+            }
+
+            if ($reward->status === 'approved' && $reward->payment_status === 'OTP') {
+                $addToBucket('Total OTP', $reward->currency, $remainingPayable);
+            }
+
+            if ($reward->status === 'approved' && $reward->payment_status === 'OTPAD') {
+                $addToBucket('Total OTPAD', $reward->currency, $remainingPayable);
+            }
+        }
+
+        $result = [];
+        foreach ($buckets as $label => $data) {
+            ksort($data['currencies']);
+            $amounts = [];
+            foreach ($data['currencies'] as $currency => $amount) {
+                $amounts[] = [
+                    'currency' => $currency,
+                    'amount' => number_format($amount, 2, '.', ''),
+                ];
+            }
+
+            $result[] = [
+                'status' => $label,
+                'count' => $data['count'],
+                'amounts' => $amounts,
+            ];
+        }
+
+        return $result;
     }
 
     /**
@@ -192,7 +288,16 @@ class RewardController extends Controller
     private function applyStatusFilter(Builder $query, Request $request): void
     {
         if ($request->filled('status') && $request->input('status') !== 'all') {
-            $query->where('status', $request->input('status'));
+            $status = (string) $request->input('status');
+            if ($status === 'paid') {
+                $query->where('payment_status', 'paid');
+            } elseif ($status === 'approved') {
+                $query->where('status', 'approved')->where('payment_status', '!=', 'paid');
+            } elseif (in_array($status, Reward::PAYMENT_STATUSES, true)) {
+                $query->where('payment_status', $status);
+            } else {
+                $query->where('status', $status);
+            }
         }
     }
 
@@ -205,17 +310,19 @@ class RewardController extends Controller
             'category_id' => ['required', 'exists:reward_categories,id'],
             'submitted_by' => ['nullable', 'exists:salescrm.employees,id'],
             'amount' => ['required', 'numeric', 'min:0.01'],
+            'approval_amount' => ['nullable', 'numeric', 'min:0.01'],
             'currency' => ['nullable', 'string', 'max:10'],
             'description' => ['required', 'string'],
             'document' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
             'status' => ['nullable', Rule::in(['pending', 'approved', 'paid'])],
+            'payment_status' => ['nullable', Rule::in(Reward::PAYMENT_STATUSES)],
             'submitted_date' => ['nullable', 'date'],
             'comments' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $status = $validated['status'] ?? 'pending';
+        $requestedStatus = $validated['status'] ?? 'pending';
 
-        if (in_array($status, ['approved', 'paid'], true)) {
+        if (in_array($requestedStatus, ['approved', 'paid'], true)) {
             $user = $request->user();
             if (! $user || ! SalesCrmRoles::userHasAnyRole((int) $user->id, ['admin', 'hr', 'finance'])) {
                 abort(403, 'Only HR, Finance, and Admin users can add approved or paid rewards.');
@@ -251,19 +358,40 @@ class RewardController extends Controller
             ? Carbon::parse($validated['submitted_date'])
             : now();
 
+        $currency = $validated['currency'] ?? 'AED';
+        $amount = round((float) $validated['amount'], 2);
+        $dbStatus = $requestedStatus === 'paid' ? 'approved' : $requestedStatus;
+        $requestedPaymentStatus = $validated['payment_status'] ?? null;
+        $paymentStatus = match (true) {
+            $requestedStatus === 'pending' => 'not_applicable',
+            $requestedStatus === 'paid' => 'paid',
+            $requestedPaymentStatus !== null && $requestedPaymentStatus !== 'not_applicable' => $requestedPaymentStatus,
+            default => 'OTP',
+        };
+        $approvalAmount = $dbStatus === 'approved'
+            ? round((float) ($validated['approval_amount'] ?? $amount), 2)
+            : 0.0;
+        $totalPaid = $paymentStatus === 'paid' ? $approvalAmount : 0.0;
+        $remainingPayable = ($dbStatus === 'approved' && $paymentStatus !== 'paid') ? $approvalAmount : 0.0;
+
         $reward = Reward::query()->create([
             'category_id' => $validated['category_id'],
             'submitted_by' => $employeeId,
             'claim_no' => $claimNo,
             'description' => $validated['description'],
-            'amount' => $validated['amount'],
-            'currency' => $validated['currency'] ?? 'AED',
+            'amount' => $amount,
+            'currency' => $currency,
+            'approval_amount' => $approvalAmount,
+            'total_deduction' => 0.0,
+            'total_paid' => $totalPaid,
+            'remaining_payable' => $remainingPayable,
             'document_file' => $filePath,
             'submitted_date' => $submittedDate,
-            'status' => $status,
+            'status' => $dbStatus,
+            'payment_status' => $paymentStatus,
         ]);
 
-        $defaultComment = match ($status) {
+        $defaultComment = match ($requestedStatus) {
             'paid' => 'Existing reward recorded as paid.',
             'approved' => 'Existing reward recorded as approved.',
             default => 'Claim applied and submitted for approval.',
@@ -274,11 +402,14 @@ class RewardController extends Controller
             'done_by' => $request->user()?->id ?? 1,
             'done_on' => $submittedDate,
             'comments' => ! empty($validated['comments']) ? $validated['comments'] : $defaultComment,
-            'status' => $status,
+            'status' => $dbStatus,
+            'payment_status' => $paymentStatus,
+            'amount' => $amount,
+            'currency' => $currency,
         ]);
 
         $notifications = app(NotificationService::class);
-        if ($status === 'pending' && $employeeId) {
+        if ($requestedStatus === 'pending' && $employeeId) {
             $employee = Employee::query()->with('user:id,name')->find($employeeId);
             $employeeName = $employee?->user?->name ?? $employee?->emp_num ?? 'An employee';
             $notifications->notifyRoles(
@@ -293,13 +424,13 @@ class RewardController extends Controller
                 actorName: $employeeName,
                 employeeId: (int) $employeeId,
             );
-        } elseif ($employeeId && in_array($status, ['approved', 'paid'], true)) {
+        } elseif ($employeeId && in_array($requestedStatus, ['approved', 'paid'], true)) {
             $notifications->notifyEmployee(
                 employee: (int) $employeeId,
-                event: $status === 'paid' ? NotificationType::RewardPaid : NotificationType::RewardApproved,
+                event: $requestedStatus === 'paid' ? NotificationType::RewardPaid : NotificationType::RewardApproved,
                 module: NotificationModule::Reward,
-                title: 'Reward '.ucfirst($status),
-                body: "Your reward claim {$claimNo} ({$reward->currency} {$reward->amount}) was recorded as {$status}.",
+                title: 'Reward '.ucfirst($requestedStatus),
+                body: "Your reward claim {$claimNo} ({$reward->currency} {$reward->amount}) was recorded as {$requestedStatus}.",
                 entityId: (int) $reward->id,
                 route: '/rewards',
             );
@@ -323,6 +454,7 @@ class RewardController extends Controller
             'category_id' => ['required', 'exists:reward_categories,id'],
             'submitted_by' => ['nullable', 'exists:salescrm.employees,id'],
             'amount' => ['required', 'numeric', 'min:0.01'],
+            'approval_amount' => ['nullable', 'numeric', 'min:0'],
             'currency' => ['nullable', 'string', 'max:10'],
             'description' => ['required', 'string'],
             'document' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
@@ -330,9 +462,9 @@ class RewardController extends Controller
             'comments' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $previousAmount = number_format((float) $reward->amount, 2, '.', '');
+        $isApproved = $reward->status === 'approved';
+        $previousAmount = number_format((float) ($isApproved && (float) $reward->approval_amount > 0 ? $reward->approval_amount : $reward->amount), 2, '.', '');
         $previousCurrency = $reward->currency ?: 'AED';
-        $newAmount = number_format((float) $validated['amount'], 2, '.', '');
         $newCurrency = $validated['currency'] ?? $previousCurrency;
 
         $filePath = $reward->document_file;
@@ -343,17 +475,35 @@ class RewardController extends Controller
             $filePath = $request->file('document')->store('rewards', 'public');
         }
 
-        $reward->update([
+        $updateData = [
             'category_id' => $validated['category_id'],
             'submitted_by' => $validated['submitted_by'] ?? $reward->submitted_by,
-            'amount' => $validated['amount'],
             'currency' => $newCurrency,
             'description' => $validated['description'],
             'document_file' => $filePath,
             'submitted_date' => ! empty($validated['submitted_date'])
                 ? Carbon::parse($validated['submitted_date'])
                 : $reward->submitted_date,
-        ]);
+        ];
+
+        if ($isApproved) {
+            // Keep claim amount untouched when editing an approved reward; save edited value to approval_amount
+            $newApprovalAmount = round((float) ($validated['approval_amount'] ?? $validated['amount']), 2);
+            $newRemaining = max(0.0, round($newApprovalAmount - (float) $reward->total_deduction - (float) $reward->total_paid, 2));
+            $newPaymentStatus = $newRemaining <= 0
+                ? 'paid'
+                : ((float) $reward->total_deduction > 0 ? 'OTPAD' : 'OTP');
+
+            $updateData['approval_amount'] = $newApprovalAmount;
+            $updateData['remaining_payable'] = $newRemaining;
+            $updateData['payment_status'] = $newPaymentStatus;
+            $newAmount = number_format($newApprovalAmount, 2, '.', '');
+        } else {
+            $updateData['amount'] = $validated['amount'];
+            $newAmount = number_format((float) $validated['amount'], 2, '.', '');
+        }
+
+        $reward->update($updateData);
 
         $comment = trim((string) ($validated['comments'] ?? ''));
         if ($comment === '') {
@@ -367,6 +517,9 @@ class RewardController extends Controller
             'done_on' => now(),
             'comments' => $comment,
             'status' => $reward->status,
+            'payment_status' => $reward->payment_status ?: 'not_applicable',
+            'amount' => (float) $newAmount,
+            'currency' => $newCurrency,
         ]);
 
         return redirect()->route('rewards.index')
@@ -379,52 +532,126 @@ class RewardController extends Controller
     public function updateStatus(Request $request, Reward $reward): RedirectResponse
     {
         $validated = $request->validate([
-            'status' => ['required', Rule::in(['approved', 'paid', 'rejected'])],
+            'status' => ['required', Rule::in(['approved', 'paid', 'rejected', 'cancelled'])],
+            'approval_amount' => ['nullable', 'numeric', 'min:0.01'],
+            'paid_amount' => ['nullable', 'numeric', 'min:0.01'],
             'comments' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $newStatus = $validated['status'];
+        $action = $validated['status'];
         $comments = $validated['comments'] ?? null;
 
         // Finance and Admin can approve or mark as paid.
-        if (in_array($newStatus, ['approved', 'paid'], true)) {
+        if (in_array($action, ['approved', 'paid'], true)) {
             $user = $request->user();
             if (! $user || ! SalesCrmRoles::userHasAnyRole((int) $user->id, ['finance', 'admin'])) {
                 abort(403, 'Only Finance or Admin users can approve or pay reward claims.');
             }
         }
 
-        if ($newStatus === 'rejected' && empty($comments)) {
+        if ($action === 'rejected' && empty($comments)) {
             return back()->withErrors(['comments' => 'Please provide a reason for rejecting this claim.']);
         }
 
-        $reward->update([
-            'status' => $newStatus,
-        ]);
+        $currency = $reward->currency ?: 'AED';
+        $historyAmount = (float) $reward->amount;
+
+        if ($action === 'approved') {
+            $approvedAmount = isset($validated['approval_amount'])
+                ? round((float) $validated['approval_amount'], 2)
+                : (float) $reward->amount;
+
+            if ($approvedAmount > (float) $reward->amount) {
+                return back()->withErrors(['approval_amount' => 'Approval amount cannot exceed the claim amount.']);
+            }
+
+            $remainingPayable = max(0.0, round($approvedAmount - (float) $reward->total_deduction - (float) $reward->total_paid, 2));
+            $paymentStatus = $remainingPayable <= 0
+                ? 'paid'
+                : ((float) $reward->total_deduction > 0 ? 'OTPAD' : 'OTP');
+
+            $reward->update([
+                'status' => 'approved',
+                'payment_status' => $paymentStatus,
+                'approval_amount' => $approvedAmount,
+                'remaining_payable' => $remainingPayable,
+            ]);
+
+            $historyAmount = $approvedAmount;
+            $dbStatus = 'approved';
+            $dbPaymentStatus = $paymentStatus;
+        } elseif ($action === 'paid') {
+            $effectiveApproval = (float) $reward->approval_amount > 0
+                ? (float) $reward->approval_amount
+                : (float) $reward->amount;
+            $currentPayable = (float) $reward->remaining_payable > 0
+                ? (float) $reward->remaining_payable
+                : max(0.0, round($effectiveApproval - (float) $reward->total_deduction - (float) $reward->total_paid, 2));
+
+            $paidAmount = isset($validated['paid_amount'])
+                ? round((float) $validated['paid_amount'], 2)
+                : $currentPayable;
+
+            if ($paidAmount <= 0 || $paidAmount > $currentPayable) {
+                return back()->withErrors(['paid_amount' => 'Paid amount must be greater than 0 and cannot exceed remaining payable.']);
+            }
+
+            $newTotalPaid = round((float) $reward->total_paid + $paidAmount, 2);
+            $newRemaining = max(0.0, round($effectiveApproval - (float) $reward->total_deduction - $newTotalPaid, 2));
+            $paymentStatus = $newRemaining <= 0
+                ? 'paid'
+                : ((float) $reward->total_deduction > 0 ? 'OTPAD' : 'OTP');
+
+            $reward->update([
+                'status' => 'approved',
+                'payment_status' => $paymentStatus,
+                'approval_amount' => $effectiveApproval,
+                'total_paid' => $newTotalPaid,
+                'remaining_payable' => $newRemaining,
+            ]);
+
+            $historyAmount = $paidAmount;
+            $dbStatus = 'approved';
+            $dbPaymentStatus = $paymentStatus;
+        } else {
+            $reward->update([
+                'status' => $action,
+                'payment_status' => 'not_applicable',
+                'remaining_payable' => 0,
+            ]);
+
+            $historyAmount = 0.0;
+            $dbStatus = $action;
+            $dbPaymentStatus = 'not_applicable';
+        }
 
         $reward->approvalStatuses()->create([
             'done_by' => $request->user()?->id ?? 1,
             'done_on' => now(),
-            'comments' => $comments ?: ucfirst($newStatus).' by HR/Management.',
-            'status' => $newStatus,
+            'comments' => $comments ?: ucfirst($action).' by HR/Management.',
+            'status' => $dbStatus,
+            'payment_status' => $dbPaymentStatus,
+            'amount' => $historyAmount,
+            'currency' => $currency,
         ]);
 
         if ($reward->submitted_by) {
-            $body = match ($newStatus) {
-                'paid' => "Your reward claim {$reward->claim_no} ({$reward->currency} {$reward->amount}) has been marked as Paid.",
+            $body = match ($action) {
+                'paid' => "Your reward claim {$reward->claim_no} ({$currency} ".number_format($historyAmount, 2).") payment was recorded (Payment status: {$dbPaymentStatus}).",
                 'rejected' => "Your reward claim {$reward->claim_no} was rejected. Reason: {$comments}",
-                default => "Your reward claim {$reward->claim_no} ({$reward->currency} {$reward->amount}) was approved.",
+                'cancelled' => "Your reward claim {$reward->claim_no} was cancelled.",
+                default => "Your reward claim {$reward->claim_no} ({$currency} ".number_format($historyAmount, 2).') was approved.',
             };
 
             app(NotificationService::class)->notifyEmployee(
                 employee: (int) $reward->submitted_by,
-                event: match ($newStatus) {
+                event: match ($action) {
                     'paid' => NotificationType::RewardPaid,
-                    'rejected' => NotificationType::RewardRejected,
+                    'rejected', 'cancelled' => NotificationType::RewardRejected,
                     default => NotificationType::RewardApproved,
                 },
                 module: NotificationModule::Reward,
-                title: 'Reward '.ucfirst($newStatus),
+                title: 'Reward '.ucfirst($action),
                 body: $body,
                 entityId: (int) $reward->id,
                 route: '/rewards',
@@ -432,7 +659,7 @@ class RewardController extends Controller
         }
 
         return redirect()->route('rewards.index')
-            ->with('success', "Reward claim {$reward->claim_no} updated to {$newStatus}.");
+            ->with('success', "Reward claim {$reward->claim_no} updated successfully.");
     }
 
     /**
@@ -454,7 +681,7 @@ class RewardController extends Controller
             $roles = $approval->doneByUser?->roleNames() ?? [];
 
             return (in_array($approval->status, ['approved', 'paid'], true) && in_array('finance', $roles, true))
-                || ($approval->status === 'paid' && in_array('admin', $roles, true));
+                || (($approval->status === 'paid' || $approval->payment_status === 'paid') && in_array('admin', $roles, true));
         });
 
         return response()->view('rewards.claim-voucher', [

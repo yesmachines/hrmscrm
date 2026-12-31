@@ -2,7 +2,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { CheckCircle2, Clock, Eye, Mail, Search, XCircle } from 'lucide-react';
 import { useRef, useState } from 'react';
 import Heading from '@/components/heading';
-import Pagination from '@/components/pagination';
+import { PaginationFooter } from '@/components/pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -320,9 +320,15 @@ export default function LetterRequestsIndex({ requests, filters }: Props) {
                             )}
                         </tbody>
                     </table>
-                </div>
 
-                <Pagination links={requests.links} />
+                    <PaginationFooter
+                        currentPage={requests.current_page}
+                        lastPage={requests.last_page}
+                        total={requests.total}
+                        itemLabel="requests"
+                        links={requests.links}
+                    />
+                </div>
             </div>
         </>
     );

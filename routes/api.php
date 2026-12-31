@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\AssetDashboardController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BenefitController;
 use App\Http\Controllers\Api\V1\DashboardController;
+use App\Http\Controllers\Api\V1\DeductionController;
 use App\Http\Controllers\Api\V1\DepartmentController;
 use App\Http\Controllers\Api\V1\DocumentController;
 use App\Http\Controllers\Api\V1\EmployeeController;
@@ -143,6 +144,12 @@ Route::prefix('v1')->group(function () {
         // Employee monthly salary history (read-only, scoped to the authenticated employee).
         Route::get('salary', [SalaryController::class, 'index'])->name('api.v1.salary.index');
 
+        // Deductions Endpoints (Employee Self-Service)
+        Route::get('deductions/statuses', [DeductionController::class, 'statuses'])->name('api.v1.deductions.statuses');
+        Route::get('deductions/types', [DeductionController::class, 'types'])->name('api.v1.deductions.types');
+        Route::get('deductions', [DeductionController::class, 'index'])->name('api.v1.deductions.index');
+        Route::get('deductions/{id}', [DeductionController::class, 'show'])->whereNumber('id')->name('api.v1.deductions.show');
+
         // Socials Endpoints
         Route::get('socials', [SocialController::class, 'index'])->name('api.v1.socials.index');
         Route::post('socials', [SocialController::class, 'store'])->name('api.v1.socials.store');
@@ -261,7 +268,7 @@ Route::middleware(['auth:sanctum', 'role:hr,admin,finance'])->prefix('v1/hr')->g
 
     // Documents
     Route::get('documents/categories', [DocumentController::class, 'categories'])->name('api.v1.hr.documents.categories');
-    Route::get('documents/types', [DocumentController::class, 'types'])->name('api.v1.hr.documents.types');
+    Route::get('documents/types', [DocumentController::class, 'hrTypes'])->name('api.v1.hr.documents.types');
     Route::get('documents/types/{document_type}/blank-form', [DocumentController::class, 'blankForm'])->name('api.v1.hr.documents.blank-form');
     Route::get('documents', [DocumentController::class, 'hrIndex'])->name('api.v1.hr.documents.index');
     Route::post('documents', [DocumentController::class, 'hrStore'])->name('api.v1.hr.documents.store');
@@ -315,6 +322,15 @@ Route::middleware(['auth:sanctum', 'role:hr,admin,finance'])->prefix('v1/hr')->g
     Route::post('rewards', [RewardController::class, 'hrStore'])->name('api.v1.hr.rewards.store');
     Route::get('rewards/{id}', [RewardController::class, 'hrShow'])->name('api.v1.hr.rewards.show');
     Route::post('rewards/{id}/status', [RewardController::class, 'updateHrStatus'])->name('api.v1.hr.rewards.status');
+
+    // Deductions (HR & Finance)
+    Route::get('deductions/statuses', [DeductionController::class, 'statuses'])->name('api.v1.hr.deductions.statuses');
+    Route::get('deductions/types', [DeductionController::class, 'types'])->name('api.v1.hr.deductions.types');
+    Route::get('deductions', [DeductionController::class, 'hrIndex'])->name('api.v1.hr.deductions.index');
+    Route::post('deductions', [DeductionController::class, 'hrStore'])->name('api.v1.hr.deductions.store');
+    Route::post('deductions/recover', [DeductionController::class, 'hrRecover'])->name('api.v1.hr.deductions.recover');
+    Route::get('deductions/{id}', [DeductionController::class, 'hrShow'])->whereNumber('id')->name('api.v1.hr.deductions.show');
+    Route::match(['put', 'patch'], 'deductions/{id}', [DeductionController::class, 'hrUpdate'])->whereNumber('id')->name('api.v1.hr.deductions.update');
 
     // Socials
     Route::get('socials', [SocialController::class, 'index'])->name('api.v1.hr.socials.index');

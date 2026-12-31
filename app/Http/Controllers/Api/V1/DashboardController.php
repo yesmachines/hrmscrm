@@ -85,8 +85,8 @@ class DashboardController extends Controller
             $baseRewardQuery->where('category_id', (int) $request->input('category_id'));
         }
 
-        // Approved & Paid are considered earned rewards
-        $earnedRewardQuery = (clone $baseRewardQuery)->whereIn('status', ['approved', 'paid']);
+        // Approved rewards are considered earned rewards (payment_status tracks OTP / OTPAD / paid)
+        $earnedRewardQuery = (clone $baseRewardQuery)->where('status', 'approved');
 
         // Month reward metrics
         $monthRewardQuery = (clone $earnedRewardQuery)->whereBetween('submitted_date', [$monthStart, $monthEnd]);
@@ -97,14 +97,14 @@ class DashboardController extends Controller
         $yearRewardQuery = (clone $earnedRewardQuery)->whereBetween('submitted_date', [$yearStart, $yearEnd]);
         $yearRewardAmount = (float) $yearRewardQuery->sum('amount');
         $yearRewardCount = $yearRewardQuery->count();
-        $yearPaidRewardQuery = (clone $yearRewardQuery)->where('status', 'paid');
-        $yearApprovedRewardQuery = (clone $yearRewardQuery)->where('status', 'approved');
+        $yearPaidRewardQuery = (clone $yearRewardQuery)->where('payment_status', 'paid');
+        $yearApprovedRewardQuery = (clone $yearRewardQuery)->where('payment_status', '!=', 'paid');
 
         // Lifetime total reward metrics
         $totalRewardAmount = (float) (clone $earnedRewardQuery)->sum('amount');
         $totalRewardCount = (clone $earnedRewardQuery)->count();
-        $totalPaidRewardQuery = (clone $earnedRewardQuery)->where('status', 'paid');
-        $totalApprovedRewardQuery = (clone $earnedRewardQuery)->where('status', 'approved');
+        $totalPaidRewardQuery = (clone $earnedRewardQuery)->where('payment_status', 'paid');
+        $totalApprovedRewardQuery = (clone $earnedRewardQuery)->where('payment_status', '!=', 'paid');
 
         // Pending nominations count
         $pendingRewardCount = (clone $baseRewardQuery)->where('status', 'pending')->count();
@@ -137,6 +137,11 @@ class DashboardController extends Controller
                 'amount',
                 'currency',
                 'status',
+                'payment_status',
+                'approval_amount',
+                'total_deduction',
+                'total_paid',
+                'remaining_payable',
                 'submitted_date',
                 'description',
             ]);

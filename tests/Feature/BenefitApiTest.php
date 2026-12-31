@@ -48,12 +48,44 @@ beforeEach(function () {
     ]);
 });
 
-test('authenticated users can list benefit request statuses', function () {
+test('authenticated users can list benefit request statuses with total counts', function () {
     $this->getJson('/api/v1/benefits/statuses')->assertUnauthorized();
+
+    BenefitRequest::factory()->count(2)->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $this->employee->id,
+        'status' => 'submitted',
+    ]);
+    BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $this->employee->id,
+        'status' => 'paid',
+    ]);
+
+    $otherUser = SalesCrmUser::factory()->create();
+    $otherEmployee = Employee::query()->create([
+        'user_id' => $otherUser->id,
+        'organisation_id' => $this->organisation->id,
+        'emp_num' => 'BEN-'.Str::upper(Str::random(6)),
+        'designation' => 'Employee',
+        'division' => 'Operations',
+        'joining_date' => today()->subYears(3)->toDateString(),
+        'status' => 1,
+    ]);
+    BenefitRequest::factory()->create([
+        'benefit_type_id' => $this->benefitType->id,
+        'employee_id' => $otherEmployee->id,
+        'status' => 'approved',
+    ]);
 
     $this->withToken($this->token)->getJson('/api/v1/benefits/statuses')
         ->assertOk()
-        ->assertJsonPath('data.statuses.4', ['value' => 'paid', 'label' => 'Paid'])
+        ->assertJsonPath('data.statuses.0', ['value' => 'draft', 'label' => 'Draft', 'total_count' => 0])
+        ->assertJsonPath('data.statuses.1', ['value' => 'submitted', 'label' => 'Submitted', 'total_count' => 2])
+        ->assertJsonPath('data.statuses.2', ['value' => 'approved', 'label' => 'Approved', 'total_count' => 0])
+        ->assertJsonPath('data.statuses.3', ['value' => 'rejected', 'label' => 'Rejected', 'total_count' => 0])
+        ->assertJsonPath('data.statuses.4', ['value' => 'paid', 'label' => 'Paid', 'total_count' => 1])
+        ->assertJsonPath('data.statuses.5', ['value' => 'cancelled', 'label' => 'Cancelled', 'total_count' => 0])
         ->assertJsonCount(6, 'data.statuses');
 });
 

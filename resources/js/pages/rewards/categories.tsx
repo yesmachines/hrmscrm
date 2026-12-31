@@ -10,7 +10,7 @@ import {
     XCircle,
 } from 'lucide-react';
 import Heading from '@/components/heading';
-import Pagination from '@/components/pagination';
+import { PaginationFooter } from '@/components/pagination';
 import SearchInput from '@/components/search-input';
 import StatusToggle from '@/components/status-toggle';
 import { Badge } from '@/components/ui/badge';
@@ -322,18 +322,22 @@ export default function RewardCategoriesIndex({
                             </tbody>
                         </table>
                     </div>
-                </div>
 
-                <Pagination
-                    links={categories.links}
-                    perPage={categories.per_page}
-                    onPerPageChange={(per_page) =>
-                        router.get('/reward-categories', { ...filters, per_page }, {
-                            preserveState: true,
-                            preserveScroll: true,
-                        })
-                    }
-                />
+                    <PaginationFooter
+                        currentPage={categories.current_page}
+                        lastPage={categories.last_page}
+                        total={categories.total}
+                        itemLabel="categories"
+                        links={categories.links}
+                        perPage={categories.per_page}
+                        onPerPageChange={(per_page) =>
+                            router.get('/reward-categories', { ...filters, per_page }, {
+                                preserveState: true,
+                                preserveScroll: true,
+                            })
+                        }
+                    />
+                </div>
             </div>
 
             {/* Modal: Create Reward Category */}

@@ -14,6 +14,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'done_on',
     'comments',
     'status',
+    'payment_status',
+    'amount',
+    'currency',
 ])]
 class RewardApprovalStatus extends Model
 {
@@ -28,6 +31,7 @@ class RewardApprovalStatus extends Model
             'reward_id' => 'integer',
             'done_by' => 'integer',
             'done_on' => 'datetime',
+            'amount' => 'decimal:2',
         ];
     }
 

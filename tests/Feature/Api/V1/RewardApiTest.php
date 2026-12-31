@@ -83,14 +83,35 @@ test('reward categories can be searched by name or short code', function () {
         ->assertJsonPath('data.0.reward_name', $name);
 });
 
-test('authenticated users can list reward statuses', function () {
+test('authenticated users can list reward statuses with total counts', function () {
     $this->getJson('/api/v1/rewards/statuses')->assertUnauthorized();
+
+    $category = RewardCategory::factory()->create();
+
+    Reward::factory()->count(2)->create([
+        'category_id' => $category->id,
+        'submitted_by' => $this->regularEmployee->id,
+        'status' => 'pending',
+    ]);
+    Reward::factory()->create([
+        'category_id' => $category->id,
+        'submitted_by' => $this->regularEmployee->id,
+        'status' => 'paid',
+    ]);
+    // Other employee's rewards must not be included in the authenticated employee's counts.
+    Reward::factory()->create([
+        'category_id' => $category->id,
+        'submitted_by' => $this->hrEmployee->id,
+        'status' => 'approved',
+    ]);
 
     $this->withToken($this->regularToken)
         ->getJson('/api/v1/rewards/statuses')
         ->assertOk()
-        ->assertJsonPath('data.statuses.0', ['value' => 'pending', 'label' => 'Pending'])
-        ->assertJsonPath('data.statuses.2', ['value' => 'paid', 'label' => 'Paid'])
+        ->assertJsonPath('data.statuses.0', ['value' => 'pending', 'label' => 'Pending', 'total_count' => 2])
+        ->assertJsonPath('data.statuses.1', ['value' => 'approved', 'label' => 'Approved', 'total_count' => 0])
+        ->assertJsonPath('data.statuses.2', ['value' => 'paid', 'label' => 'Paid', 'total_count' => 1])
+        ->assertJsonPath('data.statuses.3', ['value' => 'rejected', 'label' => 'Rejected', 'total_count' => 0])
         ->assertJsonCount(4, 'data.statuses');
 });
 
@@ -214,7 +235,8 @@ test('regular employee can view other employees achieved rewards but not pending
         'category_id' => $category->id,
         'submitted_by' => $this->hrEmployee->id,
         'amount' => 6000,
-        'status' => 'paid',
+        'status' => 'approved',
+        'payment_status' => 'paid',
     ]);
 
     Reward::factory()->create([
@@ -250,7 +272,8 @@ test('regular employee achievers endpoint filters by category, year and month', 
         'category_id' => $category->id,
         'submitted_by' => $this->hrEmployee->id,
         'amount' => 2500,
-        'status' => 'paid',
+        'status' => 'approved',
+        'payment_status' => 'paid',
         'submitted_date' => '2026-11-10',
     ]);
 
@@ -266,7 +289,8 @@ test('regular employee achievers endpoint filters by category, year and month', 
         'category_id' => $otherCategory->id,
         'submitted_by' => $this->hrEmployee->id,
         'amount' => 7000,
-        'status' => 'paid',
+        'status' => 'approved',
+        'payment_status' => 'paid',
         'submitted_date' => '2026-11-10',
     ]);
 
@@ -338,15 +362,18 @@ test('hr user can add an existing paid reward for an employee via hr endpoint', 
 
     $response->assertCreated()
         ->assertJsonPath('statusCode', 201)
-        ->assertJsonPath('data.status', 'paid');
+        ->assertJsonPath('data.status', 'approved')
+        ->assertJsonPath('data.payment_status', 'paid');
 
     $reward = Reward::latest('id')->first();
-    expect($reward->status)->toBe('paid');
+    expect($reward->status)->toBe('approved')
+        ->and($reward->payment_status)->toBe('paid');
     expect($reward->submitted_date->format('Y-m-d'))->toBe('2025-11-20');
 
     $this->assertDatabaseHas('reward_approval_statuses', [
         'reward_id' => $reward->id,
-        'status' => 'paid',
+        'status' => 'approved',
+        'payment_status' => 'paid',
         'done_by' => $this->hrUser->id,
         'comments' => 'Disbursed in November payroll.',
     ]);
@@ -412,18 +439,23 @@ test('employee and HR reward payloads name status dates date', function () {
     $reward = Reward::factory()->create([
         'category_id' => $category->id,
         'submitted_by' => $this->regularEmployee->id,
-        'status' => 'paid',
+        'status' => 'approved',
+        'payment_status' => 'paid',
     ]);
     $reward->approvalStatuses()->createMany([
         [
             'done_by' => $this->hrUser->id,
             'done_on' => '2026-06-03 09:00:00',
             'status' => 'approved',
+            'payment_status' => 'OTP',
+            'currency' => 'AED',
         ],
         [
             'done_by' => $this->hrUser->id,
             'done_on' => '2026-06-08 09:00:00',
-            'status' => 'paid',
+            'status' => 'approved',
+            'payment_status' => 'paid',
+            'currency' => 'AED',
         ],
     ]);
 
@@ -453,15 +485,16 @@ test('employee and HR reward lists include per-status amount and count totals', 
     $category = RewardCategory::factory()->create();
 
     foreach ([
-        [$this->regularEmployee->id, 'pending', 100],
-        [$this->regularEmployee->id, 'pending', 50],
-        [$this->regularEmployee->id, 'approved', 200],
-        [$this->hrEmployee->id, 'paid', 300],
-    ] as [$employeeId, $status, $amount]) {
+        [$this->regularEmployee->id, 'pending', 'not_applicable', 100],
+        [$this->regularEmployee->id, 'pending', 'not_applicable', 50],
+        [$this->regularEmployee->id, 'approved', 'OTP', 200],
+        [$this->hrEmployee->id, 'approved', 'paid', 300],
+    ] as [$employeeId, $status, $paymentStatus, $amount]) {
         Reward::factory()->create([
             'category_id' => $category->id,
             'submitted_by' => $employeeId,
             'status' => $status,
+            'payment_status' => $paymentStatus,
             'amount' => $amount,
         ]);
     }
@@ -517,12 +550,15 @@ test('finance user can mark reward as paid via hr status endpoint', function () 
 
     $response->assertOk()
         ->assertJsonPath('statusCode', 200)
-        ->assertJsonPath('data.status', 'paid');
+        ->assertJsonPath('data.status', 'approved')
+        ->assertJsonPath('data.payment_status', 'paid');
 
-    expect($reward->fresh()->status)->toBe('paid');
+    expect($reward->fresh()->status)->toBe('approved')
+        ->and($reward->fresh()->payment_status)->toBe('paid');
     $this->assertDatabaseHas('reward_approval_statuses', [
         'reward_id' => $reward->id,
-        'status' => 'paid',
+        'status' => 'approved',
+        'payment_status' => 'paid',
         'done_by' => $financeUser->id,
         'comments' => 'Paid via direct bank deposit ref #883921.',
     ]);
@@ -619,7 +655,8 @@ test('employee can fetch their reward summary stats for mobile dashboard', funct
         'category_id' => $category->id,
         'submitted_by' => $this->regularEmployee->id,
         'amount' => 1000,
-        'status' => 'paid',
+        'status' => 'approved',
+        'payment_status' => 'paid',
         'submitted_date' => now()->startOfYear()->addDays(10),
     ]);
 
@@ -628,7 +665,8 @@ test('employee can fetch their reward summary stats for mobile dashboard', funct
         'category_id' => $category->id,
         'submitted_by' => $this->regularEmployee->id,
         'amount' => 800,
-        'status' => 'paid',
+        'status' => 'approved',
+        'payment_status' => 'paid',
         'submitted_date' => now()->subYears(2)->toDateString(),
     ]);
 
@@ -733,7 +771,8 @@ test('employee can fetch recognition recipients for last quarter and last month'
     Reward::factory()->create([
         'category_id' => $categories['GOAT']->id,
         'submitted_by' => $latestEmployee->id,
-        'status' => 'paid',
+        'status' => 'approved',
+        'payment_status' => 'paid',
         'submitted_date' => now()->startOfQuarter()->addDays(1),
     ]);
 
@@ -749,7 +788,8 @@ test('employee can fetch recognition recipients for last quarter and last month'
     Reward::factory()->create([
         'category_id' => $categories['INDUSTRIAL-PHOTOGRAPHY']->id,
         'submitted_by' => $latestEmployee->id,
-        'status' => 'paid',
+        'status' => 'approved',
+        'payment_status' => 'paid',
         'submitted_date' => $lastMonthStart->copy()->addDays(6),
     ]);
     Reward::factory()->create([
@@ -761,7 +801,8 @@ test('employee can fetch recognition recipients for last quarter and last month'
     Reward::factory()->create([
         'category_id' => $categories['INDUSTRIAL-PHOTOGRAPHY']->id,
         'submitted_by' => $this->hrEmployee->id,
-        'status' => 'paid',
+        'status' => 'approved',
+        'payment_status' => 'paid',
         'submitted_date' => $lastMonthStart->copy()->addDays(2),
     ]);
     Reward::factory()->create([
@@ -774,7 +815,8 @@ test('employee can fetch recognition recipients for last quarter and last month'
     Reward::factory()->create([
         'category_id' => $categories['INDUSTRIAL-PHOTOGRAPHY']->id,
         'submitted_by' => $additionalEmployees['earlier']->id,
-        'status' => 'paid',
+        'status' => 'approved',
+        'payment_status' => 'paid',
         'submitted_date' => now()->startOfMonth()->addDay(),
     ]);
 

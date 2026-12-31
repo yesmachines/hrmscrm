@@ -14,7 +14,7 @@ import {
 } from '@/actions/App/Http/Controllers/Employees/EmployeeProfileImportController';
 import EmployeeCombobox from '@/components/employee-combobox';
 import Heading from '@/components/heading';
-import Pagination from '@/components/pagination';
+import { PaginationFooter } from '@/components/pagination';
 import type { PaginationLink } from '@/components/pagination';
 import RowActionsMenu from '@/components/row-actions-menu';
 import SearchInput from '@/components/search-input';
@@ -387,16 +387,12 @@ export default function EmployeesIndex({
                             )}
                         </tbody>
                     </table>
-                </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="text-sm text-muted-foreground">
-                        {Object.keys(filters).length > 0
-                            ? 'Matching employees'
-                            : 'Total employees'}
-                        : {employees.total.toLocaleString()}
-                    </p>
-                    <Pagination
+                    <PaginationFooter
+                        currentPage={employees.current_page}
+                        lastPage={employees.last_page}
+                        total={employees.total}
+                        itemLabel="employees"
                         links={employees.links}
                         perPage={employees.per_page}
                         onPerPageChange={(perPage) =>

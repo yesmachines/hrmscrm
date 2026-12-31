@@ -27,6 +27,7 @@ class DatabaseSeeder extends Seeder
             BenefitTypeSeeder::class,
             EventSeeder::class,
             RewardCategorySeeder::class,
+            DeductionTypeSeeder::class,
             WorkFromHomeSeeder::class,
             LeaveTemplateSeeder::class,
         ]);

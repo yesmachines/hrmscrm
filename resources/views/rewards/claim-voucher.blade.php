@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Reward Claim Voucher - {{ $reward->claim_no }}</title>
+    <link rel="icon" href="/logo.png" type="image/png">
+    <link rel="apple-touch-icon" href="/logo.png">
     <style>
         * {
             box-sizing: border-box;
@@ -29,7 +31,7 @@
             display: flex;
             justify-content: space-between;
             align-items: flex-start;
-            border-bottom: 2px solid #0284c7;
+            border-bottom: 2px solid #9dc33b;
             padding-bottom: 20px;
             margin-bottom: 30px;
         }
@@ -43,7 +45,7 @@
             font-size: 13px;
             text-transform: uppercase;
             font-weight: 700;
-            color: #0284c7;
+            color: #5b7a13;
             letter-spacing: 1px;
             margin-top: 4px;
         }
@@ -53,7 +55,7 @@
         .claim-number {
             font-size: 20px;
             font-weight: 800;
-            color: #0369a1;
+            color: #5b7a13;
             font-family: monospace;
         }
         .status-pill {
@@ -103,8 +105,8 @@
         }
 
         .highlight-box {
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
+            background: #edf7f5;
+            border: 1px solid #cce7e1;
             border-radius: 8px;
             padding: 16px;
             margin-bottom: 24px;
@@ -182,7 +184,7 @@
             margin-bottom: 20px;
         }
         .btn {
-            background: #0284c7;
+            background: #9dc33b;
             color: #ffffff;
             padding: 10px 20px;
             border-radius: 8px;
@@ -193,7 +195,7 @@
             text-decoration: none;
             box-shadow: 0 2px 4px rgba(0,0,0,0.1);
         }
-        .btn:hover { background: #0369a1; }
+        .btn:hover { background: #8ab02f; }
         .btn-outline {
             background: #ffffff;
             color: #475569;
@@ -225,6 +227,9 @@
             <div class="claim-badge">
                 <div class="claim-number">{{ $reward->claim_no }}</div>
                 <div class="status-pill status-{{ $reward->status }}">{{ $reward->status }}</div>
+                @if ($reward->payment_status && $reward->payment_status !== 'not_applicable')
+                    <div class="status-pill status-{{ $reward->payment_status === 'paid' ? 'paid' : 'approved' }}">{{ strtoupper($reward->payment_status) }}</div>
+                @endif
             </div>
         </div>
 
@@ -303,7 +308,7 @@
                 @forelse ($reward->approvalStatuses as $history)
                     <tr>
                         <td>
-                            <strong style="text-transform: capitalize; color: #0284c7;">{{ $history->status }}</strong>
+                            <strong style="text-transform: capitalize; color: #5b7a13;">{{ $history->status }}</strong>
                         </td>
                         <td>{{ $history->doneByUser?->name ?? 'System' }}</td>
                         <td>
@@ -338,7 +343,7 @@
             <div class="sig-box">
                 <div class="sig-line">Finance Disbursement Authority</div>
                 @if ($financeApproval)
-                    <div class="sig-status" data-approval-department="finance">{{ ucfirst($financeApproval->status) }}</div>
+                    <div class="sig-status" data-approval-department="finance">{{ $financeApproval->payment_status === 'paid' ? 'Paid' : ucfirst($financeApproval->status) }}</div>
                 @endif
             </div>
         </div>

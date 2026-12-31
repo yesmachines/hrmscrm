@@ -40,7 +40,7 @@ export default function Pagination({
                         <SelectTrigger aria-label="Rows per page" className="h-9 w-20">
                             <SelectValue />
                         </SelectTrigger>
-                        <SelectContent>
+                        <SelectContent side="top" avoidCollisions>
                             {[10, 25, 50].map((size) => (
                                 <SelectItem key={size} value={String(size)}>
                                     {size}
@@ -74,6 +74,55 @@ export default function Pagination({
                     />
                 ),
             )}
+        </div>
+    );
+}
+
+export function PaginationFooter({
+    currentPage,
+    lastPage,
+    total,
+    itemLabel = 'records',
+    links,
+    perPage,
+    onPerPageChange,
+}: {
+    currentPage?: number;
+    lastPage?: number;
+    total?: number;
+    itemLabel?: string;
+    links?: PaginationLink[];
+    perPage?: number;
+    onPerPageChange?: (perPage: number) => void;
+}) {
+    const hasMeta =
+        typeof currentPage === 'number' &&
+        typeof lastPage === 'number' &&
+        typeof total === 'number';
+    const hasPagination =
+        Boolean(onPerPageChange) || Boolean(links && links.length > 3);
+
+    if (!hasMeta && !hasPagination) {
+        return null;
+    }
+
+    return (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 bg-muted/20 px-5 py-3">
+            {hasMeta ? (
+                <span className="text-xs text-muted-foreground">
+                    Showing page {currentPage} of {lastPage} (
+                    {total.toLocaleString()} total {itemLabel})
+                </span>
+            ) : (
+                <span />
+            )}
+            <div className="ml-auto">
+                <Pagination
+                    links={links}
+                    perPage={perPage}
+                    onPerPageChange={onPerPageChange}
+                />
+            </div>
         </div>
     );
 }

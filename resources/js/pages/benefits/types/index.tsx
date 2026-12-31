@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import Heading from '@/components/heading';
-import Pagination from '@/components/pagination';
+import { PaginationFooter } from '@/components/pagination';
 import SearchInput from '@/components/search-input';
 import StatusToggle from '@/components/status-toggle';
 import { Button } from '@/components/ui/button';
@@ -200,18 +200,22 @@ export default function BenefitTypesIndex({
                             </tbody>
                         </table>
                     </div>
-                </div>
 
-                <Pagination
-                    links={benefitTypes.links}
-                    perPage={benefitTypes.per_page}
-                    onPerPageChange={(per_page) =>
-                        router.get('/benefit-types', { ...filters, per_page }, {
-                            preserveState: true,
-                            preserveScroll: true,
-                        })
-                    }
-                />
+                    <PaginationFooter
+                        currentPage={benefitTypes.current_page}
+                        lastPage={benefitTypes.last_page}
+                        total={benefitTypes.total}
+                        itemLabel="benefit types"
+                        links={benefitTypes.links}
+                        perPage={benefitTypes.per_page}
+                        onPerPageChange={(per_page) =>
+                            router.get('/benefit-types', { ...filters, per_page }, {
+                                preserveState: true,
+                                preserveScroll: true,
+                            })
+                        }
+                    />
+                </div>
             </div>
         </>
     );

@@ -23,17 +23,24 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'document_file',
     'submitted_date',
     'status',
+    'payment_status',
+    'approval_amount',
+    'total_deduction',
+    'total_paid',
+    'remaining_payable',
 ])]
 class Reward extends Model
 {
-    public const STATUSES = ['pending', 'approved', 'paid', 'rejected'];
+    public const STATUSES = ['pending', 'approved', 'rejected', 'cancelled'];
+
+    public const PAYMENT_STATUSES = ['not_applicable', 'OTP', 'OTPAD', 'paid'];
 
     /** @use HasFactory<RewardFactory> */
     use HasFactory;
 
     use SoftDeletes;
 
-    protected $appends = ['document_path'];
+    protected $appends = ['document_path', 'rejected_amount'];
 
     /**
      * @return array<string, string>
@@ -44,6 +51,10 @@ class Reward extends Model
             'category_id' => 'integer',
             'submitted_by' => 'integer',
             'amount' => 'decimal:2',
+            'approval_amount' => 'decimal:2',
+            'total_deduction' => 'decimal:2',
+            'total_paid' => 'decimal:2',
+            'remaining_payable' => 'decimal:2',
             'submitted_date' => 'datetime',
         ];
     }
@@ -67,6 +78,19 @@ class Reward extends Model
     {
         return Attribute::make(
             get: fn () => $this->document_file,
+        );
+    }
+
+    protected function rejectedAmount(): Attribute
+    {
+        return Attribute::make(
+            get: function (): float {
+                if ($this->status === 'pending') {
+                    return 0.0;
+                }
+
+                return max(0.0, round((float) $this->amount - (float) $this->approval_amount, 2));
+            },
         );
     }
 
@@ -97,7 +121,7 @@ class Reward extends Model
      */
     public function scopePaid(Builder $query): void
     {
-        $query->where('status', 'paid');
+        $query->where('payment_status', 'paid');
     }
 
     /**

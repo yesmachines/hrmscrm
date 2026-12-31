@@ -1955,3 +1955,62 @@ test('salary letter templates use the currency request placeholder', function ()
         ->toContain('{{currency}} {{gross_salary}}')
         ->not->toContain('AED');
 });
+
+test('employee document types api hides education_allowance_claim and air_ticket_claim while hr types api keeps them', function () {
+    $employeeUser = SalesCrmUser::query()->create([
+        'name' => 'Employee Types Filter',
+        'email' => 'employee.types.filter@example.com',
+        'password' => Hash::make('Password123!'),
+        'email_verified_at' => now(),
+    ]);
+    Employee::query()->create([
+        'user_id' => $employeeUser->id,
+        'emp_num' => 'EMP-TYPES-001',
+        'designation' => 'Analyst',
+        'division' => 'Operations',
+        'status' => 1,
+        'has_report' => false,
+    ]);
+
+    $hrUser = createHrmsLoginUser('hr', [
+        'name' => 'HR Types Viewer',
+        'email' => 'hr.types.viewer@example.com',
+    ]);
+
+    $employeeToken = $employeeUser->createToken('test')->plainTextToken;
+    $hrToken = $hrUser->createToken('test')->plainTextToken;
+
+    $employeeTypes = $this->withToken($employeeToken)
+        ->getJson('/api/v1/documents/types?category_code=personal')
+        ->assertOk()
+        ->json('data');
+
+    $employeeCodes = collect($employeeTypes)->pluck('document_code')->all();
+    expect($employeeCodes)
+        ->not->toContain('education_allowance_claim')
+        ->not->toContain('air_ticket_claim')
+        ->toContain('nomination_form')
+        ->toContain('passport');
+
+    $employeeCategories = $this->withToken($employeeToken)
+        ->getJson('/api/v1/documents/categories')
+        ->assertOk()
+        ->json('data');
+
+    $personalCategory = collect($employeeCategories)->firstWhere('short_code', 'personal');
+    expect($personalCategory['subcategories'])
+        ->not->toContain('Education Allowance Claim Form')
+        ->not->toContain('Dependent Air Ticket Claim Form')
+        ->toContain('Employee Nomination Form');
+
+    $hrTypes = $this->withToken($hrToken)
+        ->getJson('/api/v1/hr/documents/types?category_code=personal')
+        ->assertOk()
+        ->json('data');
+
+    $hrCodes = collect($hrTypes)->pluck('document_code')->all();
+    expect($hrCodes)
+        ->toContain('education_allowance_claim')
+        ->toContain('air_ticket_claim')
+        ->toContain('nomination_form');
+});
