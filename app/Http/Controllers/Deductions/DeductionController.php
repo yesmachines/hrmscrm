@@ -8,7 +8,6 @@ use App\Models\Deduction;
 use App\Models\DeductionHistory;
 use App\Models\DeductionRecovery;
 use App\Models\DeductionType;
-use App\Models\BenefitRequest;
 use App\Models\BenefitApprovalStatus;
 use App\Models\MonthlySalary;
 use App\Models\MonthlySalaryHistory;
@@ -491,9 +490,8 @@ class DeductionController extends Controller
 
     private function rewardSourceAmount(Reward $reward): float
     {
-        
         $remaining = (float) $reward->remaining_payable;
-        if ($remaining > 0) { // && in_array($reward->payment_status, ['OTP', 'OTPAD'])          
+        if ($remaining > 0 && in_array((string) $reward->payment_status, ['OTP', 'OTPAD'], true)) {
             return $remaining;
         }
 
@@ -533,15 +531,9 @@ class DeductionController extends Controller
     private function sourceAmount(Reward|BenefitRequest|MonthlySalary $source, string $sourceType): float
     {
         return match ($sourceType) {
-<<<<<<< HEAD
             'reward' => $this->rewardSourceAmount($source instanceof Reward ? $source : throw new \InvalidArgumentException()),// approved amount of the reward claim or remaining payable amount (OTP) if the reward is partially paid
             'benefits' => $this->benefitSourceAmount($source instanceof BenefitRequest ? $source : throw new \InvalidArgumentException()),// actual amount of the benefit request
             'salary' => $this->salarySourceAmount($source instanceof MonthlySalary ? $source : throw new \InvalidArgumentException()),// gross salary of the monthly salary
-=======
-            'reward' => $this->rewardSourceAmount($source instanceof Reward ? $source : throw new \InvalidArgumentException),
-            'benefits' => (float) ($source instanceof BenefitRequest ? $source->amount : throw new \InvalidArgumentException),
-            'salary' => (float) ($source instanceof MonthlySalary ? $source->net_salary : throw new \InvalidArgumentException),
->>>>>>> 6264de49426ba31dfbac0fc0945e620c0df13698
         };
     }
 
