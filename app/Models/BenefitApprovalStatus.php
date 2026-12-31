@@ -20,6 +20,8 @@ use Illuminate\Support\Carbon;
     'done_on',
     'comments',
     'status',
+    'amount',
+    'currency',
 ])]
 class BenefitApprovalStatus extends Model
 {
@@ -35,6 +37,7 @@ class BenefitApprovalStatus extends Model
             'benefit_request_id' => 'integer',
             'done_by' => 'integer',
             'done_on' => 'datetime',
+            'amount' => 'decimal:2',
         ];
     }
 

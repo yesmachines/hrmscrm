@@ -1137,3 +1137,33 @@ test('partial payment sets payment status to OTPAD when reward has deductions', 
         ->and($reward->status)->toBe('approved')
         ->and($reward->payment_status)->toBe('OTPAD');
 });
+
+test('rewards index listing totals include Total OTPAD remaining payable', function () {
+    $hr = createHrmsLoginUser('hr');
+    $this->actingAs($hr);
+
+    $category = RewardCategory::factory()->create();
+    Reward::factory()->create([
+        'category_id' => $category->id,
+        'amount' => 1000,
+        'approval_amount' => 1000,
+        'total_deduction' => 200,
+        'total_paid' => 500,
+        'remaining_payable' => 300,
+        'currency' => 'AED',
+        'status' => 'approved',
+        'payment_status' => 'OTPAD',
+    ]);
+
+    $this->get(route('rewards.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('listingTotals', function ($totals): bool {
+                $otpad = collect($totals)->firstWhere('status', 'Total OTPAD');
+
+                return $otpad !== null
+                    && $otpad['count'] === 1
+                    && $otpad['amounts'] === [['currency' => 'AED', 'amount' => '300.00']];
+            })
+        );
+});

@@ -248,10 +248,11 @@ test('wallet API includes deductions summary and OTP/OTPAD reward balance', func
         'submitted_by' => $this->regularEmployee->id,
         'amount' => 1000,
         'approval_amount' => 1000,
-        'total_paid' => 400,
+        'total_deduction' => 100,
+        'total_paid' => 300,
         'remaining_payable' => 600,
         'status' => 'approved',
-        'payment_status' => 'OTP',
+        'payment_status' => 'OTPAD',
         'submitted_date' => '2026-10-15',
     ]);
 

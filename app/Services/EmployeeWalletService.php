@@ -81,22 +81,18 @@ class EmployeeWalletService
         $currentMonthSalary = $salaries->first(fn (MonthlySalary $s): bool => $s->salary_month?->format('Y-m') === $resolvedCutoff);
         $currentMonthGrossSalary = $currentMonthSalary ? round((float) $currentMonthSalary->gross_salary, 2) : 0.0;
 
-        // 2. Rewards (Approved + Paid for main_amount, OTP/OTPAD remaining payable for sub_amount)
+        // 2. Rewards (Approved for main_amount, OTPAD remaining_payable sum for sub_amount)
         $rewardStats = Reward::query()
             ->where('submitted_by', $employee->id)
             ->where('status', 'approved')
             ->whereBetween('submitted_date', [$yearStart, $cutoffEnd])
-            ->selectRaw('payment_status, COALESCE(SUM(CASE WHEN approval_amount > 0 THEN approval_amount ELSE amount END), 0) as total_amount, COALESCE(SUM(CASE WHEN remaining_payable > 0 THEN remaining_payable WHEN approval_amount > 0 THEN approval_amount ELSE amount END), 0) as unpaid_amount, COUNT(*) as total_count')
+            ->selectRaw('payment_status, COALESCE(SUM(CASE WHEN approval_amount > 0 THEN approval_amount ELSE amount END), 0) as total_amount, COALESCE(SUM(remaining_payable), 0) as remaining_amount, COUNT(*) as total_count')
             ->groupBy('payment_status')
             ->get();
 
-        $rewardsPaidTotal = round((float) ($rewardStats->firstWhere('payment_status', 'paid')->total_amount ?? 0), 2);
-        $rewardsPaidCount = (int) ($rewardStats->firstWhere('payment_status', 'paid')->total_count ?? 0);
-        $rewardsUnpaidRows = $rewardStats->where('payment_status', '!=', 'paid');
-        $rewardsApprovedTotal = round((float) $rewardsUnpaidRows->sum('unpaid_amount'), 2);
-        $rewardsApprovedCount = (int) $rewardsUnpaidRows->sum('total_count');
+        $rewardsOtpadTotal = round((float) ($rewardStats->firstWhere('payment_status', 'OTPAD')->remaining_amount ?? 0), 2);
         $rewardsTotal = round((float) $rewardStats->sum('total_amount'), 2);
-        $rewardsCount = $rewardsApprovedCount + $rewardsPaidCount;
+        $rewardsCount = (int) $rewardStats->sum('total_count');
 
         // 3. Benefits (Approved + Paid for main_amount, Approved only for sub_amount)
         $benefitStats = BenefitRequest::query()
@@ -149,7 +145,7 @@ class EmployeeWalletService
             ],
             'rewards' => [
                 'main_amount' => $rewardsTotal,
-                'sub_amount' => $rewardsApprovedTotal,
+                'sub_amount' => $rewardsOtpadTotal,
                 'claim_count' => $rewardsCount,
             ],
             'benefits' => [

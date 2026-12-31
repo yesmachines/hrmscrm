@@ -490,6 +490,8 @@ class BenefitRequestController extends Controller
             'done_on' => now(),
             'comments' => $comment,
             'status' => $benefit_request->status,
+            'amount' => (float) ($benefit_request->amount ?? 0),
+            'currency' => $benefit_request->currency ?: 'AED',
         ]);
 
         Inertia::flash('toast', [

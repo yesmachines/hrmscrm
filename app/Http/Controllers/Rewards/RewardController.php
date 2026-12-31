@@ -132,6 +132,7 @@ class RewardController extends Controller
             'Total Paid' => ['count' => 0, 'currencies' => []],
             'Total Rejected' => ['count' => 0, 'currencies' => []],
             'Total OTP' => ['count' => 0, 'currencies' => []],
+            'Total OTPAD' => ['count' => 0, 'currencies' => []],
         ];
 
         $addToBucket = static function (string $label, ?string $currency, float $amount) use (&$buckets): void {
@@ -146,6 +147,7 @@ class RewardController extends Controller
             $totalPaid = (float) $reward->total_paid > 0
                 ? (float) $reward->total_paid
                 : ($reward->payment_status === 'paid' ? $approvalAmount : 0.0);
+            $payableAmount = (float) $reward->remaining_payable > 0 ? (float) $reward->remaining_payable : $approvalAmount;
 
             $addToBucket('Total Claim', $reward->currency, $claimAmount);
 
@@ -154,6 +156,10 @@ class RewardController extends Controller
 
                 if ($reward->payment_status !== 'paid') {
                     $addToBucket('Total OTP', $reward->currency, $approvalAmount);
+                }
+
+                if ($reward->payment_status === 'OTPAD') {
+                    $addToBucket('Total OTPAD', $reward->currency, $payableAmount);
                 }
             } elseif ($reward->status === 'rejected') {
                 $addToBucket('Total Rejected', $reward->currency, $claimAmount);

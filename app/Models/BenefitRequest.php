@@ -29,7 +29,9 @@ use Illuminate\Support\Carbon;
     'remarks',
     'status',
     'amount',
+    'net_amount',
     'currency',
+    'net_amount',
     'relationship',
     'is_imported',
     'imported_by',
@@ -56,6 +58,7 @@ class BenefitRequest extends Model
             'employee_id' => 'integer',
             'request_date' => 'date:Y-m-d',
             'amount' => 'decimal:2',
+            'net_amount' => 'decimal:2',
             'is_imported' => 'boolean',
             'imported_by' => 'integer',
         ];
