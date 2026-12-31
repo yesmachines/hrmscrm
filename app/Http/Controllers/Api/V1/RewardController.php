@@ -1401,27 +1401,31 @@ class RewardController extends Controller
             $totals['total_amount_claim'] = round($totals['total_amount_claim'] + (float) $row->status_amount, 2);
             $totals['total_count_claim'] += (int) $row->status_count;
 
-            $key = match (true) {
-                $row->status === 'approved' && $row->payment_status === 'paid' => 'paid',
-                $row->status === 'approved' => 'approved',
-                $row->status === 'pending' => 'pending',
-                $row->status === 'rejected' => 'rejected',
-                default => null,
-            };
+            if ($row->status === 'pending') {
+                $totals['total_amount_pending'] = round($totals['total_amount_pending'] + (float) $row->status_amount, 2);
+                $totals['total_count_pending'] += (int) $row->status_count;
+            } elseif ($row->status === 'rejected') {
+                $totals['total_amount_rejected'] = round($totals['total_amount_rejected'] + (float) $row->status_amount, 2);
+                $totals['total_count_rejected'] += (int) $row->status_count;
+            } elseif ($row->status === 'approved') {
+                // Total Approval = sum of approval_amount across all approved claims
+                $totals['total_amount_approved'] = round($totals['total_amount_approved'] + (float) $row->approved_sum, 2);
+                $totals['total_count_approved'] += (int) $row->status_count;
 
-            if ($key !== null) {
-                $totals["total_amount_{$key}"] = round($totals["total_amount_{$key}"] + (float) $row->status_amount, 2);
-                $totals["total_count_{$key}"] += (int) $row->status_count;
-            }
+                if ($row->payment_status === 'paid') {
+                    // Total Paid = sum where payment_status = 'paid'
+                    $totals['total_amount_paid'] = round($totals['total_amount_paid'] + (float) $row->paid_sum, 2);
+                    $totals['total_count_paid'] += (int) $row->status_count;
+                } else {
+                    // OTP = approved but not paid yet
+                    $totals['total_amount_otp'] = round($totals['total_amount_otp'] + (float) $row->approved_sum, 2);
+                    $totals['total_count_otp'] += (int) $row->status_count;
+                }
 
-            if ($row->status === 'approved' && $row->payment_status === 'OTP') {
-                $totals['total_amount_otp'] = round($totals['total_amount_otp'] + (float) $row->payable_sum, 2);
-                $totals['total_count_otp'] += (int) $row->status_count;
-            }
-
-            if ($row->status === 'approved' && $row->payment_status === 'OTPAD') {
-                $totals['total_amount_otpad'] = round($totals['total_amount_otpad'] + (float) $row->payable_sum, 2);
-                $totals['total_count_otpad'] += (int) $row->status_count;
+                if ($row->payment_status === 'OTPAD') {
+                    $totals['total_amount_otpad'] = round($totals['total_amount_otpad'] + (float) $row->payable_sum, 2);
+                    $totals['total_count_otpad'] += (int) $row->status_count;
+                }
             }
         }
 

@@ -96,7 +96,8 @@ test('authenticated users can list reward statuses with total counts', function 
     Reward::factory()->create([
         'category_id' => $category->id,
         'submitted_by' => $this->regularEmployee->id,
-        'status' => 'paid',
+        'status' => 'approved',
+        'payment_status' => 'paid',
     ]);
     // Other employee's rewards must not be included in the authenticated employee's counts.
     Reward::factory()->create([
@@ -108,11 +109,14 @@ test('authenticated users can list reward statuses with total counts', function 
     $this->withToken($this->regularToken)
         ->getJson('/api/v1/rewards/statuses')
         ->assertOk()
-        ->assertJsonPath('data.statuses.0', ['value' => 'pending', 'label' => 'Pending', 'total_count' => 2])
-        ->assertJsonPath('data.statuses.1', ['value' => 'approved', 'label' => 'Approved', 'total_count' => 0])
-        ->assertJsonPath('data.statuses.2', ['value' => 'paid', 'label' => 'Paid', 'total_count' => 1])
-        ->assertJsonPath('data.statuses.3', ['value' => 'rejected', 'label' => 'Rejected', 'total_count' => 0])
-        ->assertJsonCount(4, 'data.statuses');
+        ->assertJsonPath('data.statuses.0.value', 'pending')
+        ->assertJsonPath('data.statuses.0.total_count', 2)
+        ->assertJsonPath('data.statuses.1.value', 'approved')
+        ->assertJsonPath('data.statuses.1.total_count', 1)
+        ->assertJsonPath('data.statuses.2.value', 'rejected')
+        ->assertJsonPath('data.statuses.2.total_count', 0)
+        ->assertJsonCount(4, 'data.statuses')
+        ->assertJsonCount(4, 'data.payment_statuses');
 });
 
 test('hr user can list all rewards across employees via hr endpoint', function () {
@@ -516,10 +520,14 @@ test('employee and HR reward lists include per-status amount and count totals', 
         ->getJson('/api/v1/hr/rewards?per_page=1')
         ->assertOk()
         ->assertJsonPath('data.total', 4)
+        ->assertJsonPath('data.total_amount_claim', 650)
+        ->assertJsonPath('data.total_count_claim', 4)
         ->assertJsonPath('data.total_amount_pending', 150)
         ->assertJsonPath('data.total_count_pending', 2)
-        ->assertJsonPath('data.total_amount_approved', 200)
-        ->assertJsonPath('data.total_count_approved', 1)
+        ->assertJsonPath('data.total_amount_approved', 500)
+        ->assertJsonPath('data.total_count_approved', 2)
+        ->assertJsonPath('data.total_amount_otp', 200)
+        ->assertJsonPath('data.total_count_otp', 1)
         ->assertJsonPath('data.total_amount_paid', 300)
         ->assertJsonPath('data.total_count_paid', 1);
 });
